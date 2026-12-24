@@ -46,8 +46,8 @@ idle. Avoid anything with a fixed monthly cost. Settings: `engine/groq.env.examp
 
 1. **Difficulty levels and scoring** (`engine/apps/agent`). Today questions follow a fixed
    order and `evaluate_difficulty` in `live/state.py` only gives advice from word counts, which is
-   unfair to these candidates. Wanted: four levels (foundation, intermediate, advanced, expert), start at
-   foundation, judge each answer by meaning, strong goes up one level, average stays, weak goes down
+   unfair to these candidates. Wanted: four levels (basic, intermediate, advanced, expert), start at
+   basic, judge each answer by meaning, strong goes up one level, average stays, weak goes down
    one. Harder questions earn more points. Everyone for a job gets the same skills and the same
    number of questions. The judgment must not add a noticeable pause to the call.
 2. **Recording.** Ask for consent first. Upload in parts while recording, so a closed tab loses

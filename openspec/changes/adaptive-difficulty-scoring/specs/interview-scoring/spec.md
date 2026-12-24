@@ -7,14 +7,14 @@ Turns the answers of a leveled interview into a score that is comparable between
 ## ADDED Requirements
 
 ### Requirement: Harder questions earn more points
-Each answer SHALL be scored from 0 to 5 against its rubric after the call. Points SHALL be that score divided by 5, multiplied by the level value: foundation 1, intermediate 2, advanced 3, expert 4.
+Each answer SHALL be scored from 0 to 5 against its rubric after the call. Points SHALL be that score divided by 5, multiplied by the level value: basic 1, intermediate 2, advanced 3, expert 4.
 
 #### Scenario: Same quality at two levels
-- **WHEN** one answer scores 4 at foundation and another scores 4 at advanced
+- **WHEN** one answer scores 4 at basic and another scores 4 at advanced
 - **THEN** they earn 0.8 and 2.4 points
 
 ### Requirement: Score is comparable within a job
-The assessment SHALL report a score from 0 to 100: points earned divided by the most points possible for that number of questions when starting at foundation.
+The assessment SHALL report a score from 0 to 100: points earned divided by the most points possible for that number of questions when starting at basic.
 
 #### Scenario: Perfect interview
 - **WHEN** a candidate answers all six questions with a score of 5 and moves up after each answer
