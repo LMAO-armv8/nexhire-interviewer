@@ -1,6 +1,8 @@
 import { defineConfig, devices } from '@playwright/test'
 
 process.env.API_PORT = '4000'
+// Longer than one part, so a running recording never counts as over.
+process.env.RECORDING_QUIET_SECONDS = '25'
 
 // Needs `npm run build` first: the tests use the production build of both apps.
 export default defineConfig({

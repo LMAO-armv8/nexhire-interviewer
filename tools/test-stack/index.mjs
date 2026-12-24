@@ -256,6 +256,8 @@ function runInWsl() {
 function run() {
   process.on('SIGINT', stopStack)
   process.on('SIGTERM', stopStack)
+  // WSL sends this when its window or parent goes away. PostgreSQL would ignore it and keep running.
+  process.on('SIGHUP', stopStack)
   // Windows cannot send signals into WSL, but closing the input pipe gets through.
   if (process.env.STACK_STOP_ON_STDIN_END) process.stdin.on('end', stopStack).resume()
   startStack().then(

@@ -9,7 +9,7 @@
 
 - [x] 2.1 Add `fake-gcs-server` to the test stack; verify that `npm run stack` starts and stops it
 - [x] 2.2 Add the storage port and the Google Cloud adapter; verify with integration tests for upload, join of 1, 33 and 150 parts, a missing part, read and delete
-- [ ] 2.3 Document the bucket setup in `README.md` (private access, CORS, 90 day rule, soft delete off, service account rights); verify that each command is accepted by the current `gcloud` reference
+- [x] 2.3 Document the bucket setup in `README.md` (private access, CORS, 90 day rule, soft delete off, service account rights); verify that each command is accepted by the current `gcloud` reference
 
 ## 3. API
 
@@ -20,14 +20,14 @@
 
 ## 4. Web
 
-- [ ] 4.1 Add the consent page; verify with a browser test that nothing is captured before consent, plus an accessibility check
-- [ ] 4.2 Add the recorder with mixed sound, retry and queue limit; verify in real Chrome with a test camera and a tone as the interviewer
-- [ ] 4.3 Add the recruiter player with segments and the deleted and incomplete states; verify with a browser test
-- [ ] 4.4 Verify in a browser test that closing the tab after 60 seconds leaves at least 45 playable seconds, and that a reload gives two segments
+- [x] 4.1 Add the consent page; verify with a browser test that nothing is captured before consent, plus an accessibility check
+- [x] 4.2 Add the recorder with mixed sound, retry and queue limit; verify in real Chrome with a test camera and a tone as the interviewer
+- [x] 4.3 Add the recruiter player with segments and the deleted and incomplete states; verify with a browser test
+- [x] 4.4 Verify in a browser test that closing the tab after 60 seconds leaves at least 45 playable seconds, and that a reload gives two segments
 
 ## 5. Final checks
 
-- [ ] 5.1 Update `CLAUDE.md` and `README.md`, then pass all checks listed in `README.md`
+- [x] 5.1 Update `CLAUDE.md` and `README.md`, then pass all checks listed in `README.md`
 
 ## Workflow follow-up
 

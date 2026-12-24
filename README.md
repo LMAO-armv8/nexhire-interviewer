@@ -1,7 +1,8 @@
 # AI interview platform
 
 One repository for the hiring app and the interview engine. Login, roles and provisioning are
-built. Jobs, interviews, recording and ranking are planned in `openspec/`.
+built, and so are interview consent and recording. Jobs, the live call in our app and ranking are
+planned in `openspec/`.
 
     apps/api            NestJS API. The only part that holds Supabase keys.
     apps/web            Next.js, Tailwind and shadcn-style components.
@@ -9,7 +10,8 @@ built. Jobs, interviews, recording and ranking are planned in `openspec/`.
     packages/config     Shared TypeScript and lint rules.
     engine              DeepInterview (Apache 2.0): planning, live voice, scoring. Own tooling.
     supabase            Migrations, RLS policies, email templates, local config.
-    tools/test-stack    Real Supabase Auth and PostgreSQL without Docker.
+    tools/test-stack    Real Supabase Auth, PostgreSQL and a local storage server without Docker.
+    infra/storage       Settings for the Google Cloud bucket that holds recordings.
     openspec            Specs and planned changes.
 
 ## Run locally
@@ -20,7 +22,7 @@ needed. On Windows the first start of the stack installs Node and PostgreSQL ins
 
     npm install
     npm run build
-    npm run stack      # terminal 1: login server, database, mail inbox
+    npm run stack      # terminal 1: login server, database, mail inbox, storage
     npm run dev:api    # terminal 2, after the stack says READY: http://localhost:4000
     npm run dev:web    # terminal 3: http://localhost:3000
 
@@ -67,6 +69,36 @@ Needs Node 22 or later. Use a development project first.
 
 Candidates start at `/candidate/register`. Staff start at `/admin/login`.
 
+## Set up storage for recordings
+
+Recordings go from the candidate's browser straight to a private Google Cloud Storage bucket.
+Without a bucket the API runs, but recording fails with "Recording is not set up on this server".
+Replace the names in capitals, and put your web address into `infra/storage/cors.json` first.
+
+1. Create the bucket. It is private, and deleted files are gone at once:
+
+       gcloud storage buckets create gs://BUCKET --project=PROJECT --location=asia-south1 --uniform-bucket-level-access --public-access-prevention --soft-delete-duration=0 --lifecycle-file=infra/storage/lifecycle.json
+
+2. Let browsers upload and play from your web address:
+
+       gcloud storage buckets update gs://BUCKET --cors-file=infra/storage/cors.json
+
+3. Give the API's service account access to this bucket, and let it sign links as itself. No key
+   file is needed on Google Cloud:
+
+       gcloud services enable iamcredentials.googleapis.com --project=PROJECT
+       gcloud storage buckets add-iam-policy-binding gs://BUCKET --member=serviceAccount:API-ACCOUNT --role=roles/storage.objectUser
+       gcloud iam service-accounts add-iam-policy-binding API-ACCOUNT --project=PROJECT --member=serviceAccount:API-ACCOUNT --role=roles/iam.serviceAccountTokenCreator
+
+4. Set `STORAGE_BUCKET=BUCKET` for the API, and `STORAGE_ORIGIN=https://storage.googleapis.com` when
+   you build the web app.
+
+The bucket deletes files after 90 days. Joined videos count from the time of the recording, not from
+the time they were joined, which is why `lifecycle.json` has two rules. Keep both.
+
+Before launch, check on the real bucket that an altered link and a link older than 5 minutes are
+refused, and that both rules are active. The local storage server does not check links.
+
 ## Checks
 
     npm run typecheck
@@ -100,6 +132,9 @@ New features go in `apps/api/src/<feature>/` with four folders. Lint enforces th
 - **Session tokens are httpOnly cookies.** The browser never receives a Supabase key.
 - **CSRF:** state-changing requests must carry the `WEB_ORIGIN` origin.
 - **Existing emails are not revealed** by registration, login or password reset.
+- **Recordings:** only recruiters of the interview's organization can open them, not platform admins.
+  Links work for 5 minutes, and every opening is in the audit log.
+- **Consent** is stored once per interview and cannot be changed. Without it nothing is recorded.
 - Recruiters cannot see candidate profiles yet. Add a policy tied to applications with that module.
 
 ## API
@@ -117,6 +152,13 @@ All paths start with `/api/v1`.
 | GET /platform/users, PATCH /platform/users/:id/status | Platform admin |
 | GET, POST /platform/organizations | Platform admin |
 | GET /organizations/:organizationId, /organizations/:organizationId/members | Members, platform admin |
+| GET /interviews/:id | Its candidate, recruiters of its organization |
+| POST /interviews/:id/consent, /interviews/:id/withdrawal | Its candidate |
+| POST /interviews/:id/recording/segments, .../segments/:segment/parts/:part, .../finish | Its candidate |
+| POST /interviews/:id/recording/open | Recruiters of its organization |
+
+Pages: `/candidate/interviews/:id` and `/admin/interviews/:id`. Nothing creates interviews yet; the
+jobs module will.
 
 ## Going live
 
@@ -125,8 +167,10 @@ All paths start with `/api/v1`.
   nginx with `$proxy_add_x_forwarded_for`). Next.js passes on whatever address the visitor claims,
   so on a bare server the per-address limits can be avoided. Per-account limits still hold.
 - Keep the API private so that only the web server can reach it.
-- `API_INTERNAL_URL` is read when the web app is built.
+- `API_INTERNAL_URL` and `STORAGE_ORIGIN` are read when the web app is built.
 - In Supabase, turn on IP address forwarding for Auth, so its own limits count visitors and not
   your API server. This needs a new-style secret key (`sb_secret_...`).
 - Set `DATABASE_CA_CERT` so the API verifies the database certificate.
+- Have a lawyer review the consent text in `packages/contracts/src/consent.ts`. To change it, add a
+  new version; never edit a published one.
 - Add multi-factor sign-in for platform admins. It is not part of this module.

@@ -21,9 +21,9 @@ See proposal.md for the motivation. What shapes the approach:
 
 **2. Each part is its own file, joined later.** With one long resumable upload, nothing can be played until the upload is finished, so a closed tab needs repair. Separate files are safe as soon as they arrive. Google Cloud Storage joins up to 32 files per request without downloading them, so 150 parts need two rounds. After joining, the parts are deleted.
 
-**3. Joining happens on request, not on a timer.** The browser asks for it at the end. If it never does, the first recruiter who opens the recording triggers it, once no part has arrived for 2 minutes. The list of files in storage is the truth, so the database keeps no row per part.
+**3. Joining happens on request, not on a timer.** The browser asks for it at the end. If it never does, the first recruiter who opens the recording triggers it, once no part has arrived for 2 minutes. The list of files in storage is the truth, so the database keeps no row per part. The browser reports how many parts it recorded; when it could not, for example after a reload, the segment is marked incomplete because its end may be missing.
 
-**4. Storage deletes by age.** A bucket rule deletes objects older than 90 days. The API also refuses links from `expires_at`, because storage may take a day or more to apply the rule. Storage soft delete, which is on by default and keeps deleted files for 7 days, must be off. A scheduled job was rejected: more to run and to fail.
+**4. Storage deletes by age.** A bucket rule deletes objects older than 90 days. A joined file is a new object, so it also carries the recording time as its custom time, and a second rule counts from that. Without it, a file joined on day 89 would live until day 179. The API also refuses links from `expires_at`, because storage may take a day or more to apply the rule. Storage soft delete, which is on by default and keeps deleted files for 7 days, must be off. A scheduled job was rejected: more to run and to fail.
 
 **5. A reload starts a new segment.** A restarted recorder writes a new file header, so its data cannot be appended to the earlier file. Paths are `recordings/<interview>/<segment>/<part>`.
 
@@ -35,7 +35,7 @@ See proposal.md for the motivation. What shapes the approach:
 
 **9. One storage port.** `application` defines `RecordingStorage` (upload link, list, join, read link, delete). `infrastructure` implements it for Google Cloud. Tests run the same adapter against `fake-gcs-server`.
 
-**10. Withdrawing blocks first, then deletes.** The database change commits before files are deleted, so a storage failure cannot leave a recording open.
+**10. Withdrawing blocks first, then deletes.** The database change commits before files are deleted, so a storage failure cannot leave a recording open. An upload link from just before the withdrawal can still add a file, so files are deleted again on later requests until such links have expired.
 
 ## Risks / Trade-offs
 

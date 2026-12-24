@@ -1,6 +1,8 @@
 import type { NextConfig } from 'next'
 
 const api = process.env.API_INTERNAL_URL ?? 'http://127.0.0.1:4000'
+// Recordings go straight between the browser and storage. The default is the local test server.
+const storage = process.env.STORAGE_ORIGIN ?? 'http://127.0.0.1:54326'
 const dev = process.env.NODE_ENV === 'development'
 
 const csp = [
@@ -10,7 +12,8 @@ const csp = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data:",
   "font-src 'self'",
-  `connect-src 'self'${dev ? ' ws:' : ''}`,
+  `media-src 'self' ${storage}`,
+  `connect-src 'self' ${storage}${dev ? ' ws:' : ''}`,
   "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'",
 ].join('; ')
 
@@ -25,7 +28,7 @@ const config: NextConfig = {
       { key: 'X-Content-Type-Options', value: 'nosniff' },
       // Reset and invite links carry one-time tokens in the URL.
       { key: 'Referrer-Policy', value: 'no-referrer' },
-      { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
+      { key: 'Permissions-Policy', value: 'camera=(self), microphone=(self), geolocation=()' },
       { key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' },
     ],
   }]),

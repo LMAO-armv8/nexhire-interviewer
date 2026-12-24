@@ -8,7 +8,7 @@ export const API_PORT = Number(process.env.API_PORT ?? 4100)
 export function readStackEnv(): Record<string, string> {
   const text = readFileSync(resolve(root, '.stack/env'), 'utf8')
   // Two minutes is too long for a test to wait.
-  return { RECORDING_QUIET_SECONDS: '3', ...Object.fromEntries(text.trim().split('\n').map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).replace(/^'|'$/g, '')])) }
+  return { RECORDING_QUIET_SECONDS: process.env.RECORDING_QUIET_SECONDS ?? '3', ...Object.fromEntries(text.trim().split('\n').map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).replace(/^'|'$/g, '')])) }
 }
 
 async function waitFor(ok: () => Promise<boolean> | boolean, label: string, child?: ChildProcess) {

@@ -1,0 +1,330 @@
+import { readFileSync, writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import AxeBuilder from '@axe-core/playwright'
+import type { RecordingSegment } from '@app/contracts'
+import { type Browser, chromium, expect, type Page, test } from '@playwright/test'
+import ts from 'typescript'
+import { admin, type Client, newCandidate } from '../../api/test/support/helpers.js'
+import { newInterview, newOrganization, newRecruiter, setUpStaff } from '../../api/test/support/interviews.js'
+import { PartUploader, UploadRefused } from '../src/lib/recording/uploader.js'
+
+const WEB = 'http://localhost:3000'
+const shots = process.env.SHOTS
+const shot = async (page: Page, name: string) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png`, fullPage: true }) }
+const wait = (seconds: number) => new Promise((r) => setTimeout(r, seconds * 1000))
+
+// Chrome's own test camera and microphone. The page code is the real one.
+const devices = ['--use-fake-device-for-media-stream']
+test.use({ launchOptions: { args: [...devices, '--use-fake-ui-for-media-stream', ...(process.getuid?.() === 0 ? ['--no-sandbox'] : [])] } })
+
+let candidate: Awaited<ReturnType<typeof newCandidate>>
+let recruiter: typeof candidate
+let organization: string
+
+test.beforeAll(async () => {
+  const boss = await setUpStaff()
+  organization = await newOrganization(boss, 'Acme')
+  ;[candidate, recruiter] = await Promise.all([newCandidate(), newRecruiter(boss, organization)])
+})
+test.afterAll(() => admin.end())
+
+/**
+ * Chrome ends its test camera when it hears of any device change on the computer. The longer
+ * tests need an undisturbed picture and sound, so they draw their own.
+ */
+const steadyCamera = () => {
+  navigator.mediaDevices.getUserMedia = async () => {
+    const canvas = Object.assign(document.createElement('canvas'), { width: 640, height: 360 })
+    const draw = canvas.getContext('2d')!
+    let n = 0
+    setInterval(() => { draw.fillStyle = `hsl(${n++ * 7}, 80%, 50%)`; draw.fillRect(0, 0, 640, 360) }, 66)
+    const audio = new AudioContext()
+    const tone = new OscillatorNode(audio)
+    const sound = audio.createMediaStreamDestination()
+    tone.connect(sound)
+    tone.start()
+    const stream = new MediaStream([...canvas.captureStream(15).getTracks(), ...sound.stream.getTracks()])
+    Object.assign(window, { camera: stream })
+    return stream
+  }
+}
+
+async function pageFor(browser: Browser, client: Client, path: string, setup?: () => void): Promise<Page> {
+  const context = await browser.newContext({ baseURL: WEB })
+  await context.addCookies([...client.cookies].map(([name, value]) => ({ name, value, url: WEB })))
+  if (setup) await context.addInitScript(setup)
+  // Counts every attempt to use the camera or microphone.
+  await context.addInitScript(() => {
+    const media = navigator.mediaDevices
+    const original = media.getUserMedia.bind(media)
+    Object.assign(window, { captures: 0 })
+    media.getUserMedia = (c) => { (window as never as { captures: number }).captures++; return original(c) }
+  })
+  const page = await context.newPage()
+  await page.goto(path)
+  return page
+}
+const captures = (page: Page) => page.evaluate(() => (window as never as { captures: number }).captures)
+const interview = () => newInterview(candidate.id, organization)
+const candidatePage = (browser: Browser, id: string, setup?: () => void) => pageFor(browser, candidate.client, `/candidate/interviews/${id}`, setup)
+const recruiterPage = (browser: Browser, id: string) => pageFor(browser, recruiter.client, `/admin/interviews/${id}`)
+
+async function accessible(page: Page) {
+  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()
+  expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(', ')}`)).toEqual([])
+}
+async function agree(page: Page) {
+  await page.getByRole('checkbox').check()
+  await page.getByRole('button', { name: 'I agree, continue' }).click()
+}
+async function record(page: Page) {
+  await agree(page)
+  await page.getByRole('button', { name: 'Start the interview' }).click()
+  await expect(page.getByText('Recording is on')).toBeVisible()
+}
+async function openRecording(page: Page): Promise<RecordingSegment[]> {
+  const reply = page.waitForResponse((r) => r.url().endsWith('/recording/open'))
+  await page.getByRole('button', { name: /Open recording|Try again/ }).click()
+  return (await reply).json()
+}
+/** Plays the video that is on the page, jumps to its end and returns what it holds. */
+const inspect = (page: Page) => page.locator('video').evaluate(async (v: HTMLVideoElement) => {
+  const until = (ok: () => boolean) => new Promise<void>((done, fail) => {
+    const end = Date.now() + 10_000
+    const check = () => { if (ok()) done(); else if (v.error || Date.now() > end) fail(new Error(v.error?.message ?? 'video timeout')); else setTimeout(check, 50) }
+    check()
+  })
+  v.muted = true
+  await v.play()
+  await until(() => v.currentTime > 0.5)
+  v.currentTime = 1e7
+  await until(() => Number.isFinite(v.duration))
+  return { width: v.videoWidth, height: v.videoHeight, seconds: v.duration }
+})
+
+// The only long test with Chrome's own camera, see steadyCamera. A device change in these
+// seconds splits the recording, so it may run a second time.
+test.describe('with the camera of Chrome', () => {
+test.describe.configure({ retries: 1 })
+test('consent first, then recording, and the recruiter can play it', async ({ browser }) => {
+  const id = await interview()
+  const page = await candidatePage(browser, id)
+  await expect(page.getByRole('heading', { name: /^Interview with Acme/ })).toBeVisible()
+  for (const name of ['LiveKit', 'Groq', 'Soniox', 'Google Cloud', 'Supabase']) await expect(page.getByText(name, { exact: true })).toBeVisible()
+  await expect(page.getByRole('checkbox')).not.toBeChecked()
+  await expect(page.getByRole('button', { name: 'I agree, continue' })).toBeDisabled()
+  await accessible(page)
+  await shot(page, 'consent')
+
+  await page.getByRole('button', { name: 'I do not agree' }).click()
+  await expect(page.getByText('Please contact the hiring team')).toBeVisible()
+  await accessible(page)
+  await page.reload()
+  await agree(page)
+  await expect(page.getByRole('button', { name: 'Start the interview' })).toBeVisible()
+  expect(await captures(page)).toBe(0)
+  await accessible(page)
+
+  await page.getByRole('button', { name: 'Start the interview' }).click()
+  await expect(page.getByText('Recording is on')).toBeVisible()
+  expect(await captures(page)).toBe(1)
+  // The candidate sees a moving picture that is not black.
+  await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => {
+    const c = document.createElement('canvas').getContext('2d')!
+    c.drawImage(v, 0, 0, 10, 10)
+    return v.currentTime > 0.5 && c.getImageData(0, 0, 10, 10).data.some((n, i) => i % 4 !== 3 && n > 50)
+  })).toBe(true)
+  await accessible(page)
+  await shot(page, 'recording')
+  await wait(12)
+  await page.getByRole('button', { name: 'Finish the interview' }).click()
+  await expect(page.getByRole('heading', { name: 'Thank you' })).toBeVisible()
+
+  const viewer = await recruiterPage(browser, id)
+  expect(await openRecording(viewer)).toMatchObject([{ segment: 1, state: 'READY', complete: true }])
+  const video = await inspect(viewer)
+  expect([video.width, video.height]).toEqual([640, 360])
+  expect(video.seconds).toBeGreaterThan(11)
+  await expect(viewer.getByText('This part is incomplete')).toHaveCount(0)
+  await accessible(viewer)
+  await shot(viewer, 'player')
+
+  // A link that stopped working is replaced, and the video goes on where it was.
+  await viewer.locator('video').evaluate(async (v: HTMLVideoElement) => { v.currentTime = 6; await new Promise((r) => v.addEventListener('seeked', r, { once: true })); v.pause() })
+  await viewer.evaluate(() => { const now = Date.now.bind(Date); Date.now = () => now() + 6 * 60_000 })
+  const again = viewer.waitForResponse((r) => r.url().endsWith('/recording/open'))
+  await viewer.locator('video').dispatchEvent('error')
+  expect((await again).status()).toBe(200)
+  await expect.poll(() => viewer.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThanOrEqual(6)
+})
+})
+
+test('a short loss of connection leaves no gap', async ({ browser }) => {
+  const id = await interview()
+  const page = await candidatePage(browser, id, steadyCamera)
+  await record(page)
+  await wait(8)
+  await page.context().setOffline(true)
+  await wait(5)
+  await page.context().setOffline(false)
+  await wait(3)
+  await page.getByRole('button', { name: 'Finish the interview' }).click()
+  await expect(page.getByRole('heading', { name: 'Thank you' })).toBeVisible({ timeout: 20_000 })
+  const viewer = await recruiterPage(browser, id)
+  expect(await openRecording(viewer)).toMatchObject([{ state: 'READY', complete: true }])
+  expect((await inspect(viewer)).seconds).toBeGreaterThan(15)
+})
+
+test('a reload continues as a second segment, and withdrawing deletes everything', async ({ browser }) => {
+  const id = await interview()
+  const page = await candidatePage(browser, id, steadyCamera)
+  await record(page)
+  await wait(12)
+  await page.reload()
+  await page.getByRole('button', { name: 'Continue the interview' }).click()
+  await expect(page.getByText('Recording is on')).toBeVisible()
+  await wait(3)
+  await page.getByRole('button', { name: 'Finish the interview' }).click()
+  await expect(page.getByRole('heading', { name: 'Thank you' })).toBeVisible()
+
+  const viewer = await recruiterPage(browser, id)
+  expect(await openRecording(viewer)).toMatchObject([{ segment: 1, state: 'READY', complete: false }, { segment: 2, state: 'READY', complete: true }])
+  await expect(viewer.getByText('This part is incomplete')).toBeVisible()
+  expect((await inspect(viewer)).seconds).toBeGreaterThan(9)
+  // The second part starts by itself when the first one ends.
+  await expect(viewer.getByRole('button', { name: 'Part 2' })).toHaveAttribute('aria-pressed', 'true', { timeout: 15_000 })
+  expect((await inspect(viewer)).seconds).toBeGreaterThan(2)
+  await accessible(viewer)
+
+  await page.getByRole('button', { name: 'Withdraw consent' }).click()
+  await accessible(page)
+  await page.getByRole('button', { name: 'Delete and close' }).click()
+  await expect(page.getByText('Your recording is deleted and this interview is closed.')).toBeVisible()
+  await viewer.reload()
+  await expect(viewer.getByText('The candidate withdrew consent')).toBeVisible()
+  await expect(viewer.getByRole('button', { name: 'Open recording' })).toHaveCount(0)
+})
+
+test('a camera that is lost for a moment comes back as a new segment', async ({ browser }) => {
+  const id = await interview()
+  const page = await candidatePage(browser, id, steadyCamera)
+  await record(page)
+  await wait(3)
+  await page.evaluate(() => {
+    const [track] = (window as never as { camera: MediaStream }).camera.getVideoTracks()
+    track!.stop()
+    track!.dispatchEvent(new Event('ended'))
+  })
+  await expect.poll(async () => (await admin.query('select 1 from public.interview_recordings where interview_id = $1', [id])).rowCount).toBe(2)
+  await expect(page.getByText('Recording is on')).toBeVisible()
+  await wait(3)
+  await page.getByRole('button', { name: 'Finish the interview' }).click()
+  await expect(page.getByRole('heading', { name: 'Thank you' })).toBeVisible()
+  const viewer = await recruiterPage(browser, id)
+  expect(await openRecording(viewer)).toMatchObject([{ segment: 1, state: 'READY', complete: false }, { segment: 2, state: 'READY', complete: true }])
+})
+
+test('closing the tab after 60 seconds keeps at least 45 seconds', async ({ browser }) => {
+  test.setTimeout(150_000)
+  const id = await interview()
+  const page = await candidatePage(browser, id, steadyCamera)
+  await record(page)
+  await wait(60)
+  await page.close()
+  const viewer = await recruiterPage(browser, id)
+  expect(await openRecording(viewer)).toMatchObject([{ state: 'PROCESSING' }])
+  await expect(viewer.getByText('This recording is not ready yet')).toBeVisible()
+  await wait(26)
+  expect(await openRecording(viewer)).toMatchObject([{ state: 'READY', complete: false }])
+  expect((await inspect(viewer)).seconds).toBeGreaterThanOrEqual(45)
+
+  await admin.query(`update public.interview_recordings set started_at = started_at - interval '91 days', expires_at = expires_at - interval '91 days' where interview_id = $1`, [id])
+  await viewer.reload()
+  expect(await openRecording(viewer)).toMatchObject([{ state: 'DELETED', url: null }])
+  await expect(viewer.getByText('This recording was deleted')).toBeVisible()
+})
+
+test('a blocked camera stops the start and explains what to do', async () => {
+  const blocked = await chromium.launch({ channel: process.env.CI_CHROMIUM ? undefined : 'chrome', args: [...devices, '--use-fake-ui-for-media-stream=deny'] })
+  try {
+    const id = await interview()
+    const page = await candidatePage(blocked, id)
+    await agree(page)
+    await page.getByRole('button', { name: 'Start the interview' }).click()
+    await expect(page.getByText('The browser blocked your camera or microphone.')).toBeVisible()
+    await accessible(page)
+    expect((await admin.query('select 1 from public.interview_recordings where interview_id = $1', [id])).rowCount).toBe(0)
+  } finally { await blocked.close() }
+})
+
+test('both voices are in the recording', async () => {
+  // The microphone hears 440 Hz. The interviewer is a 1000 Hz tone.
+  const rate = 48_000
+  const wav = Buffer.alloc(44 + rate * 2 * 2)
+  wav.write('RIFF', 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22)
+  wav.writeUInt32LE(rate, 24); wav.writeUInt32LE(rate * 2, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(wav.length - 44, 40)
+  for (let i = 0; i < rate * 2; i++) wav.writeInt16LE(Math.round(8000 * Math.sin((2 * Math.PI * 440 * i) / rate)), 44 + i * 2)
+  const file = test.info().outputPath('microphone.wav')
+  writeFileSync(file, wav)
+  const source = readFileSync(resolve(import.meta.dirname, '../src/lib/recording/recorder.ts'), 'utf8')
+  const code = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText
+
+  const browser = await chromium.launch({ channel: process.env.CI_CHROMIUM ? undefined : 'chrome', args: [...devices, '--use-fake-ui-for-media-stream', `--use-file-for-fake-audio-capture=${file}`] })
+  try {
+    const page = await browser.newPage()
+    await page.goto(`${WEB}/candidate/login`)
+    await page.addScriptTag({ type: 'module', content: `${code}\nObject.assign(window, { Recorder, recordingType })` })
+    await page.waitForFunction(() => 'recordingType' in window)
+    const level = await page.evaluate(async () => {
+      const { Recorder, recordingType } = window as any // eslint-disable-line @typescript-eslint/no-explicit-any
+      // Noise suppression would remove a steady tone.
+      const camera = await navigator.mediaDevices.getUserMedia({ video: true, audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } })
+      const audio = new AudioContext()
+      const tone = new OscillatorNode(audio, { frequency: 1000 })
+      const voice = audio.createMediaStreamDestination()
+      tone.connect(new GainNode(audio, { gain: 0.25 })).connect(voice)
+      tone.start()
+      const parts: Blob[] = []
+      const recorder = new Recorder({ camera, mimeType: recordingType().mimeType, partSeconds: 1, onPart: (p: Blob) => parts.push(p), onInterrupted: () => undefined })
+      recorder.addVoice(voice.stream)
+      await new Promise((r) => setTimeout(r, 4000))
+      await recorder.stop()
+      const sound = await audio.decodeAudioData(await new Blob(parts).arrayBuffer())
+      const from = Math.floor(sound.sampleRate * 2)
+      const samples = sound.getChannelData(0).slice(from, from + sound.sampleRate)
+      const power = (hz: number) => {
+        let re = 0, im = 0
+        samples.forEach((s, i) => { const a = (2 * Math.PI * hz * i) / sound.sampleRate; re += s * Math.cos(a); im += s * Math.sin(a) })
+        return Math.hypot(re, im) / samples.length
+      }
+      return { parts: parts.length, microphone: power(440), interviewer: power(1000), silence: power(2500) }
+    })
+    expect(level.parts).toBeGreaterThanOrEqual(4)
+    expect(level.microphone).toBeGreaterThan(level.silence * 20)
+    expect(level.interviewer).toBeGreaterThan(level.silence * 20)
+  } finally { await browser.close() }
+})
+
+test('uploads keep their order, try again, and stop at the queue limit', async () => {
+  const sent: number[] = []
+  let failures = 2, stopped = 0
+  const flaky = new PartUploader({ maxQueueBytes: 100, onGiveUp: () => stopped++, send: async (part) => { if (failures-- > 0) throw new Error('offline'); sent.push(part) }, maxDelayMs: 10 })
+  for (let i = 0; i < 3; i++) flaky.add(new Blob(['x'.repeat(20)]))
+  await flaky.drain(5000)
+  expect([sent, stopped]).toEqual([[1, 2, 3], 0])
+
+  let online = false
+  sent.length = 0
+  const slow = new PartUploader({ maxQueueBytes: 50, onGiveUp: () => stopped++, send: async (part) => { if (!online) throw new Error('offline'); sent.push(part) }, maxDelayMs: 10 })
+  for (let i = 0; i < 5; i++) slow.add(new Blob(['x'.repeat(20)]))
+  expect(stopped).toBe(1)
+  online = true
+  await slow.drain(5000)
+  // Part 3 went over the limit. It is still sent, later ones are not taken.
+  expect([sent, slow.parts]).toEqual([[1, 2, 3], 3])
+
+  const refused = new PartUploader({ maxQueueBytes: 50, onGiveUp: () => stopped++, send: async () => { throw new UploadRefused() } })
+  refused.add(new Blob(['x']))
+  await refused.drain(5000)
+  expect(stopped).toBe(2)
+})

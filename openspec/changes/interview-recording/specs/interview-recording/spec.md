@@ -39,6 +39,13 @@ If the candidate reloads the page during an interview, recording SHALL continue 
 - **WHEN** the page is reloaded once during a recording
 - **THEN** the interview has two segments that play in order
 
+### Requirement: A lost camera does not end the recording
+If the browser ends the camera or microphone during a recording, for example because a device was unplugged for a moment, the page SHALL try to continue as a new segment. If that fails, the interview SHALL go on and the page SHALL say that the recording has stopped.
+
+#### Scenario: Camera comes back
+- **WHEN** the camera is lost during a recording and can be opened again
+- **THEN** recording continues as the next segment and the earlier one is kept and marked incomplete
+
 ### Requirement: Uploads are limited
 An upload link SHALL work only for one part of the candidate's own interview, for at most 10 minutes, and for at most 5 MB. A segment SHALL have at most 150 parts.
 
