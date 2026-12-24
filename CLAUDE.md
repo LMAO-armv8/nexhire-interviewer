@@ -42,7 +42,7 @@ Done in `engine/` (288 agent tests pass, no real Groq or Soniox account used yet
 | Live call and agent | LiveKit Cloud, free plan first |
 | Web and APIs | Google Cloud Run, asia-south1, must scale to zero |
 | Database and login | Supabase |
-| Recordings | Candidate's browser records, uploads to Google Cloud Storage |
+| Recordings | Voice and camera, required, deleted after 90 days. Candidate's browser records, uploads to Google Cloud Storage |
 
 Cost target: about $20 a month or less up to roughly 100 ten-minute interviews, near zero when
 idle. Avoid anything with a fixed monthly cost. Settings: `engine/groq.env.example`.
