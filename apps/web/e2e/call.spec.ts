@@ -21,7 +21,7 @@ test.beforeAll(async () => {
   organization = await newOrganization(boss, 'Acme')
   ;[candidate, recruiter, engine] = await Promise.all([newCandidate(), newRecruiter(boss, organization), startEngine()])
 })
-test.afterAll(() => Promise.all([admin.end(), engineDb.end(), engine.stop()]))
+test.afterAll(() => engine.stop())
 
 async function agreed(resume?: Buffer<ArrayBuffer>) {
   const interview = await approvedInterview(recruiter, candidate, organization, resume)

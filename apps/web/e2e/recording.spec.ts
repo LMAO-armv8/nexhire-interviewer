@@ -25,7 +25,7 @@ test.beforeAll(async () => {
   organization = await newOrganization(boss, 'Acme')
   ;[candidate, recruiter, engine] = await Promise.all([newCandidate(), newRecruiter(boss, organization), startEngine()])
 })
-test.afterAll(() => Promise.all([admin.end(), engine.stop()]))
+test.afterAll(() => engine.stop())
 
 const captures = (page: Page) => page.evaluate(() => (window as never as { captures: number }).captures)
 const interview = async () => (await approvedInterview(recruiter, candidate, organization)).id

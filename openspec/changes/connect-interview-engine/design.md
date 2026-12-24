@@ -36,7 +36,7 @@ See proposal.md for the motivation. Facts that shape the approach, read in the c
 
 **7. Waiting is LiveKit's job.** The worker stops ending the interview when the candidate leaves. The room stays open for 5 minutes after the candidate has gone (`departure_timeout`), then closes, and closing starts saving and scoring. No code of ours counts time.
 
-**8. The room tells the browser why the call ended.** After a normal end the worker deletes the room: the page then saves the recording and finishes. After a fault the worker leaves, saves, and does not score; the room stays, and the page offers to connect again. If a room exists without an interviewer, the API deletes it before giving a new token, so that a new interviewer starts and continues from the saved question. A session without answers may be started again; today the engine closes it for good.
+**8. The room tells the browser why the call ended.** After a normal end the worker deletes the room: the page then saves the recording and finishes. After a fault the worker leaves, saves, and does not score; the room stays, and the page offers to connect again. If a room has had no interviewer for longer than one needs to join (60 seconds by default), the API deletes it before giving a new token, so that a new interviewer starts and continues from the saved question. A session without answers may be started again; today the engine closes it for good.
 
 **9. A trigger stores the score.** When a session becomes `complete`, a trigger in the same database calls the existing `save_interview_result` and completes the interview. A session that ends in `error` also completes a running interview, so that the recruiter can repeat the scoring. Rejected: a call back to our API, which can get lost, and asking the engine on every page view, which wakes it up. Because the score can arrive before the last upload, recording parts and the end message are accepted for 5 minutes after completion.
 
@@ -44,7 +44,7 @@ See proposal.md for the motivation. Facts that shape the approach, read in the c
 
 **11. The API ends calls.** Finishing and withdrawing delete the room. If LiveKit does not answer, the request still succeeds; the 5-minute wait and the 20-minute limit end the call.
 
-**12. `packages/engine-client` stays small.** Two functions, `prepare` and `score`, with Zod checks of what we send and read, a time limit and one error type. Tests compare it with the JSON schemas that the engine generates from its own models. The engine's `packages/shared` was not reused because it is built by another toolchain and carries the whole practice product.
+**12. `packages/engine-client` stays small.** Two functions, `prepare` and `score`, with Zod checks of what we send and read, a time limit of 4 minutes (Cloud Run allows 5) and one error type. Tests compare it with the JSON schemas that the engine generates from its own models. The engine's `packages/shared` was not reused because it is built by another toolchain and carries the whole practice product.
 
 **13. Separate code for call and recording in the web app.** A `useCall` hook owns the connection. It sends a copy of the microphone track, so a recording that stops early does not silence the candidate. It hands the interviewer's sound to `useRecording`, which adds it to every new `Recorder`.
 

@@ -7,7 +7,7 @@ Most candidates speak imperfect English with some Telugu.
 ## Folders
 
 - `apps/`, `packages/`, `supabase/` - our app: NestJS API, Next.js web, shared packages, migrations.
-  Login, roles, organizations and provisioning are done. Read `README.md` first.
+  Everything up to the live interview and its scores is done. Read `README.md` first.
 - `engine/` - interview engine, Apache 2.0, copied from github.com/ngoanpv/DeepInterview at
   commit bd6d136 with our changes already applied. Keep its LICENSE and NOTICE. Its web app, CLI,
   LightRAG service and ee package are left out. It has its own tooling; our lint does not cover it.
@@ -16,21 +16,29 @@ Most candidates speak imperfect English with some Telugu.
 ## Status
 
 Done in our app, tested against a real local Supabase Auth and PostgreSQL:
-60 unit, 142 database and API, 20 browser tests. Not yet run on a hosted Supabase project.
+74 unit, 173 database, API and call, 26 browser tests. Not yet run on a hosted Supabase project.
 
 Consent and recording are done in our app (`apps/api/src/interviews`, `apps/web/src/lib/recording`),
 tested in real Chrome against a local storage server. Rules and reasons:
 `openspec/changes/interview-recording`. Not yet done: a run on a real Google Cloud bucket, a check by
-hand in Safari, and a lawyer's review of the consent text. The interviewer's voice is recorded once
-the live call is connected.
+hand in Safari, and a lawyer's review of the consent text.
 
 Jobs, applications and ranking are done in our app (`apps/api/src/jobs`, `apps/api/src/applications`).
 A recruiter creates a job and sends its link, the candidate applies with a resume, a recruiter approves
-the interview. Rules and reasons: `openspec/changes/jobs-applications-ranking`. Scores are stored with
-`app_private.save_interview_result`; only tests call it until the engine is connected. Not yet done:
+the interview. Rules and reasons: `openspec/changes/jobs-applications-ranking`. Not yet done:
 approval emails, a virus scan of resumes, a lawyer's review of the resume notice.
 
-Done in `engine/` (288 agent tests pass, no real Groq or Soniox account used yet):
+The live interview is connected (`apps/api/src/live`, `packages/engine-client`,
+`apps/web/src/lib/call`). After consent the page has the questions prepared, then joins the LiveKit
+call. The engine keeps its sessions in our database, in the schema `engine` with its own login, and a
+trigger stores the score. A candidate can come back within 5 minutes. A withdrawal also deletes the
+transcript and scores. Rules and reasons: `openspec/changes/connect-interview-engine`. Tested with a
+real LiveKit server and the real worker; Groq and Soniox are replaced by stand-ins. Not yet done: one
+interview by hand with real Groq, Soniox and LiveKit accounts. Two call tests in `e2e/call.spec.ts`
+failed once for an unknown reason (interviewer not there after 15 seconds, answer not saved) and passed
+in all later runs: if it happens again, read the engine's log (`ENGINE_TEST_LOG`).
+
+Done in `engine/` (309 agent tests pass, no real Groq or Soniox account used yet):
 - Groq voice (Orpheus) in `apps/agent/src/deepinterview_agent/groq_tts.py`. Groq rejects more than
   200 characters per request, so long text is split.
 - Soniox speech to text with language hints. `livekit-plugins-soniox` and `-groq` are held below
@@ -38,11 +46,12 @@ Done in `engine/` (288 agent tests pass, no real Groq or Soniox account used yet
 - With `language_mode.mixed = true` the interviewer uses simple English and accepts Telugu words.
   Scoring judges meaning, never grammar or accent.
 - Leveled interviews, used when `POST /api/prep` gets `skills` (the job must supply them) and
-  `questions_per_skill`. Levels: basic, intermediate, advanced, expert (1 to 4 points). The live
-  model's judgment only picks the next level; points come from scoring after the call. The result
-  is `scorecard.assessment`. Rules and reasons: `openspec/changes/adaptive-difficulty-scoring`.
-  Without `skills` the original practice interview runs. Judgment quality is not yet tested with a
-  real model: compare sample Telugu-English answers with human ratings before real candidates.
+  `questions_per_skill` (4 to 12 questions in total). Levels: basic, intermediate, advanced, expert
+  (1 to 4 points). The live model's judgment only picks the next level; points come from scoring
+  after the call. The result is `scorecard.assessment`. Rules and reasons:
+  `openspec/changes/adaptive-difficulty-scoring`. Without `skills` the original practice interview
+  runs. Judgment quality is not yet tested with a real model: compare sample Telugu-English answers
+  with human ratings before real candidates.
 
 ## Decisions
 
@@ -62,20 +71,12 @@ Cost target: about $20 a month or less up to roughly 100 ten-minute interviews, 
 idle. Avoid anything with a fixed monthly cost. Settings: `engine/groq.env.example`.
 `LOCAL_API_KEY` is shared by the LLM and by the Whisper option; the Groq voice uses `GROQ_API_KEY`.
 
-## Build next, in this order
+## Build next
 
-1. **Connect the two.** `apps/api` calls DeepInterview server to server with
-   `INTERNAL_API_SECRET`, checks that the candidate is assigned, and issues the LiveKit token.
-   DeepInterview has its own Supabase tables (`profiles`, `sessions`): decide how they fit before
-   sharing one database. Send the job's `skills`, `questions_per_skill` and the resume, but
-   prepare questions only after the candidate gave consent. Store the assessment with
-   `save_interview_result`. The engine's `GET /api/session/{id}` has no access check: close it. Pass the
-   interviewer's voice to every new `Recorder` (`addVoice`), and decide whether a withdrawal also
-   deletes the transcript and scores.
-2. **Cloud Run.** `POST /api/prep` works after it has replied (FastAPI BackgroundTasks), which
-   breaks when Cloud Run scales to zero. Move that work to a request that stays open, for example
-   through Cloud Tasks, and check scoring for the same problem. Without Supabase, DeepInterview
-   keeps sessions in memory and loses them.
+**Cloud Run.** Preparing and scoring already run inside a request that stays open, up to 4 minutes.
+Still to decide and build: the images, how the LiveKit worker runs without a fixed monthly cost (it
+must stay connected to receive calls, which a service that scales to zero does not), and the settings
+and secrets of each service.
 
 ## Rules
 

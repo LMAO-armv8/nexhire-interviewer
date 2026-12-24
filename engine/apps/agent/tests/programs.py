@@ -40,7 +40,9 @@ class Engine:
             **settings,
         }
         self.folder = tempfile.TemporaryDirectory()
-        self.log_file = Path(os.environ.get("ENGINE_TEST_LOG") or f"{self.folder.name}/log")
+        # Set ENGINE_TEST_LOG to a folder to keep the log of every run.
+        folder = os.environ.get("ENGINE_TEST_LOG") or self.folder.name
+        self.log_file = Path(folder) / f"engine-{time.time_ns()}.log"
         self.log = self.log_file.open("w")
         self.programs = [
             self._run("tests/services.py", str(services_port)),

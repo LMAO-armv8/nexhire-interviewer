@@ -15,7 +15,7 @@ test.beforeAll(async () => {
   organization = await newOrganization(boss, 'Acme')
   ;[recruiter, engine] = await Promise.all([newRecruiter(boss, organization), startEngine()])
 })
-test.afterAll(() => Promise.all([admin.end(), engine.stop()]))
+test.afterAll(() => engine.stop())
 
 const newJob = async (title = JOB.title): Promise<string> => (await recruiter.client.post('/jobs', { organizationId: organization, ...JOB, title })).body.id
 const resume = (name: string, buffer: Buffer) => ({ name, mimeType: 'application/pdf', buffer })

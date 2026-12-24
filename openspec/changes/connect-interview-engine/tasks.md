@@ -38,7 +38,7 @@
 ## 6. Final checks
 
 - [x] 6.1 Verify in one browser test the whole path with the real worker: apply, approve, consent, talk, reload once, finish, and see the score in the ranking
-- [ ] 6.2 Update `CLAUDE.md`, `README.md` and the engine's `NOTICE`, then pass all checks listed in `README.md`
+- [x] 6.2 Update `CLAUDE.md`, `README.md` and the engine's `NOTICE`, then pass all checks listed in `README.md`
 
 ## Workflow follow-up
 

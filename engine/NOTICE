@@ -1,2 +1,14 @@
 DeepInterview
 Copyright 2026 Pham Van Ngoan and the DeepInterview contributors
+
+This copy was changed. It is based on commit bd6d136 of github.com/ngoanpv/DeepInterview, without
+its web app, CLI, LightRAG service and ee package. The main changes in apps/agent and packages/shared:
+
+- Groq voice, Soniox speech to text with language hints, and simple English for mixed languages.
+- Interviews by skill and level, with points for each answer.
+- Sessions in our PostgreSQL database, in the schema "engine".
+- The internal secret is required for sessions and traces too.
+- Preparing answers when it is done, can be repeated, and fetches resumes only from listed places.
+- A leveled call waits for a candidate who left, continues at the open question, closes the room at
+  its end, and is not recorded by LiveKit.
+- Links to resumes are kept out of the log.

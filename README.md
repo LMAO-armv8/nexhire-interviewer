@@ -1,16 +1,17 @@
 # AI interview platform
 
-One repository for the hiring app and the interview engine. Login, roles and provisioning are
-built, and so are jobs, applications, ranking, interview consent and recording. The live call in our
-app and its scores come next.
+One repository for the hiring app and the interview engine. Login, roles, jobs,
+applications, ranking, consent, recording, the live interview and its scores are built. Hosting on
+Google Cloud Run comes next.
 
     apps/api            NestJS API. The only part that holds Supabase keys.
     apps/web            Next.js, Tailwind and shadcn-style components.
     packages/contracts  Types shared by the API and the web app.
+    packages/engine-client  Calls the engine from the API.
     packages/config     Shared TypeScript and lint rules.
     engine              DeepInterview (Apache 2.0): planning, live voice, scoring. Own tooling.
     supabase            Migrations, RLS policies, email templates, local config.
-    tools/test-stack    Real Supabase Auth, PostgreSQL and a local storage server without Docker.
+    tools/test-stack    Real Supabase Auth, PostgreSQL, LiveKit and a local storage server without Docker.
     infra/storage       Settings for the Google Cloud bucket that holds recordings and resumes.
     openspec            Specs and planned changes.
 
@@ -18,11 +19,12 @@ app and its scores come next.
 
 Needs Node 22.20 or later, uv, and on Windows WSL. No Supabase project, Docker or API key is
 needed. On Windows the first start of the stack installs Node and PostgreSQL inside WSL, in
-`~/.cache/ai-interview`.
+`~/.cache/ai-interview`. Windows may ask whether `livekit-server.exe` may use the network: calls on
+your own computer also work if you refuse.
 
     npm install
     npm run build
-    npm run stack      # terminal 1: login server, database, mail inbox, storage
+    npm run stack      # terminal 1: login server, database, mail inbox, storage, calls
     npm run dev:api    # terminal 2, after the stack says READY: http://localhost:4000
     npm run dev:web    # terminal 3: http://localhost:3000
 
@@ -35,10 +37,22 @@ The engine:
 
     cd engine/apps/agent
     uv sync --frozen --extra livekit --extra gemini --extra openai --extra supabase --extra postgres --extra tavily
+    uv run python -m deepinterview_agent.worker download-files    # once: the model that hears when an answer ends
 
 On Windows, clone into a short path such as `C:\code\ai-interview`. Installing the engine fails when
 file paths pass 260 characters. If you cannot move the folder, set `UV_PROJECT_ENVIRONMENT` to a
-short path before `uv sync` and `npm run test:engine`.
+short path before `uv sync` and the tests.
+
+The engine has two programs, both needed for an interview, and both with the settings of
+`engine/groq.env.example`:
+
+    uv run python -m deepinterview_agent.app             # prepares questions and scores answers
+    uv run python -m deepinterview_agent.worker dev --no-reload    # joins the calls
+
+The local stack writes its LiveKit settings to `.stack/env`. Its engine login is
+`TEST_ENGINE_DATABASE_URL` there, for `ENGINE_DATABASE_URL`, and `CV_ORIGINS` is
+`http://127.0.0.1:54326`. Start the API with `ENGINE_URL=http://127.0.0.1:8000` and the same
+`INTERNAL_API_SECRET`. Without them the API runs, and the interview page says that it is not ready.
 
 ## Set up with a Supabase project
 
@@ -103,18 +117,42 @@ delete them.
 Before launch, check on the real bucket that an altered link and a link older than 5 minutes are
 refused, that a file over 5 MB is refused as a resume, and that all three rules are active. The local storage server does not check links.
 
+## Set up the interview engine
+
+1. Give the engine its own database login. It can reach its own table and nothing else:
+
+       alter role app_engine login password 'ANOTHER-LONG-RANDOM-PASSWORD';
+
+2. Create accounts at Groq, Soniox and LiveKit Cloud (project in Mumbai), and fill in
+   `engine/groq.env.example` for both programs of the engine. Use the login above in
+   `ENGINE_DATABASE_URL` and one long random `INTERNAL_API_SECRET`.
+3. For the API, set `ENGINE_URL`, the same `INTERNAL_API_SECRET`, `LIVEKIT_URL`, `LIVEKIT_API_KEY` and
+   `LIVEKIT_API_SECRET`. If you change `LIVEKIT_AGENT_NAME`, it must be the same on both sides.
+4. For the web app, set `LIVEKIT_ORIGINS=wss://*.livekit.cloud https://*.livekit.cloud` when you build it.
+
+What happens: the page has the questions prepared after consent, records, and joins the call. A
+candidate who leaves can come back within 5 minutes. When the call ends, the engine scores the answers
+and stores them in `engine.sessions`. The database trigger `sessions_result` copies the score to the
+ranking and completes the interview. If scoring fails, recruiters see "Score now".
+
+Before the first real candidate, take one interview by hand with the real accounts, listen to the
+recording and compare the scores with your own judgment. The tests replace Groq and Soniox.
+
 ## Checks
 
     npm run typecheck
     npm run lint                # our code only, not the engine
     npm run test:unit
     npm run test:engine
-    npm run test:integration    # database policies and the running API
-    npm run test:e2e            # real browser, uses installed Chrome; run `npm run build` first
+    npm run test:integration    # database policies, the running API and engine, real calls on LiveKit
+    npm run test:e2e            # real browser and real calls, about 9 minutes, uses installed Chrome; run `npm run build` first
     npm run spec                # validates openspec/
 
 The integration and browser tests start their own stack on the same ports, so stop `npm run stack`
 first and do not run the two together. They never touch your Supabase project.
+
+To find out why a test with a call failed, set `ENGINE_TEST_LOG` to an existing folder. It then keeps
+the engine's log of every run.
 
 ## Layers in the API
 
@@ -141,6 +179,10 @@ New features go in `apps/api/src/<feature>/` with four folders. Lint enforces th
 - **Consent** is stored once per interview and cannot be changed. Without it nothing is recorded.
 - **Applicants:** recruiters see a candidate's profile and resume only while that candidate has an
   application to their organization. Withdrawing ends it at once. Every opened resume is in the audit log.
+- **The engine** has its own database login, which reaches prepared questions, transcripts and
+  scorecards only. Its addresses need the internal secret, and the browser never learns them.
+- **Joining a call** needs a permission from the API: one interview, 10 minutes, microphone only.
+- **Withdrawing** ends the call and deletes recording, transcript, questions and score.
 - **Results** are written once, by the server only. Candidates never receive a score, rank or status.
 - **Only a recruiter changes the status** of an applicant. No score or rank does.
 
@@ -162,18 +204,18 @@ All paths start with `/api/v1`.
 | GET /public/jobs/:id | Public, open jobs only |
 | GET, POST /jobs, GET, PATCH /jobs/:id, PATCH /jobs/:id/status, POST /jobs/:id/deletion | Recruiters of its organization |
 | GET /jobs/:id/applicants?page= | Recruiters of its organization |
-| GET /applications/:id, PATCH /applications/:id/status, POST /applications/:id/approval, .../resume/open | Recruiters of its organization |
+| GET /applications/:id, PATCH /applications/:id/status, POST /applications/:id/approval, .../resume/open, .../score | Recruiters of its organization |
 | POST /candidate/resume-uploads, /jobs/:id/applications, GET /candidate/applications | Candidate |
 | POST /applications/:id/withdrawal | Its candidate |
 | GET /interviews/:id | Its candidate, recruiters of its organization |
-| POST /interviews/:id/consent, /interviews/:id/withdrawal | Its candidate |
+| POST /interviews/:id/consent, .../withdrawal, .../prepare, .../call | Its candidate |
 | POST /interviews/:id/recording/segments, .../segments/:segment/parts/:part, .../finish | Its candidate |
 | POST /interviews/:id/recording/open | Recruiters of its organization |
 
 Pages: `/jobs/:id` is the link that recruiters send to candidates. Recruiters use `/admin/dashboard`,
 `/admin/jobs/:id` and `/admin/applications/:id`; candidates use `/candidate/dashboard` and
 `/candidate/interviews/:id`. An interview exists once a recruiter approves the application. Results are
-stored with `app_private.save_interview_result`, which nothing calls yet except the tests.
+stored by the database trigger `sessions_result`.
 
 ## Going live
 
@@ -182,7 +224,9 @@ stored with `app_private.save_interview_result`, which nothing calls yet except 
   nginx with `$proxy_add_x_forwarded_for`). Next.js passes on whatever address the visitor claims,
   so on a bare server the per-address limits can be avoided. Per-account limits still hold.
 - Keep the API private so that only the web server can reach it.
-- `API_INTERNAL_URL` and `STORAGE_ORIGIN` are read when the web app is built.
+- Preparing and scoring can keep a request open for 4 minutes. Do not set a shorter limit in front of the
+  web app, the API or the engine.
+- `API_INTERNAL_URL`, `STORAGE_ORIGIN` and `LIVEKIT_ORIGINS` are read when the web app is built.
 - In Supabase, turn on IP address forwarding for Auth, so its own limits count visitors and not
   your API server. This needs a new-style secret key (`sb_secret_...`).
 - Set `DATABASE_CA_CERT` so the API verifies the database certificate.
