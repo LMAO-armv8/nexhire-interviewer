@@ -2,13 +2,13 @@ import type { RecordingContentType, RecordingSegment, UploadLink } from '@app/co
 import type { Actor, Report } from '../../common/actor.js'
 import { isComplete, isExpired, isQuiet, partPath, playableParts, type Recording, segmentFolder, videoPath } from '../domain/recording.js'
 import type { InterviewService } from './interview.service.js'
-import type { InterviewRepository, RecordingStorage } from './ports.js'
+import type { InterviewRepository, LiveCalls, RecordingStorage } from './ports.js'
 
 /** Uploading, joining and opening recordings. Video goes straight to storage. */
 export class RecordingService {
   constructor(
     private readonly access: InterviewService, private readonly interviews: InterviewRepository,
-    private readonly storage: RecordingStorage, private readonly report: Report, private readonly quietMs: number,
+    private readonly storage: RecordingStorage, private readonly calls: LiveCalls, private readonly report: Report, private readonly quietMs: number,
   ) {}
 
   async start(actor: Actor, id: string, contentType: RecordingContentType): Promise<{ segment: number }> {
@@ -22,6 +22,8 @@ export class RecordingService {
 
   async finish(actor: Actor, id: string, segment: number, parts: number | null): Promise<void> {
     const recordings = await this.interviews.complete(actor, id, segment, parts)
+    // The interviewer then has the answers scored.
+    await this.calls.end(id)
     // The interview is over either way. A failed join is tried again when opened.
     await Promise.all(recordings.map((r) => this.join(r).catch((e: unknown) => this.report(`Could not join recording ${r.id}`, e))))
   }

@@ -13,6 +13,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from uuid import uuid4
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -20,6 +21,7 @@ from deepinterview_agent.app import create_app
 from deepinterview_agent.core.adapters.mock import build_mock
 from deepinterview_agent.core.config import get_settings
 from deepinterview_agent.core.deps import build_deps
+from deepinterview_agent.core.logging import get_logger
 from deepinterview_agent.core.persistence import repository
 from deepinterview_agent.core.persistence.repository import MemoryRepository, PostgresRepository
 from deepinterview_agent.prep.cv_extract import UNREADABLE_WARNING
@@ -240,3 +242,10 @@ def test_postgres_refuses_an_unknown_interview() -> None:
                 await repo.claim_session(session_id)
 
     asyncio.run(run())
+
+
+def test_the_link_to_a_resume_is_not_logged(caplog: pytest.LogCaptureFixture) -> None:
+    get_logger("x")
+    with caplog.at_level("INFO"), httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(200))) as client:
+        client.get("https://storage.example/cv?signature=1")
+    assert "signature" not in caplog.text

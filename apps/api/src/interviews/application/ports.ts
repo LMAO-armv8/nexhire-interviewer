@@ -1,7 +1,7 @@
-import type { RecordingContentType, UploadLink } from '@app/contracts'
+import type { CallTicket, Preparation, RecordingContentType, UploadLink } from '@app/contracts'
 import type { Actor } from '../../common/actor.js'
 import type { StoredFile } from '../../storage/files.js'
-import type { InterviewRecord } from '../domain/interview.js'
+import type { InterviewOrder, InterviewRecord } from '../domain/interview.js'
 import type { Recording } from '../domain/recording.js'
 
 export interface InterviewRepository {
@@ -9,6 +9,10 @@ export interface InterviewRepository {
   find(actor: Actor, interviewId: string): Promise<InterviewRecord | null>
   giveConsent(actor: Actor, interviewId: string, version: string): Promise<void>
   withdrawConsent(actor: Actor, interviewId: string): Promise<void>
+  /** Fails without consent and after the interview. */
+  order(actor: Actor, interviewId: string): Promise<InterviewOrder>
+  /** Fails unless this candidate is being recorded and the questions are ready. */
+  checkCall(actor: Actor, interviewId: string): Promise<void>
   markFilesDeleted(interviewId: string): Promise<void>
   startSegment(actor: Actor, interviewId: string, contentType: RecordingContentType): Promise<number>
   /** Fails unless this candidate may upload to the segment now. */
@@ -33,4 +37,16 @@ export interface RecordingStorage {
   join(parts: string[], target: string, file: { contentType: RecordingContentType; recordedAt: Date }): Promise<void>
   /** Files that do not exist are skipped. */
   remove(paths: string[]): Promise<void>
+}
+
+export interface QuestionEngine {
+  /** Null when the interview was closed meanwhile. */
+  prepare(interviewId: string, order: InterviewOrder, resumeUrl: string): Promise<Preparation | null>
+}
+
+export interface LiveCalls {
+  /** Null when no call can be started now. */
+  ticket(interviewId: string): Promise<CallTicket | null>
+  /** Never fails. A call that cannot be reached ends by its own time limit. */
+  end(interviewId: string): Promise<void>
 }

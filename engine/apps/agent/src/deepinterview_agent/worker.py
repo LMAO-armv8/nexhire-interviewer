@@ -705,7 +705,11 @@ async def _load_context_via_api(
     if not ctx_data:
         log.error("worker: session %s has no ready context", session_id)
         return None
-    return InterviewContext.model_validate(ctx_data), view["transcript"]
+    interview = InterviewContext.model_validate(ctx_data)
+    if view.get("status") == "complete" and is_leveled(interview.plan):
+        log.error("worker: session %s is over", session_id)
+        return None
+    return interview, view["transcript"]
 
 
 async def _load_context_with_retry(

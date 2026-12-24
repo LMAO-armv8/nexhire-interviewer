@@ -1,0 +1,26 @@
+{
+  "name": "@app/engine-client",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p test/tsconfig.json",
+    "test:unit": "vitest run"
+  },
+  "devDependencies": {
+    "@app/config": "*",
+    "@types/node": "^22.20.8",
+    "typescript": "5.9",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}

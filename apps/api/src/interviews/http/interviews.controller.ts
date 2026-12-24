@@ -6,6 +6,7 @@ import { IdPipe } from '../../common/id.pipe.js'
 import { type AuthUser, callerOf, CurrentUser } from '../../common/request.js'
 import { ZodPipe } from '../../common/zod.pipe.js'
 import { Roles } from '../../security/decorators.js'
+import { CallService } from '../application/call.service.js'
 import { InterviewService } from '../application/interview.service.js'
 import { RecordingService } from '../application/recording.service.js'
 import { InterviewError } from '../domain/errors.js'
@@ -23,7 +24,7 @@ const partParam = new ZodPipe(z.coerce.number().int().min(1).max(RECORDING.maxPa
 @UseFilters(InterviewErrorFilter)
 @Controller('interviews/:id')
 export class InterviewsController {
-  constructor(private readonly interviews: InterviewService, private readonly recordings: RecordingService) {}
+  constructor(private readonly interviews: InterviewService, private readonly calls: CallService, private readonly recordings: RecordingService) {}
 
   @Roles('CANDIDATE', 'RECRUITER')
   @Get()
@@ -43,6 +44,21 @@ export class InterviewsController {
   @HttpCode(200)
   withdraw(@CurrentUser() user: AuthUser, @Param('id', interviewId) id: string) {
     return this.interviews.withdrawConsent(user, id)
+  }
+
+  /** Can take a minute. A second request meanwhile answers PREPARING. */
+  @Roles('CANDIDATE')
+  @Post('prepare')
+  @HttpCode(200)
+  prepare(@CurrentUser() user: AuthUser, @Param('id', interviewId) id: string) {
+    return this.calls.prepare(user, id)
+  }
+
+  @Roles('CANDIDATE')
+  @Post('call')
+  @HttpCode(200)
+  join(@CurrentUser() user: AuthUser, @Param('id', interviewId) id: string) {
+    return this.calls.join(user, id)
   }
 
   @Roles('CANDIDATE')

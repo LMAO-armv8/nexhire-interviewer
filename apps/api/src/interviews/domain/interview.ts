@@ -1,5 +1,17 @@
 import type { InterviewStatus } from '@app/contracts'
 
+/** What the engine needs to prepare the questions. */
+export interface InterviewOrder {
+  applicationId: string
+  jobId: string
+  candidateName: string
+  organizationName: string
+  title: string
+  description: string
+  skills: string[]
+  questionsPerSkill: number
+}
+
 export interface InterviewRecord {
   id: string
   status: InterviewStatus

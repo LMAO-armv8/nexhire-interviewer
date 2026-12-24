@@ -10,6 +10,8 @@ const RESPONSES: Record<ApplicationErrorCode, [number, string]> = {
   ALREADY_APPLIED: [409, 'You already applied for this job.'],
   RESUME_MISSING: [409, 'Your file did not arrive. Please choose it again.'],
   RESUME_NOT_ACCEPTED: [400, 'We could not accept this file. Use a PDF or Word (.docx) file of up to 5 MB.'],
+  CANNOT_SCORE: [409, 'This interview cannot be scored now.'],
+  SCORING_FAILED: [503, 'Scoring did not work. The answers are saved. Please try again later.'],
 }
 
 @Catch(ApplicationError)

@@ -42,4 +42,9 @@ export interface RecordingSegment {
 export type Preparation = 'READY' | 'PREPARING' | 'FAILED'
 
 /** Lets the candidate's browser join the call. */
-export interface CallTicket { url: string; token: string }
+export interface CallTicket {
+  url: string
+  token: string
+  /** After this time without an interviewer, a new ticket starts another one. */
+  waitSeconds: number
+}

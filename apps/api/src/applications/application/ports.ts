@@ -25,8 +25,15 @@ export interface ApplicationRepository {
   find(actor: Actor, applicationId: string): Promise<ApplicationDetails | null>
   approve(actor: Actor, applicationId: string, ip: string | null): Promise<void>
   setStatus(actor: Actor, applicationId: string, status: ApplicationStatus, ip: string | null): Promise<void>
+  /** Returns the interview. Fails unless this recruiter may have it scored now. */
+  checkScoring(actor: Actor, applicationId: string): Promise<string>
   /** Fails if the entry cannot be stored. */
   logResumeOpened(actor: Actor, applicationId: string, ip: string | null): Promise<void>
+}
+
+export interface AnswerScorer {
+  /** Stores the score itself. False when it did not work. */
+  score(interviewId: string): Promise<boolean>
 }
 
 export interface ResumeStorage {

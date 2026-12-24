@@ -15,6 +15,8 @@ def _ensure_configured() -> None:
         level=logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
+    # It logs whole addresses, and a link to a resume opens the file.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     _CONFIGURED = True
 
 

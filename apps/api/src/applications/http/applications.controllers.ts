@@ -75,6 +75,13 @@ export class ApplicantsController {
     return this.applicants.setStatus(user, id, body.status, callerOf(req).ip)
   }
 
+  /** Can take a minute. */
+  @Post('applications/:id/score')
+  @HttpCode(200)
+  score(@CurrentUser() user: AuthUser, @Param('id', applicationId) id: string) {
+    return this.applicants.score(user, id)
+  }
+
   /** POST, because every opening is logged. */
   @Post('applications/:id/resume/open')
   @HttpCode(200)

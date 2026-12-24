@@ -106,6 +106,10 @@ export class PostgresApplicationRepository implements ApplicationRepository {
     await this.call('select app_private.set_application_status($1, $2, $3, $4)', [actor.id, applicationId, status, ip])
   }
 
+  async checkScoring(actor: Actor, applicationId: string): Promise<string> {
+    return only(await this.call<{ v: string }>('select app_private.check_scoring($1, $2) as v', [actor.id, applicationId])).v
+  }
+
   async logResumeOpened(actor: Actor, applicationId: string, ip: string | null): Promise<void> {
     await this.call('select app_private.write_audit($1, $2, $3, $4, $5)', ['application.resume_opened', actor.id, null, ip, { applicationId }])
   }

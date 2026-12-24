@@ -11,9 +11,6 @@ import asyncio
 import contextlib
 import json
 import os
-import socket
-import subprocess
-import sys
 import time
 import wave
 from datetime import timedelta
@@ -21,7 +18,6 @@ from pathlib import Path
 from uuid import uuid4
 
 import httpx
-import psutil
 import pytest
 
 if not os.environ.get("LIVEKIT_URL"):
@@ -29,17 +25,13 @@ if not os.environ.get("LIVEKIT_URL"):
 
 from livekit import api, rtc
 
+from .programs import Engine
+
 HERE = Path(__file__).parent
 AGENT = f"test-{uuid4()}"
 RATE = 16_000
 FRAME = RATE // 50
 CLOSED = (rtc.DisconnectReason.ROOM_DELETED, rtc.DisconnectReason.ROOM_CLOSED)
-
-
-def _free_port() -> int:
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        return probe.getsockname()[1]
 
 
 async def until(check, label: str, seconds: float = 45):
@@ -52,53 +44,7 @@ async def until(check, label: str, seconds: float = 45):
     raise AssertionError(f"{label}: not within {seconds} seconds")
 
 
-class Engine:
-    """The engine's API and worker, and the stand-ins, as programs of their own."""
-
-    def __init__(self) -> None:
-        self.services = f"http://127.0.0.1:{_free_port()}"
-        port = _free_port()
-        self.api = f"http://127.0.0.1:{port}"
-        local = f"{self.services}/v1"
-        self.env = {
-            **os.environ,
-            "INTERNAL_API_SECRET": "test", "AGENT_API_URL": self.api,
-            "AGENT_API_PORT": str(port), "LIVEKIT_AGENT_NAME": AGENT,
-            "LLM_PROVIDER": "ollama", "OLLAMA_BASE_URL": local, "STT_PROVIDER": "whisper",
-            "WHISPER_BASE_URL": local, "TTS_PROVIDER": "kokoro", "KOKORO_BASE_URL": local,
-            "TRANSCRIPT_FLUSH_INTERVAL_SEC": "1", "TRACE_ENABLED": "0", "PYTHONUTF8": "1",
-        }
-        self.log = open(os.environ.get("ENGINE_TEST_LOG", os.devnull), "w")  # noqa: SIM115
-        self.programs = [
-            self._run(str(HERE / "services.py"), self.services.rsplit(":", 1)[1]),
-            self._run("-m", "deepinterview_agent.app"),
-        ]
-        self.start_worker()
-
-    def _run(self, *args: str) -> subprocess.Popen:
-        return subprocess.Popen([sys.executable, *args], env=self.env, stdout=self.log, stderr=self.log)
-
-    def start_worker(self) -> None:
-        self.worker = self._run("-m", "deepinterview_agent.worker", "dev", "--no-reload")
-        self.worker_info = psutil.Process(self.worker.pid)
-
-    def stop_worker(self) -> None:
-        """Stop it at once, with the processes of its calls. Nothing can be saved."""
-        family = [self.worker_info, *self.worker_info.children(recursive=True)]
-        for process in family:
-            with contextlib.suppress(psutil.NoSuchProcess):
-                process.kill()
-        self.worker.wait()
-
-    def close(self) -> None:
-        self.stop_worker()
-        for program in self.programs:
-            program.kill()
-            program.wait()
-
-    def broken(self, value: bool) -> None:
-        httpx.post(f"{self.services}/control", json={"broken": value}).raise_for_status()
-
+class TestedEngine(Engine):
     async def request(self, method: str, path: str, body: dict | None = None) -> httpx.Response:
         async with httpx.AsyncClient(base_url=self.api, headers={"X-Internal-Secret": "test"}, timeout=30) as client:
             return await client.request(method, path, json=body)
@@ -107,12 +53,6 @@ class Engine:
         return (await self.request("GET", f"/api/session/{session_id}")).json()
 
     async def prepare(self) -> str:
-        async def ready() -> bool:
-            async with httpx.AsyncClient() as client:
-                await client.get(self.services)
-            return (await self.request("GET", "/health")).is_success
-
-        await until(ready, "engine")
         reply = (await self.request("POST", "/api/prep", {
             "session_id": str(uuid4()), "candidate_name": "Asha Rao", "job_title": "Backend engineer",
             "cv_url": "Backend engineer with six years of Python and SQL.", "jd_text": "Build our services.",
@@ -125,7 +65,8 @@ class Engine:
 
 @pytest.fixture(scope="module")
 def engine():
-    running = Engine()
+    running = TestedEngine(INTERNAL_API_SECRET="test", LIVEKIT_AGENT_NAME=AGENT)
+    running.wait()
     yield running
     running.close()
 
@@ -222,7 +163,7 @@ class Candidate:
         return self.closed
 
 
-async def status(engine: Engine, session_id: str, wanted: str) -> dict:
+async def status(engine: TestedEngine, session_id: str, wanted: str) -> dict:
     async def reached():
         view = await engine.session(session_id)
         return view if view["status"] == wanted else None
@@ -230,7 +171,7 @@ async def status(engine: Engine, session_id: str, wanted: str) -> dict:
     return await until(reached, f"status {wanted}")
 
 
-async def saved(engine: Engine, session_id: str, answers: int) -> dict:
+async def saved(engine: TestedEngine, session_id: str, answers: int) -> dict:
     async def reached():
         view = await engine.session(session_id)
         return view if len(view["context"]["answers"]) == answers else None
@@ -238,7 +179,7 @@ async def saved(engine: Engine, session_id: str, answers: int) -> dict:
     return await until(reached, f"{answers} answers")
 
 
-async def whole_interview(engine: Engine) -> None:
+async def whole_interview(engine: TestedEngine) -> None:
     session_id = await engine.prepare()
     candidate = await Candidate(session_id, wait=20).join()
     await candidate.asked()
@@ -252,7 +193,7 @@ async def whole_interview(engine: Engine) -> None:
     assert [t["role"] for t in view["transcript"]][:2] == ["assistant", "user"]
 
 
-async def return_in_time(engine: Engine) -> None:
+async def return_in_time(engine: TestedEngine) -> None:
     session_id = await engine.prepare()
     candidate = await Candidate(session_id, wait=20).join()
     await candidate.asked()
@@ -272,7 +213,7 @@ async def return_in_time(engine: Engine) -> None:
     assert any("Welcome back" in t["text"] and "SQL question 2" in t["text"] for t in view["transcript"])
 
 
-async def no_return(engine: Engine) -> None:
+async def no_return(engine: TestedEngine) -> None:
     session_id = await engine.prepare()
     candidate = await Candidate(session_id, wait=4).join()
     await candidate.asked()
@@ -284,7 +225,7 @@ async def no_return(engine: Engine) -> None:
     assert (result["finished"], [q["answered"] for q in result["questions"]]) == (False, [True, False])
 
 
-async def no_answer_yet(engine: Engine) -> None:
+async def no_answer_yet(engine: TestedEngine) -> None:
     session_id = await engine.prepare()
     candidate = await Candidate(session_id, wait=4).join()
     await candidate.asked()
@@ -298,11 +239,11 @@ async def no_answer_yet(engine: Engine) -> None:
 
 
 @pytest.mark.parametrize("call", [whole_interview, return_in_time, no_return, no_answer_yet])
-def test_call(engine: Engine, call) -> None:
+def test_call(engine: TestedEngine, call) -> None:
     asyncio.run(call(engine))
 
 
-async def _continue_with_a_new_interviewer(engine: Engine, candidate: Candidate) -> None:
+async def _continue_with_a_new_interviewer(engine: TestedEngine, candidate: Candidate) -> None:
     """The candidate is still in the call, but the interviewer is gone."""
     async def gone() -> bool:
         return not await candidate.with_interviewer()
@@ -323,7 +264,7 @@ async def _continue_with_a_new_interviewer(engine: Engine, candidate: Candidate)
 
 
 @pytest.mark.parametrize("fault", ["model fails", "worker stops"])
-def test_a_fault_leaves_the_room_open_for_a_new_interviewer(engine: Engine, fault: str) -> None:
+def test_a_fault_leaves_the_room_open_for_a_new_interviewer(engine: TestedEngine, fault: str) -> None:
     async def run() -> None:
         session_id = await engine.prepare()
         candidate = await Candidate(session_id, wait=20).join()

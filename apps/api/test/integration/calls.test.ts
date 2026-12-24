@@ -1,0 +1,207 @@
+import { CURRENT_CONSENT } from '@app/contracts'
+import { EngineClient } from '@app/engine-client'
+import { decodeJwt } from 'jose'
+import { RoomServiceClient } from 'livekit-server-sdk'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { change, engine as engineDb, prepared, startEngine } from '../support/engine.js'
+import { admin, type Client, env, newCandidate } from '../support/helpers.js'
+import { applicationOf, applyWith, JOB, newInterview, newOrganization, newRecruiter, otherApi, pdf, setUpStaff, stored, through } from '../support/interviews.js'
+
+type Signed = Awaited<ReturnType<typeof newCandidate>>
+let asha: Signed, other: Signed, recA: Signed, recB: Signed, boss: Signed, org: string
+let engine: Awaited<ReturnType<typeof startEngine>>
+const rooms = new RoomServiceClient(env.LIVEKIT_URL!.replace('ws', 'http'), env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET)
+
+const newJob = async () => (await recA.client.post('/jobs', { organizationId: org, ...JOB })).body.id as string
+const consent = (id: string) => asha.client.post(`/interviews/${id}/consent`, { version: CURRENT_CONSENT.version })
+/** An approved interview with a real resume in storage. */
+async function applied(resume = pdf()): Promise<{ id: string; application: string; folder: string }> {
+  const job = await newJob()
+  const application = (await applyWith(asha.client, job, resume)).body.id
+  const id = (await recA.client.post(`/applications/${application}/approval`)).body.interviewId
+  return { id, application, folder: `resumes/${job}/` }
+}
+const agreed = async (resume = pdf()) => { const a = await applied(resume); await consent(a.id); return a }
+const prepare = (id: string, client: Client = asha.client) => client.post(`/interviews/${id}/prepare`)
+const call = (id: string, client: Client = asha.client) => client.post(`/interviews/${id}/call`)
+const record = (id: string) => asha.client.post(`/interviews/${id}/recording/segments`, { contentType: 'video/webm' })
+const finish = (id: string, client: Client = asha.client) => client.post(`/interviews/${id}/recording/finish`, { segment: 1, parts: 0 })
+const session = async (id: string) => (await admin.query('select * from engine.sessions where id = $1', [id])).rows[0]
+const result = (r: { status: number; body: { error?: { code: string } } }) => [r.status, r.body.error?.code]
+const roomOf = async (id: string) => (await rooms.listRooms([`interview-${id}`])).length
+
+beforeAll(async () => {
+  boss = await setUpStaff()
+  org = await newOrganization(boss, 'Acme')
+  ;[recA, recB, asha, other, engine] = await Promise.all([
+    newRecruiter(boss, org), newOrganization(boss, 'Globex').then((o) => newRecruiter(boss, o)), newCandidate(), newCandidate(), startEngine(),
+  ])
+})
+afterAll(() => Promise.all([engine.stop(), admin.end(), engineDb.end()]))
+
+describe('Preparing', () => {
+  it('sends nothing to the engine before consent', async () => {
+    const { id } = await applied()
+    expect(result(await prepare(id))).toEqual([409, 'CONSENT_REQUIRED'])
+    expect(await session(id)).toBeUndefined()
+  })
+  it('uses the resume, the job and the account name, and happens once', async () => {
+    const { id } = await agreed()
+    const both = await Promise.all([prepare(id), prepare(id)])
+    expect(both.map((r) => r.body.status).sort()).toEqual(['PREPARING', 'READY'])
+    const { context, created_at } = await session(id)
+    expect(context.candidate.name).toBe('Asha Rao')
+    expect(context.job).toMatchObject({ title: JOB.title })
+    expect(context.plan.questions).toHaveLength(JOB.skills.length * JOB.questionsPerSkill)
+    expect((await prepare(id)).body).toEqual({ status: 'READY' })
+    expect(await session(id)).toMatchObject({ context, created_at })
+  })
+  it('is only for the candidate of the interview', async () => {
+    const { id } = await agreed()
+    expect([(await prepare(id, other.client)).status, (await prepare(id, recA.client)).status, (await prepare(id, boss.client)).status]).toEqual([404, 403, 403])
+    expect(await session(id)).toBeUndefined()
+  })
+  it('can be tried again when the resume or the engine was not reachable', async () => {
+    const { id, folder } = await agreed()
+    const [path] = await stored(folder)
+    const at = (action: string) => `${env.STORAGE_ENDPOINT}${action}${encodeURIComponent(path!)}`
+    const objects = `/storage/v1/b/${env.STORAGE_BUCKET}/o/`
+    await fetch(at(objects), { method: 'DELETE' })
+    expect((await prepare(id)).body).toEqual({ status: 'FAILED' })
+    await otherApi(4110, { ENGINE_URL: 'http://127.0.0.1:9' }, async (base) => {
+      expect((await prepare(id, through(asha.client, base))).body).toEqual({ status: 'FAILED' })
+    })
+    await fetch(at(`/upload/storage/v1/b/${env.STORAGE_BUCKET}/o?uploadType=media&name=`), { method: 'POST', body: new Uint8Array(pdf()) })
+    expect((await prepare(id)).body).toEqual({ status: 'READY' })
+    expect((await asha.client.get(`/interviews/${id}`)).body.status).toBe('PENDING')
+  })
+  it('works from the job alone when the resume has no text, and tells the recruiter', async () => {
+    const { id, application } = await agreed(pdf(''))
+    expect((await prepare(id)).body).toEqual({ status: 'READY' })
+    expect((await recA.client.get(`/applications/${application}`)).body.notes).toContainEqual(expect.stringContaining('The resume could not be read.'))
+  })
+  it('explains when the engine is not set up', async () => {
+    const { id } = await agreed()
+    await otherApi(4110, { ENGINE_URL: '', LIVEKIT_URL: '' }, async (base) => {
+      const client = through(asha.client, base)
+      expect(result(await prepare(id, client))).toEqual([503, 'ENGINE_NOT_CONFIGURED'])
+      await prepared(id)
+      await record(id)
+      expect(result(await call(id, client))).toEqual([503, 'CALLS_NOT_CONFIGURED'])
+      expect((await finish(id, client)).status).toBe(204)
+    })
+  })
+  it('fails when our secret is not the engine\'s', async () => {
+    await expect(new EngineClient({ url: env.ENGINE_URL!, secret: 'wrong' }).score(crypto.randomUUID())).rejects.toMatchObject({ code: 'FAILED', message: '/api/score answered 401' })
+  })
+})
+
+const ready = async () => {
+  const id = await newInterview(asha.id, org)
+  await consent(id)
+  await prepared(id)
+  return id
+}
+const recording = async () => { const id = await ready(); await record(id); return id }
+
+describe('Joining', () => {
+  it('needs a running recording, prepared questions and an open interview', async () => {
+    const id = await ready()
+    expect(result(await call(id))).toEqual([409, 'RECORDING_REQUIRED'])
+    await record(id)
+    await change(id, { context: null })
+    expect(result(await call(id))).toEqual([409, 'NOT_PREPARED'])
+    await change(id, { context: '{}' })
+    expect((await call(id)).status).toBe(200)
+    await finish(id)
+    expect(result(await call(id))).toEqual([409, 'INTERVIEW_CLOSED'])
+  })
+  it('is only for the candidate of the interview', async () => {
+    const id = await recording()
+    expect([(await call(id, other.client)).status, (await call(id, recA.client)).status, (await call(id, boss.client)).status]).toEqual([404, 403, 403])
+  })
+  it('gives a permission for one call, ten minutes and the microphone', async () => {
+    const id = await recording()
+    const { url, token, waitSeconds } = (await call(id)).body
+    expect([url, waitSeconds]).toEqual([env.LIVEKIT_URL, 3])
+    const { sub, video, roomConfig, exp, nbf } = decodeJwt(token) as Record<string, unknown> & { exp: number; nbf: number }
+    expect(exp - nbf).toBe(600)
+    expect(sub).toBe('candidate')
+    expect(video).toEqual({ room: `interview-${id}`, roomJoin: true, canPublish: true, canPublishSources: ['microphone'], canPublishData: false, canSubscribe: true })
+    expect(roomConfig).toMatchObject({ departureTimeout: 300, agents: [{ agentName: 'deepinterview-interviewer', metadata: JSON.stringify({ session_id: id }) }] })
+  })
+  it('replaces a room whose interviewer did not come, but not while one may still come', async () => {
+    const id = await recording()
+    await rooms.createRoom({ name: `interview-${id}` })
+    await call(id)
+    expect(await roomOf(id)).toBe(1)
+    await new Promise((r) => setTimeout(r, 3000))
+    await call(id)
+    expect(await roomOf(id)).toBe(0)
+  })
+})
+
+describe('Ending', () => {
+  it.each([
+    ['finishing', async (id: string) => finish(id)],
+    ['withdrawing consent', async (id: string) => asha.client.post(`/interviews/${id}/withdrawal`)],
+    ['withdrawing the application', async (id: string) => asha.client.post(`/applications/${await applicationOf(id)}/withdrawal`)],
+  ])('%s closes the call', async (_, end) => {
+    const id = await recording()
+    await rooms.createRoom({ name: `interview-${id}` })
+    expect((await end(id)).status).toBeLessThan(300)
+    expect(await roomOf(id)).toBe(0)
+  })
+  it('works without LiveKit, and only joining has to wait', async () => {
+    const [first, second] = [await recording(), await recording()]
+    await otherApi(4110, { LIVEKIT_URL: 'ws://127.0.0.1:9' }, async (base) => {
+      const client = through(asha.client, base)
+      expect(result(await call(first, client))).toEqual([503, 'CALL_UNAVAILABLE'])
+      expect((await finish(first, client)).status).toBe(204)
+      expect((await client.post(`/interviews/${second}/withdrawal`)).body.status).toBe('WITHDRAWN')
+      expect(await session(second)).toBeUndefined()
+    })
+  })
+})
+
+describe('Score now', () => {
+  const score = (application: string, client: Client = recA.client) => client.post(`/applications/${application}/score`)
+  /** Prepared by the engine, recorded and ended, with this many answers. */
+  async function answered(answers: number) {
+    const a = await agreed()
+    await prepare(a.id)
+    await record(a.id)
+    const { context } = await session(a.id)
+    const now = new Date().toISOString()
+    context.answers = context.plan.questions.slice(0, answers).map((q: { id: string }) => ({ question_id: q.id, transcript: 'First I look at the query plan.', started_at: now, ended_at: now, judgment: 'strong' }))
+    await change(a.id, { context: JSON.stringify(context) })
+    return a
+  }
+
+  it('repeats a scoring that failed', async () => {
+    const { id, application } = await answered(1)
+    expect(result(await score(application))).toEqual([409, 'CANNOT_SCORE'])
+    await finish(id)
+    await change(id, { status: 'error' })
+    expect((await recA.client.get(`/applications/${application}`)).body).toMatchObject({ progress: 'WAITING_FOR_SCORE', canScore: true })
+    expect([(await score(application, recB.client)).status, (await score(application, asha.client)).status, (await score(application, boss.client)).status]).toEqual([404, 403, 403])
+
+    await otherApi(4110, { ENGINE_URL: 'http://127.0.0.1:9' }, async (base) => {
+      expect(result(await score(application, through(recA.client, base)))).toEqual([503, 'SCORING_FAILED'])
+    })
+    await engine.breakModel(true)
+    try { expect(result(await score(application))).toEqual([503, 'SCORING_FAILED']) } finally { await engine.breakModel(false) }
+
+    const scored = await score(application)
+    expect(scored.status).toBe(200)
+    expect(scored.body).toMatchObject({ progress: 'NOT_FINISHED', canScore: false, result: { finished: false } })
+    expect(scored.body.result.questions.filter((q: { answered: boolean }) => q.answered)).toHaveLength(1)
+    expect(result(await score(application))).toEqual([409, 'CANNOT_SCORE'])
+  })
+  it('says when there are no answers, without a score', async () => {
+    const { id, application } = await answered(0)
+    await finish(id)
+    await change(id, { status: 'error' })
+    expect((await score(application)).body).toMatchObject({ progress: 'NO_ANSWERS', canScore: false, result: null })
+  })
+})

@@ -11,6 +11,9 @@ const RESPONSES: Record<InterviewErrorCode, [number, string]> = {
   SEGMENT_NOT_FOUND: [404, 'This recording does not exist.'],
   SEGMENT_CLOSED: [409, 'This recording is already finished.'],
   SEGMENT_LIMIT: [409, 'The recording was restarted too many times. Please contact the hiring team.'],
+  RECORDING_REQUIRED: [409, 'The recording must be on first.'],
+  NOT_PREPARED: [409, 'Your interview is not ready yet. Load this page again.'],
+  CALL_UNAVAILABLE: [503, 'We cannot start a call right now. Please come back later. Your interview stays open.'],
 }
 
 @Catch(InterviewError)

@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
 const optional = z.preprocess((v) => (v === '' ? undefined : v), z.string().min(1).optional())
+const optionalUrl = z.preprocess((v) => (v === '' ? undefined : v), z.url().transform((v) => v.replace(/\/+$/, '')).optional())
 
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -14,7 +15,17 @@ const schema = z.object({
   /** Without a bucket the API runs, but recording requests fail with a clear error. */
   STORAGE_BUCKET: optional,
   /** Local storage server for development and tests. Leave empty for Google Cloud. */
-  STORAGE_ENDPOINT: z.preprocess((v) => (v === '' ? undefined : v), z.url().transform((v) => v.replace(/\/+$/, '')).optional()),
+  STORAGE_ENDPOINT: optionalUrl,
+  /** Without these the API runs, but preparing, joining and scoring fail with a clear error. */
+  ENGINE_URL: optionalUrl,
+  INTERNAL_API_SECRET: optional,
+  LIVEKIT_URL: optionalUrl,
+  LIVEKIT_API_KEY: optional,
+  LIVEKIT_API_SECRET: optional,
+  /** Must be the same for the engine. */
+  LIVEKIT_AGENT_NAME: z.string().min(1).default('deepinterview-interviewer'),
+  /** How long an interviewer may need to join a call. */
+  INTERVIEWER_WAIT_SECONDS: z.coerce.number().int().min(1).default(60),
   /** How long no part may arrive before an unfinished recording counts as over. */
   RECORDING_QUIET_SECONDS: z.coerce.number().int().min(1).default(120),
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(1),

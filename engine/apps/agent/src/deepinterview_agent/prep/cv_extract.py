@@ -175,6 +175,11 @@ def _decode_data_url(cv_url: str) -> tuple[bytes, str] | None:
         return None
 
 
+def _without_query(url: str) -> str:
+    """The address for the log. The query of a signed link opens the file."""
+    return url.split("?", 1)[0]
+
+
 def _cv_origins() -> set[str]:
     return {o.strip().rstrip("/") for o in get_settings().cv_origins.split(",") if o.strip()}
 
@@ -234,7 +239,7 @@ async def _fetch_url_bytes(cv_url: str) -> tuple[bytes, str] | None:
     reflected into the readable session view.
     """
     if not _is_fetchable_url(cv_url):
-        log.warning("fetch_cv: refusing non-public URL %r", cv_url)
+        log.warning("fetch_cv: refusing non-public URL %r", _without_query(cv_url))
         return None
     try:
         async with httpx.AsyncClient(timeout=_CV_FETCH_TIMEOUT_SEC) as client:
@@ -255,10 +260,10 @@ async def _fetch_url_bytes(cv_url: str) -> tuple[bytes, str] | None:
                     continue
                 resp.raise_for_status()
                 return resp.content, resp.headers.get("content-type", "")
-            log.warning("fetch_cv: too many redirects for %r", cv_url)
+            log.warning("fetch_cv: too many redirects for %r", _without_query(cv_url))
             return None
     except Exception as exc:  # noqa: BLE001 - best-effort: fetch failure -> caller falls back
-        log.warning("fetch_cv: could not GET %r (%s)", cv_url, exc)
+        log.warning("fetch_cv: could not GET %r (%s)", _without_query(cv_url), type(exc).__name__)
         return None
 
 

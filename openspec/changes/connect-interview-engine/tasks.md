@@ -23,10 +23,10 @@
 
 ## 4. Client and API
 
-- [ ] 4.1 Add `packages/engine-client` with strict lint; verify it against the engine's generated schemas and the running engine, including a wrong secret, a timeout and an unexpected answer
-- [ ] 4.2 Add `prepare` and `call` to the `interviews` feature; verify with integration tests for every scenario in the live interview spec that the API decides, and check the token's limits against the real LiveKit server
-- [ ] 4.3 End the call on finish and withdrawal, and add "Score now" for recruiters; verify with integration tests, including LiveKit and the engine being down
-- [ ] 4.4 Add the new settings to `.env.example` and `README.md`; verify that the API starts without them and names what is missing when they are needed
+- [x] 4.1 Add `packages/engine-client` with strict lint; verify it against the engine's generated schemas and the running engine, including a wrong secret, a timeout and an unexpected answer
+- [x] 4.2 Add `prepare` and `call` to the `interviews` feature; verify with integration tests for every scenario in the live interview spec that the API decides, and check the token's limits against the real LiveKit server
+- [x] 4.3 End the call on finish and withdrawal, and add "Score now" for recruiters; verify with integration tests, including LiveKit and the engine being down
+- [x] 4.4 Add the new settings to `.env.example` and `README.md`; verify that the API starts without them and names what is missing when they are needed
 
 ## 5. Web
 

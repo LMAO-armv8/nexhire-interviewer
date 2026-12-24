@@ -4,11 +4,14 @@ import { needsFileDeletion } from '../../storage/files.js'
 import { InterviewError } from '../domain/errors.js'
 import type { InterviewRecord } from '../domain/interview.js'
 import { interviewFolder } from '../domain/recording.js'
-import type { InterviewRepository, RecordingStorage } from './ports.js'
+import type { InterviewRepository, LiveCalls, RecordingStorage } from './ports.js'
 
 /** Reading an interview, and giving and withdrawing consent. */
 export class InterviewService {
-  constructor(private readonly interviews: InterviewRepository, private readonly storage: RecordingStorage, private readonly report: Report) {}
+  constructor(
+    private readonly interviews: InterviewRepository, private readonly storage: RecordingStorage,
+    private readonly calls: LiveCalls, private readonly report: Report,
+  ) {}
 
   /** Also finishes a file deletion that failed before. */
   async load(actor: Actor, id: string): Promise<InterviewRecord> {
@@ -45,6 +48,7 @@ export class InterviewService {
   /** Access ends first. If storage then fails, a later request deletes the files. */
   async withdrawConsent(actor: Actor, id: string): Promise<Interview> {
     await this.interviews.withdrawConsent(actor, id)
+    await this.calls.end(id)
     return this.get(actor, id)
   }
 

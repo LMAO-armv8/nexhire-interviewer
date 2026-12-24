@@ -3,12 +3,16 @@ import type { Actor } from '../../common/actor.js'
 import { type DatabaseService, only } from '../../database/database.service.js'
 import type { InterviewRepository } from '../application/ports.js'
 import { InterviewError, type InterviewErrorCode } from '../domain/errors.js'
-import type { InterviewRecord } from '../domain/interview.js'
+import type { InterviewOrder, InterviewRecord } from '../domain/interview.js'
 import type { Recording } from '../domain/recording.js'
 
 interface InterviewRow {
   id: string; status: InterviewStatus; organization_name: string; text_version: string | null; given_at: Date | null
   withdrawn_at: Date | null; files_deleted_at: Date | null; uploads_until: Date | null
+}
+interface OrderRow {
+  application_id: string; job_id: string; candidate_name: string; organization_name: string
+  title: string; description: string; skills: string[]; questions_per_skill: number
 }
 interface RecordingRow {
   id: string; interview_id: string; segment: number; content_type: RecordingContentType
@@ -44,6 +48,18 @@ export class PostgresInterviewRepository implements InterviewRepository {
 
   async withdrawConsent(actor: Actor, interviewId: string): Promise<void> {
     await this.call('select app_private.withdraw_interview_consent($1, $2)', [actor.id, interviewId])
+  }
+
+  async order(actor: Actor, interviewId: string): Promise<InterviewOrder> {
+    const r = only(await this.call<OrderRow>('select * from app_private.get_interview_order($1, $2)', [actor.id, interviewId]))
+    return {
+      applicationId: r.application_id, jobId: r.job_id, candidateName: r.candidate_name, organizationName: r.organization_name,
+      title: r.title, description: r.description, skills: r.skills, questionsPerSkill: r.questions_per_skill,
+    }
+  }
+
+  async checkCall(actor: Actor, interviewId: string): Promise<void> {
+    await this.call('select app_private.check_interview_call($1, $2)', [actor.id, interviewId])
   }
 
   async markFilesDeleted(interviewId: string): Promise<void> {

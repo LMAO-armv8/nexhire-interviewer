@@ -5,10 +5,14 @@ import { resolve } from 'node:path'
 const root = resolve(import.meta.dirname, '../../../..')
 export const API_PORT = Number(process.env.API_PORT ?? 4100)
 
+/** Tests that need the engine start it here, see engine.ts. */
+export const ENGINE = { ENGINE_URL: 'http://127.0.0.1:4200', INTERNAL_API_SECRET: 'local-secret-of-the-tests' }
+
 export function readStackEnv(): Record<string, string> {
   const text = readFileSync(resolve(root, '.stack/env'), 'utf8')
-  // Two minutes is too long for a test to wait.
-  return { RECORDING_QUIET_SECONDS: process.env.RECORDING_QUIET_SECONDS ?? '3', ...Object.fromEntries(text.trim().split('\n').map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).replace(/^'|'$/g, '')])) }
+  // Minutes are too long for a test to wait.
+  const { RECORDING_QUIET_SECONDS = '3', INTERVIEWER_WAIT_SECONDS = '3' } = process.env
+  return { RECORDING_QUIET_SECONDS, INTERVIEWER_WAIT_SECONDS, ...ENGINE, ...Object.fromEntries(text.trim().split('\n').map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).replace(/^'|'$/g, '')])) }
 }
 
 async function waitFor(ok: () => Promise<boolean> | boolean, label: string, child?: ChildProcess) {
