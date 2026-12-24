@@ -29,7 +29,7 @@ The engine SHALL refuse a prep request whose skill list is unusable, before it c
 - **THEN** the request fails with status 422 and no session is created
 
 ### Requirement: Every question is ready at four levels
-Each planned question SHALL be prepared at the levels beginner, moderate, good and advanced, with its own scoring rubric at each level, before the call starts.
+Each planned question SHALL be prepared at the levels foundation, intermediate, advanced and expert, with its own scoring rubric at each level, before the call starts.
 
 #### Scenario: Plan is complete
 - **WHEN** a session prepared with skills becomes ready
@@ -40,14 +40,14 @@ Each planned question SHALL be prepared at the levels beginner, moderate, good a
 - **THEN** generic questions for that skill are used at all four levels, the question count is unchanged, and the session carries a warning
 
 ### Requirement: The level follows the answers
-The interview SHALL start at beginner. After each answer the next question SHALL be one level higher for a strong answer, the same for an average answer and one lower for a weak answer, within beginner and advanced.
+The interview SHALL start at foundation. After each answer the next question SHALL be one level higher for a strong answer, the same for an average answer and one lower for a weak answer, within foundation and expert.
 
 #### Scenario: Strong answers
 - **WHEN** the first three answers are strong
-- **THEN** the fourth question is advanced
+- **THEN** the fourth question is expert
 
 #### Scenario: Limits
-- **WHEN** an answer is weak at beginner or strong at advanced
+- **WHEN** an answer is weak at foundation or strong at expert
 - **THEN** the level does not change
 
 #### Scenario: No clear judgment

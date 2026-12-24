@@ -30,7 +30,7 @@ See proposal.md for the motivation. What shapes the approach today:
 
 **6. Points use the score made after the call.** The live judgment only chooses the next level. The larger model scores each answer later against the rubric of the level asked. A candidate who talks the live model into "strong" gets harder questions, not points.
 
-**7. Score formula.** For `n` questions the maximum is the sum of `min(i, 4)` for `i` from 1 to `n`, for example 18 for 6 questions. It is the same for everyone with the same list. Dividing by the levels actually asked was rejected, because staying at beginner could then score 100.
+**7. Score formula.** For `n` questions the maximum is the sum of `min(i, 4)` for `i` from 1 to `n`, for example 18 for 6 questions. It is the same for everyone with the same list. Dividing by the levels actually asked was rejected, because staying at foundation could then score 100.
 
 **8. Stricter failure rule in this mode.** One failed question makes the session an error that can be scored again. Practice mode keeps dropping the question.
 
@@ -39,7 +39,7 @@ See proposal.md for the motivation. What shapes the approach today:
 ## Risks / Trade-offs
 
 - [The live judge is a small model and can be wrong] -> One wrong judgment moves one level, and the final score does not use it.
-- [Early mistakes lower the possible total, since harder questions come later] -> Accepted: this follows from starting everyone at beginner. The level reached and the reasons are shown beside the score.
+- [Early mistakes lower the possible total, since harder questions come later] -> Accepted: this follows from starting everyone at foundation. The level reached and the reasons are shown beside the score.
 - [Questions differ in wording between candidates] -> Same skill and level definitions for all. Fixed questions per job can come with the jobs module.
 - [More planning tokens] -> Six questions over three skills need three calls. Check real use once a Groq key is set.
 - [Mock tests cannot prove judgment quality] -> Before real candidates, run sample Telugu-English answers against Groq and compare them with human ratings.
