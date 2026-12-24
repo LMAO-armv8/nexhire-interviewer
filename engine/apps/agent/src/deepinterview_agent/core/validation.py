@@ -25,7 +25,11 @@ from urllib.parse import urlparse
 if TYPE_CHECKING:
     from ..shared_models import PrepRequest
 
-__all__ = ["assess_text", "validate_prep_inputs"]
+__all__ = ["assess_text", "skill_list_problem", "validate_prep_inputs"]
+
+_MAX_SKILL_LEN = 100
+_MIN_QUESTIONS = 4
+_MAX_QUESTIONS = 12
 
 # Minimum meaningful lengths (after stripping) per input kind.
 _MIN_LEN_CV = 30
@@ -216,3 +220,22 @@ def validate_prep_inputs(
         warnings.append(company_reason)
 
     return True, warnings
+
+
+def skill_list_problem(req: PrepRequest) -> str | None:
+    """Say why the skill list cannot be used, or ``None`` if it is fine or empty."""
+    if not req.skills:
+        return None
+    names = [" ".join(skill.split()).casefold() for skill in req.skills]
+    if not all(names):
+        return "A skill is blank"
+    if any(len(skill) > _MAX_SKILL_LEN for skill in req.skills):
+        return f"A skill is longer than {_MAX_SKILL_LEN} characters"
+    if len(set(names)) != len(names):
+        return "A skill is listed twice"
+    if not _MIN_QUESTIONS <= len(names) * req.questions_per_skill <= _MAX_QUESTIONS:
+        return (
+            "Skills multiplied by questions per skill must be "
+            f"{_MIN_QUESTIONS} to {_MAX_QUESTIONS}"
+        )
+    return None

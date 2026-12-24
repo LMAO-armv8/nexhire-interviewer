@@ -48,6 +48,19 @@ export const SenioritySchema = z.enum([
 ]);
 export type Seniority = z.infer<typeof SenioritySchema>;
 
+// Question difficulty, easiest first. The position (1-4) is also the number of
+// points a full answer earns.
+export const LevelSchema = z.enum([
+  "basic",
+  "intermediate",
+  "advanced",
+  "expert",
+]);
+export type Level = z.infer<typeof LevelSchema>;
+
+export const JudgmentSchema = z.enum(["strong", "average", "weak"]);
+export type Judgment = z.infer<typeof JudgmentSchema>;
+
 export const MasteryLevelSchema = z.enum([
   "weak",
   "developing",

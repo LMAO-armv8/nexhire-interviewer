@@ -18,13 +18,19 @@ Most candidates speak imperfect English with some Telugu.
 Done in our app, tested against a real local Supabase Auth and PostgreSQL:
 34 unit, 64 database and API, 7 browser tests. Not yet run on a hosted Supabase project.
 
-Done in `engine/` (242 agent tests pass, no real Groq or Soniox account used yet):
+Done in `engine/` (288 agent tests pass, no real Groq or Soniox account used yet):
 - Groq voice (Orpheus) in `apps/agent/src/deepinterview_agent/groq_tts.py`. Groq rejects more than
   200 characters per request, so long text is split.
 - Soniox speech to text with language hints. `livekit-plugins-soniox` and `-groq` are held below
   1.7: newer versions pull in LiveKit upgrades that broke an existing test.
 - With `language_mode.mixed = true` the interviewer uses simple English and accepts Telugu words.
   Scoring judges meaning, never grammar or accent.
+- Leveled interviews, used when `POST /api/prep` gets `skills` (the job must supply them) and
+  `questions_per_skill`. Levels: basic, intermediate, advanced, expert (1 to 4 points). The live
+  model's judgment only picks the next level; points come from scoring after the call. The result
+  is `scorecard.assessment`. Rules and reasons: `openspec/changes/adaptive-difficulty-scoring`.
+  Without `skills` the original practice interview runs. Judgment quality is not yet tested with a
+  real model: compare sample Telugu-English answers with human ratings before real candidates.
 
 ## Decisions
 
@@ -44,23 +50,17 @@ idle. Avoid anything with a fixed monthly cost. Settings: `engine/groq.env.examp
 
 ## Build next, in this order
 
-1. **Difficulty levels and scoring** (`engine/apps/agent`). Today questions follow a fixed
-   order and `evaluate_difficulty` in `live/state.py` only gives advice from word counts, which is
-   unfair to these candidates. Wanted: four levels (basic, intermediate, advanced, expert), start at
-   basic, judge each answer by meaning, strong goes up one level, average stays, weak goes down
-   one. Harder questions earn more points. Everyone for a job gets the same skills and the same
-   number of questions. The judgment must not add a noticeable pause to the call.
-2. **Recording.** Ask for consent first. Upload in parts while recording, so a closed tab loses
+1. **Recording.** Ask for consent first. Upload in parts while recording, so a closed tab loses
    little. Private storage, short-lived links, and an agreed deletion period.
-3. **Jobs, applications and ranking** (`apps/`). Rank within one job by weighted score, show the
+2. **Jobs, applications and ranking** (`apps/`). Rank within one job by weighted score, show the
    level reached and the reasons. Mark unfinished interviews instead of ranking them low.
    Recruiters may only see candidates who applied to their organization: add RLS and tests.
    The ranking orders human review. It must never reject anyone automatically.
-4. **Connect the two.** `apps/api` calls DeepInterview server to server with
+3. **Connect the two.** `apps/api` calls DeepInterview server to server with
    `INTERNAL_API_SECRET`, checks that the candidate is assigned, and issues the LiveKit token.
    DeepInterview has its own Supabase tables (`profiles`, `sessions`): decide how they fit before
    sharing one database.
-5. **Cloud Run.** `POST /api/prep` works after it has replied (FastAPI BackgroundTasks), which
+4. **Cloud Run.** `POST /api/prep` works after it has replied (FastAPI BackgroundTasks), which
    breaks when Cloud Run scales to zero. Move that work to a request that stays open, for example
    through Cloud Tasks, and check scoring for the same problem. Without Supabase, DeepInterview
    keeps sessions in memory and loses them.

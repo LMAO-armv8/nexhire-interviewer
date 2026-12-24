@@ -31,6 +31,22 @@
       "items": {
         "type": "string"
       }
+    },
+    "judgment": {
+      "default": null,
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "strong",
+            "average",
+            "weak"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "required": [

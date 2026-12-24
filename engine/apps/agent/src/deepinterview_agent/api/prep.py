@@ -11,6 +11,7 @@ from __future__ import annotations
 from fastapi import APIRouter, BackgroundTasks, HTTPException
 
 from ..core.deps import build_deps
+from ..core.validation import skill_list_problem
 from ..prep import run_prep_for_session
 from ..shared_models import PrepRequest, PrepResponse
 
@@ -33,6 +34,8 @@ async def prep(req: PrepRequest, background_tasks: BackgroundTasks) -> PrepRespo
         or len(req.company) > _MAX_COMPANY_LEN
     ):
         raise HTTPException(status_code=413, detail="CV/JD/company input too large")
+    if problem := skill_list_problem(req):
+        raise HTTPException(status_code=422, detail=problem)
     deps = build_deps()
     session_id = await deps.repo.create_session(req)
     background_tasks.add_task(run_prep_for_session, session_id, req, deps)

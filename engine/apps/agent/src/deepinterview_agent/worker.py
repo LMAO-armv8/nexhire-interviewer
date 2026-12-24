@@ -38,6 +38,8 @@ from .live.flusher import TranscriptFlusher
 from .live.guard import SessionGuard
 from .live.guard import wrap_up_line as guard_wrap_up_line
 from .live.interviewer import Interviewer
+from .live.leveled_interviewer import WRAP_UP_LINE, LeveledInterviewer
+from .live.leveling import is_leveled, recover_answers
 from .live.state import InterviewUserdata
 from .shared_models import InterviewContext, RoomMetadata, ScoreRequest
 
@@ -738,6 +740,7 @@ async def entrypoint(ctx: JobContext) -> None:
         return
 
     userdata = InterviewUserdata(ctx=interview_ctx, session_id=session_id)
+    leveled = is_leveled(interview_ctx.plan)
 
     # Route STT/TTS by the interview's primary language so a non-English session
     # (e.g. Vietnamese) is both understood and spoken — not just prompted for.
@@ -794,7 +797,7 @@ async def entrypoint(ctx: JobContext) -> None:
         userdata,
         max_duration_sec=settings.max_interview_duration_sec,
         max_turns=settings.max_interview_turns,
-        wrap_up_line=guard_wrap_up_line(lang_mode.primary),
+        wrap_up_line=WRAP_UP_LINE if leveled else guard_wrap_up_line(lang_mode.primary),
     )
 
     # Cost discipline (Golden Rule #5): collect per-session STT/LLM/TTS usage so
@@ -929,7 +932,7 @@ async def entrypoint(ctx: JobContext) -> None:
         # call it, or the candidate hung up mid-question) from the verbatim
         # transcript — otherwise real answers are dropped and the session lands
         # on "no_answers" with no report.
-        recovered = state.reconstruct_answers(userdata)
+        recovered = (recover_answers if leveled else state.reconstruct_answers)(userdata)
         if recovered:
             log.info(
                 "worker: session %s recovered %d answer(s) from transcript",
@@ -973,7 +976,7 @@ async def entrypoint(ctx: JobContext) -> None:
     room_options = build_room_options(settings)
     start_kwargs = {"room_options": room_options} if room_options is not None else {}
     await session.start(
-        agent=Interviewer(userdata),
+        agent=LeveledInterviewer(userdata) if leveled else Interviewer(userdata),
         room=ctx.room,
         **start_kwargs,
     )

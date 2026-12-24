@@ -52,7 +52,8 @@ pytest.importorskip("livekit.agents")
 from deepinterview_agent import worker
 from deepinterview_agent.api.session import LiveResultRequest
 from deepinterview_agent.core.deps import build_deps
-from deepinterview_agent.live import state
+from deepinterview_agent.live import leveling, state
+from deepinterview_agent.live.leveled_interviewer import LeveledInterviewer
 from deepinterview_agent.live.state import InterviewUserdata
 from deepinterview_agent.prep import run_prep
 from deepinterview_agent.shared_models import (
@@ -64,7 +65,7 @@ from deepinterview_agent.shared_models import (
 # --- helpers (same construction as tests/test_live.py) -----------------------
 
 
-def _build_context() -> InterviewContext:
+def _build_context(skills: list[str] | None = None) -> InterviewContext:
     """Run the offline prep pipeline and load the resulting InterviewContext."""
     deps = build_deps()
     req = PrepRequest(
@@ -72,6 +73,7 @@ def _build_context() -> InterviewContext:
         jd_text="Senior Backend Engineer building distributed payment systems in Python.",
         company="ExampleCorp",
         language_mode=LanguageMode(primary="en", mixed=False),
+        skills=skills or [],
     )
     session_id = asyncio.run(run_prep(req, deps))
     ctx = asyncio.run(deps.repo.load_context(session_id))
@@ -380,6 +382,7 @@ def _drive_entrypoint(
     live_result_ok: bool = True,
     fail_save_context: bool = False,
     fail_trace_close: bool = False,
+    skills: list[str] | None = None,
 ) -> SimpleNamespace:
     """Run the real ``worker.entrypoint`` offline and capture its shutdown closure.
 
@@ -388,7 +391,7 @@ def _drive_entrypoint(
     run the REAL closure code. Returns the registered shutdown callback, the
     live userdata, and the http/repo recorders.
     """
-    interview_ctx = _build_context()
+    interview_ctx = _build_context(skills)
     session_id = interview_ctx.session_id
 
     rec_http = _RecordingHttpx(live_result_ok=live_result_ok)
@@ -408,7 +411,7 @@ def _drive_entrypoint(
             sessions.append(self)
 
         async def start(self, *args: Any, **kwargs: Any) -> None:
-            return None
+            self.agent = kwargs["agent"]
 
     monkeypatch.setattr(worker, "_load_context_via_api", _fake_load)
     monkeypatch.setattr(worker, "build_deps", lambda settings=None: deps)
@@ -452,6 +455,7 @@ def _drive_entrypoint(
         http=rec_http,
         repo=rec_repo,
         session_id=session_id,
+        agent=sessions[0].agent,
     )
 
 
@@ -489,6 +493,27 @@ def test_shutdown_recovers_unsaved_answers_before_deciding_has_answers(
     assert score_body == {"session_id": drive.session_id}
     # The API persist succeeded, so the direct-repo fallback must stay untouched.
     assert drive.repo.calls == []
+
+
+def test_leveled_plan_gets_the_leveled_interviewer_and_keeps_a_short_last_answer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    drive = _drive_entrypoint(monkeypatch, skills=["Python", "SQL"])
+    assert isinstance(drive.agent, LeveledInterviewer)
+
+    ud = drive.userdata
+    state.add_turn(ud, "user", "Lists can change.")
+    leveling.submit_answer(ud, "strong")
+    state.add_turn(ud, "user", "Join two tables.")
+    asyncio.run(drive.shutdown())
+
+    _, payload = drive.http.posts[0]
+    assert [a["transcript"] for a in payload["context"]["answers"]] == [
+        "Lists can change.",
+        "Join two tables.",
+    ]
+    assert payload["context"]["plan"]["questions"][1]["difficulty"] == 2
+    LiveResultRequest.model_validate(payload)
 
 
 def test_shutdown_continues_persist_and_scoring_when_trace_close_fails(

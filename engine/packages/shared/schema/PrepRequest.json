@@ -40,6 +40,19 @@
     },
     "user_id": {
       "type": "string"
+    },
+    "skills": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "questions_per_skill": {
+      "default": 2,
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
     }
   },
   "required": [

@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "question_id": {
+      "type": "string"
+    },
+    "skill": {
+      "type": "string"
+    },
+    "level": {
+      "type": "string",
+      "enum": [
+        "basic",
+        "intermediate",
+        "advanced",
+        "expert"
+      ]
+    },
+    "answered": {
+      "type": "boolean"
+    },
+    "score": {
+      "type": "number"
+    },
+    "points": {
+      "type": "number"
+    },
+    "evidence": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "question_id",
+    "skill",
+    "level",
+    "answered",
+    "score",
+    "points",
+    "evidence"
+  ]
+}

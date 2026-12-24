@@ -29,6 +29,7 @@ from ..shared_models import (
     QuestionPlan,
 )
 from .cv_extract import extract_cv_text
+from .leveled import plan_leveled
 from .prompts import (
     company_research_prompts,
     cv_analysis_prompts,
@@ -273,6 +274,13 @@ def _skill_library_hint(
 async def question_planner(state: PrepState, deps: Deps) -> PrepState:
     """Keystone: synthesize the full ``QuestionPlan`` from all upstream state."""
     req = state["req"]
+    if req.skills:
+        plan, warnings = await plan_leveled(
+            req, state["candidate"], state["job"], deps
+        )
+        await _warn(state, deps, warnings)
+        await _mark(state, deps, "question_planner")
+        return {"plan": plan}
     system, user = question_planner_prompts(
         candidate=state["candidate"],
         job=state["job"],
@@ -306,7 +314,10 @@ async def question_planner(state: PrepState, deps: Deps) -> PrepState:
             state, deps, ["Could not tailor the question plan; used a generic one."]
         )
     # Pin the language mode to the request so the live loop routes voice correctly,
-    # regardless of what the model echoed back.
-    plan = plan.model_copy(update={"language_mode": req.language_mode})
+    # regardless of what the model echoed back. Levels belong to leveled plans only.
+    questions = [q.model_copy(update={"levels": []}) for q in plan.questions]
+    plan = plan.model_copy(
+        update={"language_mode": req.language_mode, "questions": questions}
+    )
     await _mark(state, deps, "question_planner")
     return {"plan": plan}

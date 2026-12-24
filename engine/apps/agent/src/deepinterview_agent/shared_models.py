@@ -16,6 +16,11 @@ LANGUAGES = ("en", "vi", "es", "zh", "hi", "id", "pt", "fr", "de", "ja")
 Language = Literal["en", "vi", "es", "zh", "hi", "id", "pt", "fr", "de", "ja"]
 Section = Literal["intro", "behavioral", "technical", "coding", "wrap"]
 Seniority = Literal["intern", "junior", "mid", "senior", "staff", "principal"]
+# Question difficulty, easiest first. The position (1-4) is also the number of
+# points a full answer earns.
+LEVELS = ("basic", "intermediate", "advanced", "expert")
+Level = Literal["basic", "intermediate", "advanced", "expert"]
+Judgment = Literal["strong", "average", "weak"]
 MasteryLevel = Literal["weak", "developing", "solid", "strong"]
 
 
@@ -127,6 +132,13 @@ class RubricItem(BaseModel):
     description: str
 
 
+class QuestionLevel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    level: Level
+    text: LocalizedText
+    rubric: list[RubricItem]
+
+
 class PlannedQuestion(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: str
@@ -136,6 +148,9 @@ class PlannedQuestion(BaseModel):
     rubric: list[RubricItem]
     followups: list[str]
     target_competency: str
+    # Prepared versions, easiest first. Empty for a practice interview. The
+    # version that is asked is copied into text, rubric and difficulty (1-4).
+    levels: list[QuestionLevel] = Field(default_factory=list)
 
 
 class LanguageMode(BaseModel):
@@ -163,6 +178,8 @@ class AnswerRecord(BaseModel):
     ended_at: str
     duration_sec: float | None = None
     followups_asked: list[str] = Field(default_factory=list)
+    # Live judgment that chose the next level. It never affects the score.
+    judgment: Judgment | None = None
 
 
 # --- score -------------------------------------------------------------------
@@ -192,6 +209,32 @@ class ModelAnswer(BaseModel):
     answer: str
 
 
+class QuestionResult(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    question_id: str
+    skill: str
+    level: Level
+    answered: bool
+    score: float
+    points: float
+    evidence: str
+
+
+class Assessment(BaseModel):
+    """Comparable result of a leveled interview.
+
+    It informs human review and never holds a pass or fail decision.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+    score: float
+    points: float
+    max_points: float
+    level_reached: Level | None = None
+    finished: bool
+    questions: list[QuestionResult]
+
+
 class ScoreCard(BaseModel):
     model_config = ConfigDict(extra="forbid")
     overall_score: float
@@ -209,6 +252,8 @@ class ScoreCard(BaseModel):
     # weak_competencies. Defaults to 1.0 for backward compatibility with
     # scorecards persisted before this field existed.
     coverage_pct: float = 1.0
+    # None for a practice interview.
+    assessment: Assessment | None = None
 
 
 # --- coach (WP-4 study coach) ------------------------------------------------
@@ -299,6 +344,9 @@ class PrepRequest(BaseModel):
     # still validates; when present it is stamped on the `sessions` row so the
     # report's RLS read (auth.uid() = user_id) can see the row. Mirrors api.ts.
     user_id: str | None = None
+    # Skills to test for the job, in order. Empty means a practice interview.
+    skills: list[str] = Field(default_factory=list)
+    questions_per_skill: int = 2
 
 
 class PrepResponse(BaseModel):
@@ -355,6 +403,7 @@ MODELS: dict[str, type[BaseModel]] = {
     "CompanyIntel": CompanyIntel,
     "GapAnalysis": GapAnalysis,
     "RubricItem": RubricItem,
+    "QuestionLevel": QuestionLevel,
     "PlannedQuestion": PlannedQuestion,
     "LanguageMode": LanguageMode,
     "QuestionPlan": QuestionPlan,
@@ -362,6 +411,8 @@ MODELS: dict[str, type[BaseModel]] = {
     "CompetencyScore": CompetencyScore,
     "LanguageReport": LanguageReport,
     "ModelAnswer": ModelAnswer,
+    "QuestionResult": QuestionResult,
+    "Assessment": Assessment,
     "ScoreCard": ScoreCard,
     "StudyModule": StudyModule,
     "StudyPlan": StudyPlan,

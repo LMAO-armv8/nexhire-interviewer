@@ -21,6 +21,7 @@ import asyncio
 from typing import TYPE_CHECKING
 
 from ..core.logging import get_logger
+from ..live.leveling import is_leveled
 from ..shared_models import CompetencyScore, MasteryLevel
 from .prompts import evaluate_answer_prompts
 
@@ -80,7 +81,7 @@ async def _score_question(
     )
 
 
-def _merge_by_competency(scores: list[CompetencyScore]) -> list[CompetencyScore]:
+def merge_by_competency(scores: list[CompetencyScore]) -> list[CompetencyScore]:
     """De-dup competencies by averaging their scores; preserve first-seen order."""
     order: list[str] = []
     buckets: dict[str, list[CompetencyScore]] = {}
@@ -125,6 +126,15 @@ async def evaluate(ctx: InterviewContext, deps: Deps) -> list[CompetencyScore]:
     provider error on question 7 must not discard questions 1-6. Calls run
     concurrently (bounded) so long interviews fit inside the stage timeout.
     """
+    return merge_by_competency(list((await score_questions(ctx, deps)).values()))
+
+
+async def score_questions(ctx: InterviewContext, deps: Deps) -> dict[str, CompetencyScore]:
+    """Score every answered question, keyed by question id in plan order.
+
+    A leveled interview is compared with others, so there one failed question fails
+    the stage: leaving it out would silently change the result.
+    """
     by_question = _answers_by_question(ctx)
     answered = [
         (question, by_question[question.id])
@@ -144,10 +154,16 @@ async def evaluate(ctx: InterviewContext, deps: Deps) -> list[CompetencyScore]:
                 return None
 
     results = await asyncio.gather(*(_score_one(q, a) for q, a in answered))
-    raw_scores = [r for r in results if r is not None]
-    if answered and not raw_scores:
+    scores = {
+        question.id: result
+        for (question, _), result in zip(answered, results, strict=True)
+        if result is not None
+    }
+    if is_leveled(ctx.plan) and len(scores) < len(answered):
+        raise RuntimeError("evaluator: an answer of a leveled interview was not scored")
+    if answered and not scores:
         # Every per-question call failed — that is a stage failure, not a
         # legitimately empty result; raise so run_score's guard degrades instead
         # of persisting a zero-score "complete" card for an answered interview.
         raise RuntimeError("evaluator: all per-question scoring calls failed")
-    return _merge_by_competency(raw_scores)
+    return scores

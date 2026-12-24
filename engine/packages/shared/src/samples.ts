@@ -133,6 +133,7 @@ export const SAMPLE_INTERVIEW_CONTEXT: InterviewContext = {
         ],
         followups: ["How did you handle disagreement?"],
         target_competency: "technical_leadership",
+        levels: [],
       },
       {
         id: "q2",
@@ -156,6 +157,7 @@ export const SAMPLE_INTERVIEW_CONTEXT: InterviewContext = {
         ],
         followups: ["What happens on a consumer rebalance mid-batch?"],
         target_competency: "distributed_systems",
+        levels: [],
       },
     ],
     time_budget_min: 15,
@@ -174,11 +176,13 @@ export const SAMPLE_INTERVIEW_CONTEXT: InterviewContext = {
       ended_at: "2026-06-08T09:03:30Z",
       duration_sec: 210,
       followups_asked: ["How did you handle disagreement?"],
+      judgment: null,
     },
   ],
   scorecard: {
     overall_score: 78.5,
     coverage_pct: 1.0,
+    assessment: null,
     competency_scores: [
       {
         competency: "technical_leadership",

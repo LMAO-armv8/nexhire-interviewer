@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MasteryLevelSchema } from "./primitives";
+import { LevelSchema, MasteryLevelSchema } from "./primitives";
 
 export const CompetencyScoreSchema = z.object({
   competency: z.string(),
@@ -25,6 +25,29 @@ export const ModelAnswerSchema = z.object({
 });
 export type ModelAnswer = z.infer<typeof ModelAnswerSchema>;
 
+export const QuestionResultSchema = z.object({
+  question_id: z.string(),
+  skill: z.string(),
+  level: LevelSchema,
+  answered: z.boolean(),
+  score: z.number(),
+  points: z.number(),
+  evidence: z.string(),
+});
+export type QuestionResult = z.infer<typeof QuestionResultSchema>;
+
+// Comparable result of a leveled interview. It informs human review and never
+// holds a pass or fail decision.
+export const AssessmentSchema = z.object({
+  score: z.number(),
+  points: z.number(),
+  max_points: z.number(),
+  level_reached: LevelSchema.nullable().default(null),
+  finished: z.boolean(),
+  questions: z.array(QuestionResultSchema),
+});
+export type Assessment = z.infer<typeof AssessmentSchema>;
+
 export const ScoreCardSchema = z.object({
   overall_score: z.number(),
   competency_scores: z.array(CompetencyScoreSchema),
@@ -40,5 +63,7 @@ export const ScoreCardSchema = z.object({
   // consumers tell a short/aborted interview apart from genuinely weak answers.
   // Defaults to 1.0 for scorecards persisted before this field existed.
   coverage_pct: z.number().default(1.0),
+  // Null for a practice interview.
+  assessment: AssessmentSchema.nullable().default(null),
 });
 export type ScoreCard = z.infer<typeof ScoreCardSchema>;

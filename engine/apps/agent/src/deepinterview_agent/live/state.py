@@ -56,6 +56,8 @@ class InterviewUserdata:
     ctx: InterviewContext
     session_id: str
     transcript: list[dict] = field(default_factory=list)
+    # Leveled interviews: the question whose silence was already questioned once.
+    silent_question_id: str = ""
 
 
 def current_question(ud: InterviewUserdata) -> PlannedQuestion | None:
@@ -143,7 +145,9 @@ def add_turn(ud: InterviewUserdata, role: str, text: str) -> None:
     )
 
 
-def reconstruct_answers(ud: InterviewUserdata) -> int:
+def reconstruct_answers(
+    ud: InterviewUserdata, *, min_words: int = _MIN_RECOVERED_WORDS
+) -> int:
     """Recover unsaved answers from the verbatim transcript (shutdown fallback).
 
     ``ctx.answers`` is normally filled by the model calling the ``save_answer``
@@ -160,7 +164,7 @@ def reconstruct_answers(ud: InterviewUserdata) -> int:
     Guards:
 
     * Substance gate: a question's joined speech must reach
-      ``_MIN_RECOVERED_WORDS`` words. Greeting small talk and one-word
+      ``min_words`` words. Greeting small talk and one-word
       acknowledgements stay unrecovered, so a contentless call keeps its
       honest ``no_answers`` state instead of getting a junk scorecard.
     * "Saved" matches the scorers' last-wins indexing (``{a.question_id: a}``):
@@ -187,7 +191,7 @@ def reconstruct_answers(ud: InterviewUserdata) -> int:
     added = 0
     for qid, texts in spoken.items():
         joined = " ".join(texts)
-        if len(joined.split()) < _MIN_RECOVERED_WORDS:
+        if len(joined.split()) < min_words:
             continue
         ud.ctx.answers.append(
             AnswerRecord(

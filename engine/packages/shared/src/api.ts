@@ -12,6 +12,9 @@ export const PrepRequestSchema = z.object({
   // still validates; when present the agent stamps it on the `sessions` row so
   // the report's RLS read (`auth.uid() = user_id`) can see the row.
   user_id: z.string().optional(),
+  // Skills to test for the job, in order. Empty means a practice interview.
+  skills: z.array(z.string()).default([]),
+  questions_per_skill: z.number().int().default(2),
 });
 export type PrepRequest = z.infer<typeof PrepRequestSchema>;
 

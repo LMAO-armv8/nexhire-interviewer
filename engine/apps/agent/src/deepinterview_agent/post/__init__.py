@@ -27,8 +27,10 @@ from typing import TYPE_CHECKING
 
 from ..core.logging import get_logger
 from ..core.tracing import add_event, start_span, start_trace
+from ..live.leveling import is_leveled
 from ..shared_models import LanguageReport, ScoreCard
-from .evaluator import evaluate
+from .assessment import build_assessment
+from .evaluator import evaluate, merge_by_competency, score_questions
 from .language_coach import coach
 from .report import (
     _coverage_pct,
@@ -244,7 +246,19 @@ async def _run_score_locked(req: ScoreRequest, deps: Deps) -> ScoreCard:
     # per-stage spans + LLM calls for this session. No-op when disabled.
     with start_trace("score", session_id=req.session_id):
         with start_span("post.evaluate"):
-            comp_scores = await _guarded(evaluate(ctx, deps), label="evaluate", timeout=timeout)
+            assessment = None
+            if is_leveled(ctx.plan):
+                scores = await _guarded(
+                    score_questions(ctx, deps), label="evaluate", timeout=timeout
+                )
+                comp_scores = None
+                if scores is not None:
+                    comp_scores = merge_by_competency(list(scores.values()))
+                    assessment = build_assessment(ctx, scores)
+            else:
+                comp_scores = await _guarded(
+                    evaluate(ctx, deps), label="evaluate", timeout=timeout
+                )
         if comp_scores is None:
             # The WHOLE evaluate stage failed for an interview that HAS answers
             # (per-question failures are isolated inside evaluate; None means the
@@ -279,6 +293,7 @@ async def _run_score_locked(req: ScoreRequest, deps: Deps) -> ScoreCard:
             )
         if scorecard is None:
             scorecard = _degraded_scorecard(ctx, comp_scores, lang_report)
+        scorecard = scorecard.model_copy(update={"assessment": assessment})
 
         await deps.repo.save_scorecard(req.session_id, scorecard)
         await deps.repo.update_status(req.session_id, "complete")

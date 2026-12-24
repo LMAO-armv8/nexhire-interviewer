@@ -36,6 +36,8 @@ See proposal.md for the motivation. What shapes the approach today:
 
 **9. Assessment on the scorecard.** `ScoreCard.assessment` is null in practice mode. It holds `score`, `points`, `max_points`, `level_reached`, `finished` and `questions`. Finished means that the cursor passed the last position.
 
+**10. End of the call.** An answer that was not submitted is recovered from the speech turns, however short. Before the first submitted answer the existing 12 word limit stays, so a greeting is not scored: a call that ends there is marked `no_answers`.
+
 ## Risks / Trade-offs
 
 - [The live judge is a small model and can be wrong] -> One wrong judgment moves one level, and the final score does not use it.

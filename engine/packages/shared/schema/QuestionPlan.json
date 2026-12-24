@@ -77,6 +77,60 @@
           },
           "target_competency": {
             "type": "string"
+          },
+          "levels": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "level": {
+                  "type": "string",
+                  "enum": [
+                    "basic",
+                    "intermediate",
+                    "advanced",
+                    "expert"
+                  ]
+                },
+                "text": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                },
+                "rubric": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "criterion": {
+                        "type": "string"
+                      },
+                      "weight": {
+                        "type": "number"
+                      },
+                      "description": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "criterion",
+                      "weight",
+                      "description"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "level",
+                "text",
+                "rubric"
+              ]
+            }
           }
         },
         "required": [
