@@ -2,18 +2,17 @@ import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { admin, env } from '../support/helpers.js'
+import { applicationOf, newAuthUsers, newInterview, scoreInterview } from '../support/interviews.js'
+import { assessment } from '../support/assessment.js'
 
 type Person = { id: string; authId: string }
 const people: Record<string, Person> = {}
 const orgs: Record<string, string> = {}
 const interviews: Record<string, string> = {}
+const applications: Record<string, string> = {}
 
 async function person(name: string, role: string, status = 'ACTIVE') {
-  const authId = randomUUID()
-  const superuser = new pg.Client({ connectionString: env.TEST_ADMIN_DATABASE_URL!.replace('postgres@', 'supabase_admin@') })
-  await superuser.connect()
-  await superuser.query('insert into auth.users (id, email, aud, role) values ($1, $2, $3, $3)', [authId, `${authId}@rls.test`, 'authenticated'])
-  await superuser.end()
+  const authId = (await newAuthUsers(1))[0]!
   const { rows } = await admin.query('insert into public.users (auth_user_id, email, full_name, role, status) values ($1, $2, $3, $4, $5) returning id', [authId, `${authId}@rls.test`, name, role, status])
   if (role === 'CANDIDATE') await admin.query('insert into public.candidates (user_id, phone) values ($1, $2)', [rows[0].id, '+919876543210'])
   people[name] = { id: rows[0].id, authId }
@@ -43,8 +42,8 @@ beforeAll(async () => {
   }
   await admin.query(`insert into public.audit_logs (action) values ('test.entry')`)
   for (const [n, candidate, org] of [['aliceA', 'alice', 'A'], ['bobB', 'bob', 'B'], ['goneA', 'gone', 'A'], ['bobS', 'bob', 'S']] as const) {
-    const { rows } = await admin.query('insert into public.interviews (candidate_id, organization_id) select id, $2 from public.candidates where user_id = $1 returning id', [people[candidate]!.id, orgs[org]])
-    interviews[n] = rows[0].id
+    interviews[n] = await newInterview(people[candidate]!.id, orgs[org]!)
+    applications[n] = await applicationOf(interviews[n])
     await admin.query(`insert into public.interview_consents (interview_id, user_id, text_version) values ($1, $2, 'v1')`, [interviews[n], people[candidate]!.id])
     await admin.query(`insert into public.interview_recordings (interview_id, segment, content_type) values ($1, 1, 'video/webm')`, [interviews[n]])
   }
@@ -82,15 +81,18 @@ describe('RLS: organization isolation', () => {
   it('recruiter A sees only organization A and its people', async () => {
     expect(await ids('recA', 'organizations')).toEqual([orgs.A])
     expect(new Set(await ids('recA', 'organization_members', 'organization_id'))).toEqual(new Set([orgs.A]))
-    expect((await ids('recA', 'users')).sort()).toEqual([people.recA!.id, people.recA2!.id, people.recOff!.id].sort())
+    // Their colleagues, and candidates who applied to them.
+    expect((await ids('recA', 'users')).sort()).toEqual([people.recA!.id, people.recA2!.id, people.recOff!.id, people.alice!.id, people.gone!.id].sort())
   })
   it('recruiter B gets nothing from organization A, even by ID', async () => {
     expect((await as('recB', 'select 1 from public.organizations where id = $1', [orgs.A])).rowCount).toBe(0)
     expect((await as('recB', 'select 1 from public.organization_members where organization_id = $1', [orgs.A])).rowCount).toBe(0)
     expect((await as('recB', 'select 1 from public.users where id = $1', [people.recA!.id])).rowCount).toBe(0)
   })
-  it('recruiters cannot read candidate profiles or audit logs', async () => {
-    expect(await ids('recA', 'candidates')).toEqual([])
+  it('recruiters read profiles of their own applicants only, and no audit logs', async () => {
+    expect((await ids('recA', 'candidates', 'user_id')).sort()).toEqual([people.alice!.id, people.gone!.id].sort())
+    expect(await ids('recB', 'candidates', 'user_id')).toEqual([people.bob!.id])
+    expect((await as('recB', 'select 1 from public.users where id = $1', [people.alice!.id])).rowCount).toBe(0)
     expect(await ids('recA', 'audit_logs')).toEqual([])
   })
   it('a suspended organization is closed to its members', async () => {
@@ -141,6 +143,66 @@ describe('RLS: interviews, consent and recordings', () => {
     await expect(admin.query(`select app_private.start_recording_segment($1, $2, 'video/webm')`, [people.bob!.id, interviews.bobB])).rejects.toThrow('INTERVIEW_CLOSED')
     const { rows } = await admin.query('select app_private.claim_recording_join(id) as claimed, app_private.finish_recording_join(id, 1) as finished from public.interview_recordings where interview_id = $1', [interviews.bobB])
     expect(rows).toEqual([{ claimed: false, finished: false }])
+  })
+})
+
+describe('RLS: jobs, applications and results', () => {
+  const visible = (name: string) => Promise.all([ids(name, 'jobs', 'organization_id'), ids(name, 'applications'), ids(name, 'interview_results', 'interview_id')])
+  const withdrawApplication = (who: string, id: string) => admin.query('select app_private.withdraw_application($1, $2)', [people[who]!.id, id])
+
+  it('recruiters see only those of their own organization', async () => {
+    await scoreInterview(interviews.aliceA!, assessment)
+    const [jobs, seen, results] = await visible('recA')
+    expect(new Set(jobs)).toEqual(new Set([orgs.A]))
+    expect(seen.sort()).toEqual([applications.aliceA, applications.goneA].sort())
+    expect(results).toEqual([interviews.aliceA])
+    expect(await visible('recB')).toEqual([[orgs.B], [applications.bobB], []])
+  })
+  it.each(['alice', 'bob', 'root', 'gone', 'recOff', 'recS', 'unknown'])('%s sees none', async (name) => {
+    expect(await visible(name)).toEqual([[], [], []])
+  })
+  it('nobody can write to them directly, and visitors cannot read them', async () => {
+    for (const t of ['jobs', 'applications', 'interview_results']) {
+      for (const name of ['alice', 'recA', 'root']) {
+        await expect(as(name, `insert into public.${t} default values`)).rejects.toThrow('permission denied')
+        await expect(as(name, `delete from public.${t}`)).rejects.toThrow('permission denied')
+        await expect(as(name, `update public.${t} set created_at = now()`)).rejects.toThrow('permission denied')
+      }
+      await expect(as(null, `select * from public.${t}`)).rejects.toThrow('permission denied')
+    }
+  })
+  it('a stored result stays, and none is stored for an open or withdrawn interview', async () => {
+    const save = async (id: string, score: number) => (await admin.query('select app_private.save_interview_result($1, $2) as v', [id, JSON.stringify({ ...assessment, score })])).rows[0].v
+    expect(await save(interviews.aliceA!, 1)).toBe(false)
+    expect((await as('recA', 'select score from public.interview_results')).rows).toEqual([{ score: assessment.score }])
+    expect(await save(interviews.goneA!, 1)).toBe(false)
+    expect(await save(interviews.bobB!, 1)).toBe(false)
+  })
+  it('a withdrawn consent hides the score', async () => {
+    await admin.query('select app_private.withdraw_interview_consent($1, $2)', [people.alice!.id, interviews.aliceA])
+    const [, seen, results] = await visible('recA')
+    expect(seen).toContain(applications.aliceA)
+    expect(results).toEqual([])
+  })
+  it('access to a profile ends when the application is withdrawn, which only the candidate can do', async () => {
+    for (const who of ['bob', 'recA', 'root']) await expect(withdrawApplication(who, applications.aliceA!)).rejects.toThrow('APPLICATION_NOT_FOUND')
+    await withdrawApplication('alice', applications.aliceA!)
+    expect(await ids('recA', 'applications')).toEqual([applications.goneA])
+    expect(await ids('recA', 'interviews')).toEqual([interviews.goneA])
+    expect(await ids('recA', 'candidates', 'user_id')).toEqual([people.gone!.id])
+    expect((await as('recA', 'select 1 from public.users where id = $1', [people.alice!.id])).rowCount).toBe(0)
+  })
+  it('a deleted job is hidden from everyone at once', async () => {
+    const id = await newInterview(people.alice!.id, orgs.A!)
+    const { rows: [{ job }] } = await admin.query('select job_id as job from public.applications where id = $1', [await applicationOf(id)])
+    expect(await ids('alice', 'interviews')).toContain(id)
+    await expect(admin.query('select app_private.delete_job($1, $2, null)', [people.recA!.id, job])).rejects.toThrow('JOB_OPEN')
+    await admin.query(`select app_private.set_job_status($1, $2, 'CLOSED')`, [people.recA!.id, job])
+    for (const who of ['recB', 'recOff', 'alice', 'root']) await expect(admin.query('select app_private.delete_job($1, $2, null)', [people[who]!.id, job])).rejects.toThrow('JOB_NOT_FOUND')
+    await admin.query('select app_private.delete_job($1, $2, null)', [people.recA!.id, job])
+    for (const who of ['alice', 'recA']) expect(await ids(who, 'interviews')).not.toContain(id)
+    expect(await ids('recA', 'jobs')).not.toContain(job)
+    await expect(admin.query(`select app_private.give_interview_consent($1, $2, 'v1')`, [people.alice!.id, id])).rejects.toThrow('INTERVIEW_NOT_FOUND')
   })
 })
 

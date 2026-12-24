@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
-import { AuthShell, TextLink } from '@/components/auth/auth-shell'
+import { AuthShell } from '@/components/auth/auth-shell'
 import { LoginForm } from '@/components/auth/login-form'
+import { TextLink } from '@/components/text-link'
 
 export const metadata: Metadata = { title: 'Sign in' }
 

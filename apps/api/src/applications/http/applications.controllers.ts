@@ -1,0 +1,84 @@
+import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query, Req, UseFilters } from '@nestjs/common'
+import { APPLICATION_STATUSES, RESUME, type ResumeKind } from '@app/contracts'
+import type { Request } from 'express'
+import { z } from 'zod'
+import { IdPipe } from '../../common/id.pipe.js'
+import { type AuthUser, callerOf, CurrentUser } from '../../common/request.js'
+import { ZodPipe } from '../../common/zod.pipe.js'
+import { RateLimit, Roles } from '../../security/decorators.js'
+import { ApplicantService, CandidateApplicationService } from '../application/application.service.js'
+import { ApplicationError } from '../domain/errors.js'
+import { ApplicationErrorFilter } from './application-error.filter.js'
+
+const applicationId = new IdPipe(() => new ApplicationError('APPLICATION_NOT_FOUND'))
+const jobId = new IdPipe(() => new ApplicationError('JOB_NOT_FOUND'))
+const openJobId = new IdPipe(() => new ApplicationError('JOB_NOT_OPEN'))
+const uploadSchema = z.strictObject({ kind: z.enum(Object.keys(RESUME.types) as [ResumeKind, ...ResumeKind[]]) })
+const applySchema = z.strictObject({ uploadId: z.guid().transform((v) => v.toLowerCase()), fileName: z.string().min(1).max(255) })
+const statusSchema = z.strictObject({ status: z.enum(APPLICATION_STATUSES) })
+const page = new ZodPipe(z.coerce.number().int().min(1).max(10_000).catch(1))
+
+@Roles('CANDIDATE')
+@UseFilters(ApplicationErrorFilter)
+@Controller()
+export class CandidateApplicationsController {
+  constructor(private readonly applications: CandidateApplicationService) {}
+
+  @Get('candidate/applications')
+  own(@CurrentUser() user: AuthUser) {
+    return this.applications.own(user)
+  }
+
+  // Many candidates can share one address, for example at a college.
+  @RateLimit({ name: 'resume-upload', windowSeconds: 3600, perIp: 300 })
+  @Post('candidate/resume-uploads')
+  uploadLink(@CurrentUser() user: AuthUser, @Body(new ZodPipe(uploadSchema)) body: z.output<typeof uploadSchema>) {
+    return this.applications.uploadLink(user, body.kind)
+  }
+
+  @Post('jobs/:id/applications')
+  apply(@CurrentUser() user: AuthUser, @Param('id', openJobId) id: string, @Body(new ZodPipe(applySchema)) body: z.output<typeof applySchema>) {
+    return this.applications.apply(user, id, body)
+  }
+
+  @Post('applications/:id/withdrawal')
+  @HttpCode(200)
+  withdraw(@CurrentUser() user: AuthUser, @Param('id', applicationId) id: string) {
+    return this.applications.withdraw(user, id)
+  }
+}
+
+@Roles('RECRUITER')
+@UseFilters(ApplicationErrorFilter)
+@Controller()
+export class ApplicantsController {
+  constructor(private readonly applicants: ApplicantService) {}
+
+  @Get('jobs/:id/applicants')
+  list(@CurrentUser() user: AuthUser, @Param('id', jobId) id: string, @Query('page', page) number: number) {
+    return this.applicants.list(user, id, number)
+  }
+
+  @Get('applications/:id')
+  get(@CurrentUser() user: AuthUser, @Param('id', applicationId) id: string) {
+    return this.applicants.get(user, id)
+  }
+
+  @Post('applications/:id/approval')
+  @HttpCode(200)
+  approve(@CurrentUser() user: AuthUser, @Param('id', applicationId) id: string, @Req() req: Request) {
+    return this.applicants.approve(user, id, callerOf(req).ip)
+  }
+
+  @Patch('applications/:id/status')
+  setStatus(@CurrentUser() user: AuthUser, @Param('id', applicationId) id: string, @Body(new ZodPipe(statusSchema)) body: z.output<typeof statusSchema>, @Req() req: Request) {
+    return this.applicants.setStatus(user, id, body.status, callerOf(req).ip)
+  }
+
+  /** POST, because every opening is logged. */
+  @Post('applications/:id/resume/open')
+  @HttpCode(200)
+  openResume(@CurrentUser() user: AuthUser, @Param('id', applicationId) id: string, @Req() req: Request) {
+    return this.applicants.openResume(user, id, callerOf(req).ip)
+  }
+}

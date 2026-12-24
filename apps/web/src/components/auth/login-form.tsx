@@ -2,13 +2,14 @@
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { PasswordField, SubmitButton, TextField } from '@/components/fields'
+import { TextLink } from '@/components/text-link'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { api, messageOf } from '@/lib/api'
+import { afterSignIn } from '@/lib/job-to-apply'
 import { loginSchema } from '@/lib/schemas'
 import type { Portal } from '@/lib/use-account'
 import { useApiForm } from '@/lib/use-api-form'
-import { TextLink } from './auth-shell'
 
 const NOTICES: Record<string, string> = {
   expired: 'Sign in to continue.',
@@ -24,7 +25,7 @@ export function LoginForm({ portal, reason }: { portal: Portal; reason?: string 
   const { form, error, onSubmit, pending } = useApiForm(loginSchema, { email: '', password: '' }, async (values) => {
     setResent(null)
     await api('POST', `/auth/${portal}/login`, values)
-    router.replace(`/${portal}/dashboard`)
+    router.replace(portal === 'candidate' ? afterSignIn() : '/admin/dashboard')
   })
   const notice = reason && Object.hasOwn(NOTICES, reason) ? NOTICES[reason] : null
   const { errors } = form.formState

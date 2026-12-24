@@ -1,6 +1,7 @@
 {
   "rule": [
-    { "action": { "type": "Delete" }, "condition": { "age": 90 } },
-    { "action": { "type": "Delete" }, "condition": { "daysSinceCustomTime": 90 } }
+    { "action": { "type": "Delete" }, "condition": { "age": 90, "matchesPrefix": ["recordings/"] } },
+    { "action": { "type": "Delete" }, "condition": { "daysSinceCustomTime": 90, "matchesPrefix": ["recordings/"] } },
+    { "action": { "type": "Delete" }, "condition": { "age": 1, "matchesPrefix": ["resume-uploads/"] } }
   ]
 }

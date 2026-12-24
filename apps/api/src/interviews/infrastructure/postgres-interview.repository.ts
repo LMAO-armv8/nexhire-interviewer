@@ -1,6 +1,7 @@
 import type { InterviewStatus, RecordingContentType } from '@app/contracts'
-import { type DatabaseService, only, raisedCode } from '../../database/database.service.js'
-import type { Actor, InterviewRepository } from '../application/ports.js'
+import type { Actor } from '../../common/actor.js'
+import { type DatabaseService, only } from '../../database/database.service.js'
+import type { InterviewRepository } from '../application/ports.js'
 import { InterviewError, type InterviewErrorCode } from '../domain/errors.js'
 import type { InterviewRecord } from '../domain/interview.js'
 import type { Recording } from '../domain/recording.js'
@@ -78,14 +79,7 @@ export class PostgresInterviewRepository implements InterviewRepository {
     await this.call('select app_private.write_audit($1, $2, $3, $4, $5)', ['interview.recording_opened', actor.id, null, ip, { interviewId }])
   }
 
-  /** Codes raised by the functions are the codes of InterviewError. */
-  private async call<T extends object>(text: string, values: unknown[]): Promise<T[]> {
-    try {
-      return await this.db.system<T>(text, values)
-    } catch (error) {
-      const code = raisedCode(error)
-      if (code) throw new InterviewError(code as InterviewErrorCode)
-      throw error
-    }
+  private call<T extends object>(text: string, values: unknown[]): Promise<T[]> {
+    return this.db.system<T>(text, values, (code) => new InterviewError(code as InterviewErrorCode))
   }
 }

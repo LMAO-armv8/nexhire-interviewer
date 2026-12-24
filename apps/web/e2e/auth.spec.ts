@@ -1,43 +1,10 @@
 import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
-import AxeBuilder from '@axe-core/playwright'
 import { expect, type Page, test } from '@playwright/test'
-import { env, linkFromMail, NEW_PASSWORD, PASSWORD, uniqueEmail } from '../../api/test/support/helpers.js'
+import { env, NEW_PASSWORD, PASSWORD, uniqueEmail } from '../../api/test/support/helpers.js'
+import { accessible, mailLink, register, shot, signIn, verified } from './support.js'
 
 const root = resolve(import.meta.dirname, '../../..')
-const shots = process.env.SHOTS
-const shot = async (page: Page, name: string) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png`, fullPage: true }) }
-
-async function accessible(page: Page) {
-  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()
-  expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(', ')}`)).toEqual([])
-}
-const mailLink = async (to: string, subject: string) => { const { url } = await linkFromMail(to, subject); return url.pathname + url.search }
-
-async function register(page: Page, email: string) {
-  await page.goto('/candidate/register')
-  await page.getByLabel('Full name').fill('Asha Rao')
-  await page.getByLabel('Email').fill(email)
-  await page.getByLabel('Password', { exact: true }).fill(PASSWORD)
-  await page.getByLabel('Confirm password', { exact: true }).fill(PASSWORD)
-  await page.getByRole('button', { name: 'Create account' }).click()
-  await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible()
-}
-async function signIn(page: Page, portal: string, email: string, password = PASSWORD) {
-  if (!page.url().includes(`/${portal}/login`)) await page.goto(`/${portal}/login`)
-  await page.getByLabel('Email').fill(email)
-  await page.getByLabel('Password', { exact: true }).fill(password)
-  await page.getByRole('button', { name: 'Sign in' }).click()
-}
-async function verified(page: Page) {
-  const email = uniqueEmail('e2e')
-  await register(page, email)
-  await page.goto(await mailLink(email, 'Confirm your email'))
-  await expect(page).toHaveURL(/\/candidate\/verify-email$/)
-  await page.getByRole('button', { name: 'Confirm email' }).click()
-  await expect(page.getByText('Your email is confirmed')).toBeVisible()
-  return email
-}
 async function setPassword(page: Page, path: string, password = PASSWORD) {
   await page.goto(path)
   await page.getByLabel('New password', { exact: true }).fill(password)

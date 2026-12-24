@@ -1,6 +1,7 @@
 'use client'
 import { useRouter } from 'next/navigation'
 import { PasswordField, SubmitButton } from '@/components/fields'
+import { TextLink } from '@/components/text-link'
 import { Alert } from '@/components/ui/alert'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api } from '@/lib/api'
@@ -8,7 +9,7 @@ import { passwordSchema } from '@/lib/schemas'
 import type { Portal } from '@/lib/use-account'
 import { useApiForm } from '@/lib/use-api-form'
 import { useLinkToken } from '@/lib/use-link-token'
-import { AuthShell, TextLink } from './auth-shell'
+import { AuthShell } from './auth-shell'
 
 /** Used for resets, and for the first password of an invited staff member. */
 export function SetPasswordForm({ portal, mode }: { portal: Portal; mode: 'reset' | 'setup' }) {

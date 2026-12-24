@@ -1,8 +1,8 @@
 import { CONSENT_TEXTS, CURRENT_CONSENT } from '@app/contracts'
 import { describe, expect, it } from 'vitest'
 import { loadEnv } from '../../src/config/env.js'
-import { needsFileDeletion } from '../../src/interviews/domain/interview.js'
 import { isQuiet } from '../../src/interviews/domain/recording.js'
+import { needsFileDeletion } from '../../src/storage/files.js'
 
 describe('Consent text', () => {
   const all = [CURRENT_CONSENT.intro, ...CURRENT_CONSENT.points, CURRENT_CONSENT.withdraw, CURRENT_CONSENT.agreement].join(' ')
@@ -30,9 +30,9 @@ describe('Recording rules', () => {
     expect([119, 120].map((s) => isQuiet([], at(0), at(s), 120_000))).toEqual([false, true])
   })
   it('deletes files again until every upload link has expired', () => {
-    const interview = { id: 'x', status: 'WITHDRAWN' as const, organizationName: 'A', consent: null, withdrawnAt: at(0) }
+    const interview = { withdrawnAt: at(0) }
     expect([null, at(599), at(600)].map((filesDeletedAt) => needsFileDeletion({ ...interview, filesDeletedAt }))).toEqual([true, true, false])
-    expect(needsFileDeletion({ ...interview, status: 'COMPLETED', withdrawnAt: null, filesDeletedAt: null })).toBe(false)
+    expect(needsFileDeletion({ withdrawnAt: null, filesDeletedAt: null })).toBe(false)
   })
 })
 

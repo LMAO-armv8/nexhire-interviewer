@@ -1,0 +1,61 @@
+'use client'
+import type { OwnApplication } from '@app/contracts'
+import Link from 'next/link'
+import { ConfirmButton } from '@/components/confirm-button'
+import { Alert } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Skeleton } from '@/components/ui/skeleton'
+import { api } from '@/lib/api'
+import { useLoad } from '@/lib/use-load'
+import { formatDate } from '@/lib/utils'
+
+function stateOf({ withdrawn, deletionPending, interview }: OwnApplication): string {
+  if (deletionPending) return 'You withdrew this application. The hiring team can no longer open it. Deleting your files is still pending. We try again each time this page is opened.'
+  if (withdrawn) return 'You withdrew this application. Your files are deleted.'
+  switch (interview?.status) {
+    case undefined: return 'The hiring team is reading your application.'
+    case 'PENDING': return 'You are invited to an interview.'
+    case 'IN_PROGRESS': return 'Your interview is not finished.'
+    case 'COMPLETED': return 'Your interview is finished. The hiring team will contact you.'
+    case 'WITHDRAWN': return 'You withdrew your consent, so the interview is closed.'
+  }
+}
+
+export function ApplicationsCard({ onAuthError }: { onAuthError: (e: unknown) => boolean }) {
+  const { data, setData, error, load } = useLoad<OwnApplication[]>('/candidate/applications', true, onAuthError)
+  return (
+    <Card>
+      <CardHeader><CardTitle>Your applications</CardTitle></CardHeader>
+      <CardContent>
+        {error ? <Alert variant="destructive" className="flex flex-wrap items-center justify-between gap-3">{error}<Button variant="outline" size="sm" onClick={load}>Try again</Button></Alert>
+          : !data ? <Skeleton className="h-16" />
+          : data.length === 0 ? <p className="text-muted-foreground">You have not applied yet. Open the job link that you received from the hiring team.</p> : (
+            <ul className="grid gap-5">
+              {data.map((a) => (
+                <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 border-b pb-5 last:border-0 last:pb-0">
+                  <div className="min-w-0">
+                    <h3 className="font-medium break-words">{a.jobTitle}</h3>
+                    <p className="text-sm break-words text-muted-foreground">{a.organizationName}. Applied on {formatDate(a.appliedAt)}.</p>
+                    <p className="mt-1">{stateOf(a)}</p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {!a.withdrawn && (a.interview?.status === 'PENDING' || a.interview?.status === 'IN_PROGRESS') && (
+                      <Button asChild size="sm"><Link href={`/candidate/interviews/${a.interview.id}`}>{a.interview.status === 'PENDING' ? 'Go to the interview' : 'Continue the interview'}</Link></Button>
+                    )}
+                    {!a.withdrawn && (
+                      <ConfirmButton
+                        label="Withdraw" ariaLabel={`Withdraw application for ${a.jobTitle}`} title="Withdraw your application?" confirm="Withdraw and delete"
+                        description="We delete your resume and any interview recording, and the hiring team can no longer open your application. You cannot undo this or apply for this job again."
+                        onConfirm={async () => setData(await api<OwnApplication[]>('POST', `/applications/${a.id}/withdrawal`))}
+                      />
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+      </CardContent>
+    </Card>
+  )
+}

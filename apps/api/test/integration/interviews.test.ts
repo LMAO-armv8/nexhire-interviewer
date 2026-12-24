@@ -1,11 +1,10 @@
-import { type ChildProcess, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { CURRENT_CONSENT } from '@app/contracts'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { admin, Client, env, newCandidate } from '../support/helpers.js'
-import { newInterview, newOrganization, newRecruiter, setUpStaff } from '../support/interviews.js'
+import { newInterview, newOrganization, newRecruiter, otherApi, setUpStaff, stored as files, through } from '../support/interviews.js'
 
 type Signed = Awaited<ReturnType<typeof newCandidate>>
 const root = resolve(import.meta.dirname, '../../../..')
@@ -30,28 +29,8 @@ async function upload(id: string, segment: number, parts: number[]) {
 const finish = (id: string, segment: number, parts: number | null) => asha.client.post(`/interviews/${id}/recording/finish`, { segment, parts })
 const open = (id: string, client = recA.client) => client.post(`/interviews/${id}/recording/open`)
 const text = async (url: string) => (await fetch(url)).text()
-const stored = async (id: string) => ((await (await fetch(`${env.STORAGE_ENDPOINT}/storage/v1/b/${env.STORAGE_BUCKET}/o?prefix=recordings/${id}/`)).json()).items ?? []).map((o: { name: string }) => o.name)
+const stored = (id: string) => files(`recordings/${id}/`)
 const opened = async (id: string) => (await admin.query(`select actor_user_id, ip, created_at from public.audit_logs where action = 'interview.recording_opened' and metadata ->> 'interviewId' = $1`, [id])).rows
-
-/** A second API process on the same database, with other settings. */
-async function otherApi<T>(port: number, settings: Record<string, string>, work: (base: string) => Promise<T>): Promise<T> {
-  const api: ChildProcess = spawn('node', [resolve(root, 'apps/api/dist/main.js')], {
-    env: { NODE_ENV: 'test', PATH: process.env.PATH, ...env, PORT: String(port), ...settings }, stdio: 'ignore',
-  })
-  try {
-    const base = `http://127.0.0.1:${port}/api/v1`
-    for (let i = 0; !(await fetch(`${base}/auth/none`).then(() => true, () => false)); i++) {
-      if (i > 100) throw new Error('The second API did not start')
-      await new Promise((r) => setTimeout(r, 100))
-    }
-    return await work(base)
-  } finally { api.kill() }
-}
-const through = (client: Client, base: string) => {
-  const c = new Client(base)
-  for (const [k, v] of client.cookies) c.cookies.set(k, v)
-  return c
-}
 
 beforeAll(async () => {
   boss = await setUpStaff()

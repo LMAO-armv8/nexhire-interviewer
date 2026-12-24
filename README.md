@@ -1,8 +1,8 @@
 # AI interview platform
 
 One repository for the hiring app and the interview engine. Login, roles and provisioning are
-built, and so are interview consent and recording. Jobs, the live call in our app and ranking are
-planned in `openspec/`.
+built, and so are jobs, applications, ranking, interview consent and recording. The live call in our
+app and its scores come next.
 
     apps/api            NestJS API. The only part that holds Supabase keys.
     apps/web            Next.js, Tailwind and shadcn-style components.
@@ -11,7 +11,7 @@ planned in `openspec/`.
     engine              DeepInterview (Apache 2.0): planning, live voice, scoring. Own tooling.
     supabase            Migrations, RLS policies, email templates, local config.
     tools/test-stack    Real Supabase Auth, PostgreSQL and a local storage server without Docker.
-    infra/storage       Settings for the Google Cloud bucket that holds recordings.
+    infra/storage       Settings for the Google Cloud bucket that holds recordings and resumes.
     openspec            Specs and planned changes.
 
 ## Run locally
@@ -69,10 +69,11 @@ Needs Node 22 or later. Use a development project first.
 
 Candidates start at `/candidate/register`. Staff start at `/admin/login`.
 
-## Set up storage for recordings
+## Set up storage for recordings and resumes
 
-Recordings go from the candidate's browser straight to a private Google Cloud Storage bucket.
-Without a bucket the API runs, but recording fails with "Recording is not set up on this server".
+Recordings and resumes go from the candidate's browser straight to a private Google Cloud Storage bucket.
+Without a bucket the API runs, but applying and recording fail with
+"File storage is not set up on this server".
 Replace the names in capitals, and put your web address into `infra/storage/cors.json` first.
 
 1. Create the bucket. It is private, and deleted files are gone at once:
@@ -93,11 +94,14 @@ Replace the names in capitals, and put your web address into `infra/storage/cors
 4. Set `STORAGE_BUCKET=BUCKET` for the API, and `STORAGE_ORIGIN=https://storage.googleapis.com` when
    you build the web app.
 
-The bucket deletes files after 90 days. Joined videos count from the time of the recording, not from
-the time they were joined, which is why `lifecycle.json` has two rules. Keep both.
+The bucket deletes `recordings/` after 90 days. Joined videos count from the time of the recording, not
+from the time they were joined, which is why `lifecycle.json` has two rules for them. A third rule
+deletes `resume-uploads/`, files that were never submitted, after a day. Submitted files in `resumes/`
+stay until the job is deleted or the candidate withdraws. Never add a rule without a folder: it would
+delete them.
 
 Before launch, check on the real bucket that an altered link and a link older than 5 minutes are
-refused, and that both rules are active. The local storage server does not check links.
+refused, that a file over 5 MB is refused as a resume, and that all three rules are active. The local storage server does not check links.
 
 ## Checks
 
@@ -135,7 +139,10 @@ New features go in `apps/api/src/<feature>/` with four folders. Lint enforces th
 - **Recordings:** only recruiters of the interview's organization can open them, not platform admins.
   Links work for 5 minutes, and every opening is in the audit log.
 - **Consent** is stored once per interview and cannot be changed. Without it nothing is recorded.
-- Recruiters cannot see candidate profiles yet. Add a policy tied to applications with that module.
+- **Applicants:** recruiters see a candidate's profile and resume only while that candidate has an
+  application to their organization. Withdrawing ends it at once. Every opened resume is in the audit log.
+- **Results** are written once, by the server only. Candidates never receive a score, rank or status.
+- **Only a recruiter changes the status** of an applicant. No score or rank does.
 
 ## API
 
@@ -152,13 +159,21 @@ All paths start with `/api/v1`.
 | GET /platform/users, PATCH /platform/users/:id/status | Platform admin |
 | GET, POST /platform/organizations | Platform admin |
 | GET /organizations/:organizationId, /organizations/:organizationId/members | Members, platform admin |
+| GET /public/jobs/:id | Public, open jobs only |
+| GET, POST /jobs, GET, PATCH /jobs/:id, PATCH /jobs/:id/status, POST /jobs/:id/deletion | Recruiters of its organization |
+| GET /jobs/:id/applicants?page= | Recruiters of its organization |
+| GET /applications/:id, PATCH /applications/:id/status, POST /applications/:id/approval, .../resume/open | Recruiters of its organization |
+| POST /candidate/resume-uploads, /jobs/:id/applications, GET /candidate/applications | Candidate |
+| POST /applications/:id/withdrawal | Its candidate |
 | GET /interviews/:id | Its candidate, recruiters of its organization |
 | POST /interviews/:id/consent, /interviews/:id/withdrawal | Its candidate |
 | POST /interviews/:id/recording/segments, .../segments/:segment/parts/:part, .../finish | Its candidate |
 | POST /interviews/:id/recording/open | Recruiters of its organization |
 
-Pages: `/candidate/interviews/:id` and `/admin/interviews/:id`. Nothing creates interviews yet; the
-jobs module will.
+Pages: `/jobs/:id` is the link that recruiters send to candidates. Recruiters use `/admin/dashboard`,
+`/admin/jobs/:id` and `/admin/applications/:id`; candidates use `/candidate/dashboard` and
+`/candidate/interviews/:id`. An interview exists once a recruiter approves the application. Results are
+stored with `app_private.save_interview_result`, which nothing calls yet except the tests.
 
 ## Going live
 
@@ -171,6 +186,7 @@ jobs module will.
 - In Supabase, turn on IP address forwarding for Auth, so its own limits count visitors and not
   your API server. This needs a new-style secret key (`sb_secret_...`).
 - Set `DATABASE_CA_CERT` so the API verifies the database certificate.
-- Have a lawyer review the consent text in `packages/contracts/src/consent.ts`. To change it, add a
-  new version; never edit a published one.
+- Have a lawyer review the consent text in `packages/contracts/src/consent.ts` and the resume notice in
+  `apps/web/src/components/candidate/job-page.tsx`. To change the consent text, add a new version; never
+  edit a published one.
 - Add multi-factor sign-in for platform admins. It is not part of this module.

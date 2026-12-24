@@ -3,13 +3,10 @@ import { z } from 'zod'
 import { fullName } from '../auth/dto/auth.schemas.js'
 import { AppError } from '../common/errors.js'
 import { type AuthUser, CurrentUser } from '../common/request.js'
+import { line } from '../common/text.js'
 import { ZodPipe } from '../common/zod.pipe.js'
 import { DatabaseService, type Query } from '../database/database.service.js'
 import { Roles } from '../security/decorators.js'
-
-const line = (max: number) =>
-  z.string().transform((v) => v.normalize('NFC').trim().replace(/\s+/g, ' '))
-    .pipe(z.string().max(max, `Use ${max} characters or fewer.`).refine((v) => !/[\p{C}<>]/u.test(v), 'This text contains characters that are not allowed.'))
 
 export const updateProfileSchema = z.strictObject({
   fullName: fullName.optional(),

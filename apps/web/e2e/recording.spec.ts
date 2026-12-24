@@ -1,16 +1,13 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import AxeBuilder from '@axe-core/playwright'
 import type { RecordingSegment } from '@app/contracts'
 import { type Browser, chromium, expect, type Page, test } from '@playwright/test'
 import ts from 'typescript'
-import { admin, type Client, newCandidate } from '../../api/test/support/helpers.js'
-import { newInterview, newOrganization, newRecruiter, setUpStaff } from '../../api/test/support/interviews.js'
+import { admin, newCandidate } from '../../api/test/support/helpers.js'
+import { applicationOf, newInterview, newOrganization, newRecruiter, setUpStaff } from '../../api/test/support/interviews.js'
+import { accessible, pageFor, shot, steadyCamera, WEB } from './support.js'
 import { PartUploader, UploadRefused } from '../src/lib/recording/uploader.js'
 
-const WEB = 'http://localhost:3000'
-const shots = process.env.SHOTS
-const shot = async (page: Page, name: string) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png`, fullPage: true }) }
 const wait = (seconds: number) => new Promise((r) => setTimeout(r, seconds * 1000))
 
 // Chrome's own test camera and microphone. The page code is the real one.
@@ -28,51 +25,11 @@ test.beforeAll(async () => {
 })
 test.afterAll(() => admin.end())
 
-/**
- * Chrome ends its test camera when it hears of any device change on the computer. The longer
- * tests need an undisturbed picture and sound, so they draw their own.
- */
-const steadyCamera = () => {
-  navigator.mediaDevices.getUserMedia = async () => {
-    const canvas = Object.assign(document.createElement('canvas'), { width: 640, height: 360 })
-    const draw = canvas.getContext('2d')!
-    let n = 0
-    setInterval(() => { draw.fillStyle = `hsl(${n++ * 7}, 80%, 50%)`; draw.fillRect(0, 0, 640, 360) }, 66)
-    const audio = new AudioContext()
-    const tone = new OscillatorNode(audio)
-    const sound = audio.createMediaStreamDestination()
-    tone.connect(sound)
-    tone.start()
-    const stream = new MediaStream([...canvas.captureStream(15).getTracks(), ...sound.stream.getTracks()])
-    Object.assign(window, { camera: stream })
-    return stream
-  }
-}
-
-async function pageFor(browser: Browser, client: Client, path: string, setup?: () => void): Promise<Page> {
-  const context = await browser.newContext({ baseURL: WEB })
-  await context.addCookies([...client.cookies].map(([name, value]) => ({ name, value, url: WEB })))
-  if (setup) await context.addInitScript(setup)
-  // Counts every attempt to use the camera or microphone.
-  await context.addInitScript(() => {
-    const media = navigator.mediaDevices
-    const original = media.getUserMedia.bind(media)
-    Object.assign(window, { captures: 0 })
-    media.getUserMedia = (c) => { (window as never as { captures: number }).captures++; return original(c) }
-  })
-  const page = await context.newPage()
-  await page.goto(path)
-  return page
-}
 const captures = (page: Page) => page.evaluate(() => (window as never as { captures: number }).captures)
 const interview = () => newInterview(candidate.id, organization)
 const candidatePage = (browser: Browser, id: string, setup?: () => void) => pageFor(browser, candidate.client, `/candidate/interviews/${id}`, setup)
-const recruiterPage = (browser: Browser, id: string) => pageFor(browser, recruiter.client, `/admin/interviews/${id}`)
+const recruiterPage = async (browser: Browser, id: string) => pageFor(browser, recruiter.client, `/admin/applications/${await applicationOf(id)}`)
 
-async function accessible(page: Page) {
-  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()
-  expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(', ')}`)).toEqual([])
-}
 async function agree(page: Page) {
   await page.getByRole('checkbox').check()
   await page.getByRole('button', { name: 'I agree, continue' }).click()

@@ -23,11 +23,11 @@ See proposal.md for the motivation. What shapes the approach:
 
 **2. The link is the job's random UUID.** The public page reads one job through a function that returns only the title, description and organization of an open job. A readable address with the job title was rejected: it can be guessed and adds a second identifier.
 
-**3. Job rules match the engine.** The skill rules are repeated in the API's domain layer so that a recruiter sees the problem when saving, not when the first interview is prepared. Description, skills and question count lock on the first approval, under a row lock on the job.
+**3. Job rules match the engine.** The skill rules are repeated in `packages/contracts`, for the API and the form, so that a recruiter sees the problem when saving, not when the first interview is prepared. Description, skills and question count lock on the first approval, under a row lock on the job.
 
-**4. A resume is uploaded to a waiting folder, then copied.** The browser sends the file straight to `resume-uploads/<user>/<id>` with a signed link, as recordings do. On submit the API checks the size and the first bytes, and copies it to `resumes/<application>` inside storage. The old link cannot reach that copy. Storage deletes the waiting folder after a day. Sending files through the API was rejected, because it would pass every file through the web and API servers.
+**4. A resume is uploaded to a waiting folder, then copied.** The browser sends the file straight to `resume-uploads/<user>/<id>` with a signed link, as recordings do. On submit the API checks the size and the content (the start of a PDF, the start and the file list of a DOCX), and copies exactly the version it checked to `resumes/<job>/<application>` inside storage. The job folder lets a job deletion find every file. The old link cannot reach that copy. Storage deletes the waiting folder after a day. Sending files through the API was rejected, because it would pass every file through the web and API servers.
 
-**5. Lifecycle rules get a folder.** Both 90 day rules apply only to `recordings/`, and a new 1 day rule applies to `resume-uploads/`. Nothing deletes `resumes/` by age.
+**5. Lifecycle rules get a folder.** Both 90 day rules apply only to `recordings/`, and a new 1 day rule applies to `resume-uploads/`. Nothing deletes `resumes/` by age. A recording part that arrives through an old link after its job was deleted goes with the 90 day rule.
 
 **6. Results store the engine's assessment as it is.** Score, points, level and finished are columns for sorting, and the questions are JSON checked by a schema in `packages/contracts`. The function that stores a result exists in this change and is used by tests; the next change calls it.
 

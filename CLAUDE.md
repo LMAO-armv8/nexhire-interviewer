@@ -16,13 +16,19 @@ Most candidates speak imperfect English with some Telugu.
 ## Status
 
 Done in our app, tested against a real local Supabase Auth and PostgreSQL:
-45 unit, 102 database and API, 15 browser tests. Not yet run on a hosted Supabase project.
+60 unit, 142 database and API, 20 browser tests. Not yet run on a hosted Supabase project.
 
 Consent and recording are done in our app (`apps/api/src/interviews`, `apps/web/src/lib/recording`),
 tested in real Chrome against a local storage server. Rules and reasons:
 `openspec/changes/interview-recording`. Not yet done: a run on a real Google Cloud bucket, a check by
 hand in Safari, and a lawyer's review of the consent text. The interviewer's voice is recorded once
 the live call is connected.
+
+Jobs, applications and ranking are done in our app (`apps/api/src/jobs`, `apps/api/src/applications`).
+A recruiter creates a job and sends its link, the candidate applies with a resume, a recruiter approves
+the interview. Rules and reasons: `openspec/changes/jobs-applications-ranking`. Scores are stored with
+`app_private.save_interview_result`; only tests call it until the engine is connected. Not yet done:
+approval emails, a virus scan of resumes, a lawyer's review of the resume notice.
 
 Done in `engine/` (288 agent tests pass, no real Groq or Soniox account used yet):
 - Groq voice (Orpheus) in `apps/agent/src/deepinterview_agent/groq_tts.py`. Groq rejects more than
@@ -48,6 +54,8 @@ Done in `engine/` (288 agent tests pass, no real Groq or Soniox account used yet
 | Live call and agent | LiveKit Cloud, free plan first |
 | Web and APIs | Google Cloud Run, asia-south1, must scale to zero |
 | Database and login | Supabase |
+| Applications | Link per job, no public list. A recruiter approves each interview and sets the status by hand (New, Shortlisted, Rejected, Hired) |
+| Resumes | PDF or DOCX, 5 MB, kept until the job is deleted or the candidate withdraws |
 | Recordings | Voice and camera, required, deleted after 90 days. Candidate's browser records, uploads to Google Cloud Storage |
 
 Cost target: about $20 a month or less up to roughly 100 ten-minute interviews, near zero when
@@ -56,17 +64,15 @@ idle. Avoid anything with a fixed monthly cost. Settings: `engine/groq.env.examp
 
 ## Build next, in this order
 
-1. **Jobs, applications and ranking** (`apps/`). It creates the `interviews` rows and links candidates
-   and recruiters to the interview pages. Rank within one job by weighted score, show the
-   level reached and the reasons. Mark unfinished interviews instead of ranking them low.
-   Recruiters may only see candidates who applied to their organization: add RLS and tests.
-   The ranking orders human review. It must never reject anyone automatically.
-2. **Connect the two.** `apps/api` calls DeepInterview server to server with
+1. **Connect the two.** `apps/api` calls DeepInterview server to server with
    `INTERNAL_API_SECRET`, checks that the candidate is assigned, and issues the LiveKit token.
    DeepInterview has its own Supabase tables (`profiles`, `sessions`): decide how they fit before
-   sharing one database. Pass the interviewer's voice to every new `Recorder` (`addVoice`), show the score
-   above `RecordingPlayer`, and decide whether a withdrawal also deletes the transcript and scores.
-3. **Cloud Run.** `POST /api/prep` works after it has replied (FastAPI BackgroundTasks), which
+   sharing one database. Send the job's `skills`, `questions_per_skill` and the resume, but
+   prepare questions only after the candidate gave consent. Store the assessment with
+   `save_interview_result`. The engine's `GET /api/session/{id}` has no access check: close it. Pass the
+   interviewer's voice to every new `Recorder` (`addVoice`), and decide whether a withdrawal also
+   deletes the transcript and scores.
+2. **Cloud Run.** `POST /api/prep` works after it has replied (FastAPI BackgroundTasks), which
    breaks when Cloud Run scales to zero. Move that work to a request that stays open, for example
    through Cloud Tasks, and check scoring for the same problem. Without Supabase, DeepInterview
    keeps sessions in memory and loses them.
@@ -78,6 +84,8 @@ idle. Avoid anything with a fixed monthly cost. Settings: `engine/groq.env.examp
 - Real tests, no mock authentication. Do not say something works until it has been run.
 - Never commit keys. Supabase, Groq, Soniox and LiveKit secrets stay on the server.
 - Roles and status come from the database on every request, never from the browser.
+- The ranking orders human review. It must never reject anyone automatically.
+- Recruiters may only see candidates who applied to their organization.
 - Candidate consent must name LiveKit, Groq and Soniox, because interview data goes to them.
 
 ## Tests

@@ -21,9 +21,17 @@ export class DatabaseService implements OnApplicationShutdown {
     this.pool.on('error', (e) => new Logger('Database').error(`Idle connection failed: ${e.message}`))
   }
 
-  /** Calls app_private functions. The connection role has no table access. */
-  async system<T extends pg.QueryResultRow>(text: string, values: unknown[] = []): Promise<T[]> {
-    return (await this.pool.query<T>(text, values)).rows
+  /**
+   * Calls app_private functions. The connection role has no table access.
+   * `toError` turns a code raised by the function into the error of a feature.
+   */
+  async system<T extends pg.QueryResultRow>(text: string, values: unknown[] = [], toError?: (code: string) => Error): Promise<T[]> {
+    try {
+      return (await this.pool.query<T>(text, values)).rows
+    } catch (error) {
+      const code = raisedCode(error)
+      throw code !== null && toError ? toError(code) : error
+    }
   }
 
   /** Runs queries as the signed-in user, so Row Level Security applies. */

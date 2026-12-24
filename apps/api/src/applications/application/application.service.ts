@@ -1,0 +1,110 @@
+import { randomUUID } from 'node:crypto'
+import { type ApplicantPage, type ApplicationDetails, type ApplicationStatus, type OwnApplication, RESUME, type ResumeKind, type UploadLink } from '@app/contracts'
+import type { Actor, Report } from '../../common/actor.js'
+import { interviewFolder } from '../../interviews/domain/recording.js'
+import { needsFileDeletion } from '../../storage/files.js'
+import { ApplicationError } from '../domain/errors.js'
+import { resumeKind, resumeName, resumePath, uploadPath } from '../domain/resume.js'
+import type { ApplicationRepository, OwnApplicationRecord, ResumeStorage } from './ports.js'
+
+/** What candidates do: apply, follow and withdraw their applications. */
+export class CandidateApplicationService {
+  constructor(private readonly applications: ApplicationRepository, private readonly storage: ResumeStorage, private readonly report: Report) {}
+
+  async uploadLink(actor: Actor, kind: ResumeKind): Promise<{ uploadId: string; upload: UploadLink }> {
+    const uploadId = randomUUID()
+    return { uploadId, upload: await this.storage.uploadLink(uploadPath(actor.id, uploadId), RESUME.types[kind]) }
+  }
+
+  /** The upload link can still be used later, so the checked file is copied to where no link reaches. */
+  async apply(actor: Actor, jobId: string, { uploadId, fileName }: { uploadId: string; fileName: string }): Promise<{ id: string }> {
+    const upload = uploadPath(actor.id, uploadId)
+    const file = await this.storage.open(upload)
+    if (!file) throw new ApplicationError('RESUME_MISSING')
+    try {
+      const kind = resumeKind(file)
+      if (!kind) throw new ApplicationError('RESUME_NOT_ACCEPTED')
+      const id = randomUUID()
+      const name = resumeName(fileName, kind)
+      const resume = resumePath(jobId, id)
+      await file.copyTo(resume, { kind, name })
+      try {
+        await this.applications.add(actor, jobId, id, name)
+      } catch (error) {
+        await this.discard(resume)
+        throw error
+      }
+      return { id }
+    } finally {
+      await this.discard(upload)
+    }
+  }
+
+  /** Also finishes file deletions that failed before. */
+  async own(actor: Actor): Promise<OwnApplication[]> {
+    return Promise.all((await this.applications.own(actor)).map(async (a) => ({
+      id: a.id, jobId: a.jobId, jobTitle: a.jobTitle, organizationName: a.organizationName,
+      appliedAt: a.createdAt.toISOString(), interview: a.interview,
+      withdrawn: a.withdrawnAt !== null, deletionPending: !(await this.deleteFiles(a)),
+    })))
+  }
+
+  /** Access ends first. If storage then fails, a later request deletes the files. */
+  async withdraw(actor: Actor, id: string): Promise<OwnApplication[]> {
+    await this.applications.withdraw(actor, id)
+    return this.own(actor)
+  }
+
+  /** False when files of a withdrawn application may still exist. */
+  private async deleteFiles(a: OwnApplicationRecord): Promise<boolean> {
+    if (!needsFileDeletion(a)) return true
+    try {
+      await this.storage.remove([resumePath(a.jobId, a.id)])
+      if (a.interview) await this.storage.removeFolder(interviewFolder(a.interview.id))
+      await this.applications.markFilesDeleted(a.id)
+      return true
+    } catch (error) {
+      this.report(`Could not delete the files of withdrawn application ${a.id}`, error)
+      return false
+    }
+  }
+
+  /** A file that stays goes with the folder it is in: after a day, or with the job. */
+  private async discard(path: string): Promise<void> {
+    await this.storage.remove([path]).catch((e: unknown) => this.report(`Could not delete ${path}`, e))
+  }
+}
+
+/** What recruiters do: read, approve and sort the applicants of their organization. */
+export class ApplicantService {
+  constructor(private readonly applications: ApplicationRepository, private readonly storage: ResumeStorage) {}
+
+  async list(actor: Actor, jobId: string, page: number): Promise<ApplicantPage> {
+    const applicants = await this.applications.applicants(actor, jobId, page)
+    if (!applicants) throw new ApplicationError('JOB_NOT_FOUND')
+    return applicants
+  }
+
+  async get(actor: Actor, id: string): Promise<ApplicationDetails> {
+    const application = await this.applications.find(actor, id)
+    if (!application) throw new ApplicationError('APPLICATION_NOT_FOUND')
+    return application
+  }
+
+  async approve(actor: Actor, id: string, ip: string | null): Promise<ApplicationDetails> {
+    await this.applications.approve(actor, id, ip)
+    return this.get(actor, id)
+  }
+
+  async setStatus(actor: Actor, id: string, status: ApplicationStatus, ip: string | null): Promise<ApplicationDetails> {
+    await this.applications.setStatus(actor, id, status, ip)
+    return this.get(actor, id)
+  }
+
+  /** The log entry comes first: without it there is no link. */
+  async openResume(actor: Actor, id: string, ip: string | null): Promise<{ url: string }> {
+    const { job } = await this.get(actor, id)
+    await this.applications.logResumeOpened(actor, id, ip)
+    return { url: await this.storage.readLink(resumePath(job.id, id)) }
+  }
+}

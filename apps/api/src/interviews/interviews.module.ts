@@ -1,15 +1,15 @@
-import { Logger, Module } from '@nestjs/common'
+import { Module } from '@nestjs/common'
+import { reportTo } from '../common/report.js'
 import { ENV, type Env } from '../config/env.js'
 import { DatabaseService } from '../database/database.service.js'
 import { InterviewService } from './application/interview.service.js'
-import type { InterviewRepository, RecordingStorage, Report } from './application/ports.js'
+import type { InterviewRepository, RecordingStorage } from './application/ports.js'
 import { RecordingService } from './application/recording.service.js'
 import { InterviewsController } from './http/interviews.controller.js'
 import { GcsRecordingStorage } from './infrastructure/gcs-recording.storage.js'
 import { PostgresInterviewRepository } from './infrastructure/postgres-interview.repository.js'
 
-const logger = new Logger('Interviews')
-const report: Report = (message, error) => logger.error(`${message}: ${error instanceof Error ? error.message : 'unknown error'}`)
+const report = reportTo('Interviews')
 
 /** The services are plain classes, so they are put together here. */
 @Module({

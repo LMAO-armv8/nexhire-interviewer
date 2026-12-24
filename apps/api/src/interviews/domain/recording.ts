@@ -1,4 +1,5 @@
 import type { RecordingContentType } from '@app/contracts'
+import type { StoredFile } from '../../storage/files.js'
 
 export interface Recording {
   id: string
@@ -12,8 +13,6 @@ export interface Recording {
   /** Null until the parts are joined into one file. */
   joinedParts: number | null
 }
-
-export interface StoredFile { path: string; savedAt: Date }
 
 export const interviewFolder = (interviewId: string) => `recordings/${interviewId}/`
 export const segmentFolder = (interviewId: string, segment: number) => `${interviewFolder(interviewId)}${segment}/`

@@ -2,10 +2,11 @@
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { SubmitButton } from '@/components/fields'
+import { TextLink } from '@/components/text-link'
 import { Alert } from '@/components/ui/alert'
 import { api, messageOf } from '@/lib/api'
 import { useLinkToken } from '@/lib/use-link-token'
-import { AuthShell, TextLink } from './auth-shell'
+import { AuthShell } from './auth-shell'
 
 /** Needs a click, because mail scanners open links and would use up the token. */
 export function VerifyEmail() {

@@ -5,8 +5,11 @@ import type { UseFormRegisterReturn } from 'react-hook-form'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { cn } from '@/lib/utils'
 
-type FieldProps = { label: string; hint?: string; error?: string; registration: UseFormRegisterReturn } & Omit<ComponentProps<'input'>, 'name' | 'ref' | 'onChange' | 'onBlur'>
+type FieldProps<T extends 'input' | 'textarea' | 'select' = 'input'> = { label: string; hint?: string; error?: string; registration: UseFormRegisterReturn } & Omit<ComponentProps<T>, 'name' | 'ref' | 'onChange' | 'onBlur'>
+
+const control = 'w-full min-w-0 rounded-md border border-input bg-card px-3 text-base outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 read-only:bg-muted aria-invalid:border-destructive'
 
 function Messages({ id, hint, error }: { id: string; hint?: string; error?: string }) {
   if (error) return <p id={id} role="alert" className="text-sm text-destructive">{error}</p>
@@ -19,6 +22,28 @@ export function TextField({ label, hint, error, registration, ...input }: FieldP
     <div className="grid content-start gap-1.5">
       <Label htmlFor={id}>{label}</Label>
       <Input id={id} aria-invalid={!!error} aria-describedby={error || hint ? `${id}-m` : undefined} {...registration} {...input} />
+      <Messages id={`${id}-m`} hint={hint} error={error} />
+    </div>
+  )
+}
+
+export function TextAreaField({ label, hint, error, registration, ...textarea }: FieldProps<'textarea'>) {
+  const id = useId()
+  return (
+    <div className="grid content-start gap-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <textarea id={id} aria-invalid={!!error} aria-describedby={error || hint ? `${id}-m` : undefined} className={cn(control, 'py-2 leading-relaxed')} {...registration} {...textarea} />
+      <Messages id={`${id}-m`} hint={hint} error={error} />
+    </div>
+  )
+}
+
+export function SelectField({ label, hint, error, registration, ...select }: FieldProps<'select'>) {
+  const id = useId()
+  return (
+    <div className="grid content-start gap-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <select id={id} aria-invalid={!!error} aria-describedby={error || hint ? `${id}-m` : undefined} className={cn(control, 'h-11 read-only:bg-card')} {...registration} {...select} />
       <Messages id={`${id}-m`} hint={hint} error={error} />
     </div>
   )

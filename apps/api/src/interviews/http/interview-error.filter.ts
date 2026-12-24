@@ -11,7 +11,6 @@ const RESPONSES: Record<InterviewErrorCode, [number, string]> = {
   SEGMENT_NOT_FOUND: [404, 'This recording does not exist.'],
   SEGMENT_CLOSED: [409, 'This recording is already finished.'],
   SEGMENT_LIMIT: [409, 'The recording was restarted too many times. Please contact the hiring team.'],
-  STORAGE_NOT_CONFIGURED: [503, 'Recording is not set up on this server.'],
 }
 
 @Catch(InterviewError)

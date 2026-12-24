@@ -1,9 +1,8 @@
 import type { RecordingContentType, UploadLink } from '@app/contracts'
+import type { Actor } from '../../common/actor.js'
+import type { StoredFile } from '../../storage/files.js'
 import type { InterviewRecord } from '../domain/interview.js'
-import type { Recording, StoredFile } from '../domain/recording.js'
-
-/** The signed-in user. Reads run as this user, so Row Level Security applies. */
-export interface Actor { id: string; authUserId: string; sessionId: string }
+import type { Recording } from '../domain/recording.js'
 
 export interface InterviewRepository {
   /** Null when it does not exist or this user may not see it. */
@@ -35,6 +34,3 @@ export interface RecordingStorage {
   /** Files that do not exist are skipped. */
   remove(paths: string[]): Promise<void>
 }
-
-/** Reports a problem that must not fail the request. */
-export type Report = (message: string, error: unknown) => void

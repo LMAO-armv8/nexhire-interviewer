@@ -1,0 +1,92 @@
+{
+  "finished": {
+    "score": 47.8,
+    "points": 8.6,
+    "max_points": 18.0,
+    "level_reached": "advanced",
+    "finished": true,
+    "questions": [
+      {
+        "question_id": "q1",
+        "skill": "SQL",
+        "level": "basic",
+        "answered": true,
+        "score": 4.5,
+        "points": 0.9,
+        "evidence": "why"
+      },
+      {
+        "question_id": "q2",
+        "skill": "Python",
+        "level": "intermediate",
+        "answered": true,
+        "score": 4.0,
+        "points": 1.6,
+        "evidence": "why"
+      },
+      {
+        "question_id": "q3",
+        "skill": "System design",
+        "level": "advanced",
+        "answered": true,
+        "score": 3.5,
+        "points": 2.1,
+        "evidence": "why"
+      },
+      {
+        "question_id": "q4",
+        "skill": "SQL",
+        "level": "advanced",
+        "answered": true,
+        "score": 2.0,
+        "points": 1.2,
+        "evidence": "why"
+      },
+      {
+        "question_id": "q5",
+        "skill": "Python",
+        "level": "intermediate",
+        "answered": true,
+        "score": 3.0,
+        "points": 1.2,
+        "evidence": "why"
+      },
+      {
+        "question_id": "q6",
+        "skill": "System design",
+        "level": "intermediate",
+        "answered": true,
+        "score": 4.0,
+        "points": 1.6,
+        "evidence": "why"
+      }
+    ]
+  },
+  "unfinished": {
+    "score": 5.6,
+    "points": 1.0,
+    "max_points": 18.0,
+    "level_reached": "basic",
+    "finished": false,
+    "questions": [
+      {
+        "question_id": "q1",
+        "skill": "SQL",
+        "level": "basic",
+        "answered": true,
+        "score": 5.0,
+        "points": 1.0,
+        "evidence": "why"
+      },
+      {
+        "question_id": "q2",
+        "skill": "Python",
+        "level": "intermediate",
+        "answered": false,
+        "score": 0.0,
+        "points": 0.0,
+        "evidence": "No answer was given."
+      }
+    ]
+  }
+}

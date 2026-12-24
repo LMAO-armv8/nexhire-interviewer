@@ -1,8 +1,10 @@
 import { CURRENT_CONSENT, type Interview } from '@app/contracts'
+import type { Actor, Report } from '../../common/actor.js'
+import { needsFileDeletion } from '../../storage/files.js'
 import { InterviewError } from '../domain/errors.js'
-import { type InterviewRecord, needsFileDeletion } from '../domain/interview.js'
+import type { InterviewRecord } from '../domain/interview.js'
 import { interviewFolder } from '../domain/recording.js'
-import type { Actor, InterviewRepository, RecordingStorage, Report } from './ports.js'
+import type { InterviewRepository, RecordingStorage } from './ports.js'
 
 /** Reading an interview, and giving and withdrawing consent. */
 export class InterviewService {

@@ -1,12 +1,13 @@
 'use client'
 import { useState } from 'react'
 import { SubmitButton, TextField } from '@/components/fields'
+import { TextLink } from '@/components/text-link'
 import { Alert } from '@/components/ui/alert'
 import { api } from '@/lib/api'
 import { emailSchema } from '@/lib/schemas'
 import type { Portal } from '@/lib/use-account'
 import { useApiForm } from '@/lib/use-api-form'
-import { AuthShell, TextLink } from './auth-shell'
+import { AuthShell } from './auth-shell'
 
 export function ForgotPasswordForm({ portal }: { portal: Portal }) {
   const [sent, setSent] = useState(false)

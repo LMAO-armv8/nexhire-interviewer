@@ -23,7 +23,7 @@ export function AppShell({ area, onSignOut, children }: { area: string; onSignOu
           <SubmitButton type="button" variant="outline" size="sm" pending={pending} onClick={signOut}>Sign out</SubmitButton>
         </div>
       </header>
-      <main className="mx-auto grid max-w-5xl gap-6 px-5 py-8 sm:py-10">
+      <main className="mx-auto grid max-w-5xl grid-cols-1 gap-6 px-5 py-8 sm:py-10">
         {error && <Alert variant="destructive">{error}</Alert>}
         {children}
       </main>

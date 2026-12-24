@@ -1,7 +1,8 @@
 import type { RecordingContentType, RecordingSegment, UploadLink } from '@app/contracts'
+import type { Actor, Report } from '../../common/actor.js'
 import { isComplete, isExpired, isQuiet, partPath, playableParts, type Recording, segmentFolder, videoPath } from '../domain/recording.js'
 import type { InterviewService } from './interview.service.js'
-import type { Actor, InterviewRepository, RecordingStorage, Report } from './ports.js'
+import type { InterviewRepository, RecordingStorage } from './ports.js'
 
 /** Uploading, joining and opening recordings. Video goes straight to storage. */
 export class RecordingService {

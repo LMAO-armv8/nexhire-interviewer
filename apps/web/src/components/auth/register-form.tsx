@@ -1,11 +1,12 @@
 'use client'
 import { useState } from 'react'
 import { PasswordField, SubmitButton, TextField } from '@/components/fields'
+import { TextLink } from '@/components/text-link'
 import { Alert } from '@/components/ui/alert'
 import { api } from '@/lib/api'
 import { registerSchema } from '@/lib/schemas'
 import { useApiForm } from '@/lib/use-api-form'
-import { AuthShell, TextLink } from './auth-shell'
+import { AuthShell } from './auth-shell'
 
 export function RegisterForm() {
   const [sentTo, setSentTo] = useState<string | null>(null)

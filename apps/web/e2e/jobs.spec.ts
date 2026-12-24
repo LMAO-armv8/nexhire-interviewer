@@ -1,0 +1,238 @@
+import { readFileSync } from 'node:fs'
+import { expect, type Page, test } from '@playwright/test'
+import { assessment, unfinished } from '../../api/test/support/assessment.js'
+import { admin, newCandidate, PASSWORD, uniqueEmail } from '../../api/test/support/helpers.js'
+import { addApplicants, applyWith, JOB, newOrganization, newRecruiter, pdf, scoreInterview, setUpStaff } from '../../api/test/support/interviews.js'
+import { accessible, mailLink, pageFor, register, shot, signIn, steadyCamera, WEB } from './support.js'
+
+let recruiter: Awaited<ReturnType<typeof newRecruiter>>
+let organization: string
+
+test.beforeAll(async () => {
+  const boss = await setUpStaff()
+  organization = await newOrganization(boss, 'Acme')
+  recruiter = await newRecruiter(boss, organization)
+})
+test.afterAll(() => admin.end())
+
+const newJob = async (title = JOB.title): Promise<string> => (await recruiter.client.post('/jobs', { organizationId: organization, ...JOB, title })).body.id
+const resume = (name: string, buffer: Buffer) => ({ name, mimeType: 'application/pdf', buffer })
+const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
+
+test('the whole path: job, application, approval, interview, score, ranking', async ({ browser }) => {
+  test.setTimeout(120_000)
+  // The recruiter creates a job.
+  const staff = await pageFor(browser, recruiter.client, '/admin/dashboard')
+  await expect(staff.getByText('No jobs yet.')).toBeVisible()
+  await staff.getByRole('button', { name: 'Create job' }).click()
+  const form = staff.getByRole('dialog')
+  await form.getByLabel('Title').fill('Data engineer')
+  await form.getByLabel('Description').fill('Build our pipelines.\n\nWork in Hyderabad.')
+  await form.getByLabel('Skills to test').fill('SQL\n sql ')
+  await form.getByRole('button', { name: 'Create job' }).click()
+  await expect(form.getByText('A skill is listed twice.')).toBeVisible()
+  await accessible(staff)
+  await form.getByLabel('Skills to test').fill('SQL\nPython\nSystem design')
+  await shot(staff, 'job-form')
+  await form.getByRole('button', { name: 'Create job' }).click()
+  await expect(staff.getByRole('heading', { name: 'Data engineer' })).toBeVisible()
+  await expect(staff.getByText('Nobody has applied yet.')).toBeVisible()
+  const link = await staff.getByText(/^http.*\/jobs\//).innerText()
+
+  // A visitor opens the link, registers in one tab, and comes back to the job after signing in.
+  const context = await browser.newContext({ baseURL: WEB })
+  await context.addInitScript(steadyCamera)
+  const page = await context.newPage()
+  await page.goto(link)
+  await expect(page.getByRole('heading', { name: 'Data engineer' })).toBeVisible()
+  await expect(page.getByText('Work in Hyderabad.')).toBeVisible()
+  await expect(page.getByText('Python')).toHaveCount(0)
+  await accessible(page)
+  await shot(page, 'job-visitor')
+  await page.getByRole('link', { name: 'Create an account' }).click()
+  const email = uniqueEmail('apply')
+  await page.getByLabel('Full name').fill('Asha Rao')
+  await page.getByLabel('Email').fill(email)
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD)
+  await page.getByLabel('Confirm password', { exact: true }).fill(PASSWORD)
+  await page.getByRole('button', { name: 'Create account' }).click()
+  await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible()
+  const mail = await context.newPage()
+  await mail.goto(await mailLink(email, 'Confirm your email'))
+  await mail.getByRole('button', { name: 'Confirm email' }).click()
+  await signIn(mail, 'candidate', email)
+  await expect(mail).toHaveURL(link)
+  await page.close()
+
+  // The notice comes before the file. Wrong files are refused with a reason.
+  await expect(mail.getByText(/^Recruiters of Acme/)).toBeVisible()
+  await expect(mail.getByText(/Google Cloud stores the file\. Supabase/)).toBeVisible()
+  await accessible(mail)
+  await shot(mail, 'job-apply')
+  const send = mail.getByRole('button', { name: 'Send application' })
+  await send.click()
+  await expect(mail.getByText('Choose your resume.')).toBeVisible()
+  await mail.getByLabel('Your resume').setInputFiles(resume('notes.txt', Buffer.from('x')))
+  await send.click()
+  await expect(mail.getByText('This file type is not accepted.')).toBeVisible()
+  await mail.getByLabel('Your resume').setInputFiles(resume('fake.pdf', Buffer.from('not a pdf')))
+  await send.click()
+  await expect(mail.getByText('We could not accept this file.')).toBeVisible()
+  await accessible(mail)
+  await mail.getByLabel('Your resume').setInputFiles(resume('Asha Rao.pdf', pdf()))
+  await send.click()
+  await expect(mail.getByText('You applied for this job.')).toBeVisible()
+  await mail.getByRole('link', { name: 'Follow it on your dashboard' }).click()
+  await expect(mail.getByText('The hiring team is reading your application.')).toBeVisible()
+  await accessible(mail)
+
+  // The recruiter reads the resume and approves.
+  await staff.reload()
+  await staff.getByRole('link', { name: 'Asha Rao' }).click()
+  await expect(staff.getByText(email)).toBeVisible()
+  const download = staff.waitForEvent('download')
+  await staff.getByRole('button', { name: 'Download resume' }).click()
+  const file = await download
+  expect(file.suggestedFilename()).toBe('Asha Rao.pdf')
+  expect(readFileSync(await file.path()).equals(pdf())).toBe(true)
+  await expect(staff.getByRole('button', { name: 'Open recording' })).toHaveCount(0)
+  await accessible(staff)
+  await shot(staff, 'application-new')
+  await staff.getByRole('button', { name: 'Approve interview' }).click()
+  await expect(staff.getByText('Interview: not started.')).toBeVisible()
+
+  // The candidate takes the interview.
+  await mail.reload()
+  await mail.getByRole('link', { name: 'Go to the interview' }).click()
+  await mail.getByRole('checkbox').check()
+  await mail.getByRole('button', { name: 'I agree, continue' }).click()
+  await mail.getByRole('button', { name: 'Start the interview' }).click()
+  await expect(mail.getByText('Recording is on')).toBeVisible()
+  await mail.waitForTimeout(4000)
+  await mail.getByRole('button', { name: 'Finish the interview' }).click()
+  await expect(mail.getByRole('heading', { name: 'Thank you' })).toBeVisible()
+  await staff.reload()
+  await expect(staff.getByText('Interview: waiting for a score.')).toBeVisible()
+
+  // The score comes from the engine later. The recruiter sees the reasons above the recording.
+  const { rows: [{ id }] } = await admin.query('select i.id from public.interviews i join public.candidates c on c.id = i.candidate_id join public.users u on u.id = c.user_id where u.email = $1', [email])
+  await scoreInterview(id, assessment)
+  await staff.getByRole('link', { name: 'Back to Data engineer' }).click()
+  const row = staff.getByRole('row', { name: /Asha Rao/ })
+  await expect(row.getByRole('cell').first()).toHaveText('1')
+  await expect(row).toContainText(`${assessment.score}`)
+  await row.getByRole('link').click()
+  await expect(staff.getByText('Level reached: Advanced.')).toBeVisible()
+  await expect(staff.getByRole('region', { name: 'Reasons table' }).getByRole('row')).toHaveCount(7)
+  expect(await staff.getByRole('heading', { level: 2 }).allInnerTexts()).toEqual(['Candidate', 'Your decision', 'Score', 'Recording'])
+  await staff.getByRole('button', { name: 'Open recording' }).click()
+  await expect(staff.locator('video')).toBeVisible()
+  await staff.getByRole('button', { name: 'Shortlisted' }).click()
+  await expect(staff.getByText('Set by Ravi Recruiter on')).toBeVisible()
+  await expect(staff.getByRole('button', { name: 'Shortlisted' })).toHaveAttribute('aria-pressed', 'true')
+  await accessible(staff)
+  await shot(staff, 'application-scored')
+
+  // The candidate sees neither score nor status, and can withdraw.
+  await mail.getByRole('link', { name: 'Your dashboard' }).click()
+  await expect(mail).toHaveURL(/\/candidate\/dashboard$/)
+  await expect(mail.getByRole('heading', { name: 'Your applications' })).toBeVisible()
+  await expect(mail.getByText('Your interview is finished.')).toBeVisible()
+  const seen = await mail.locator('main').innerText()
+  for (const secret of [String(assessment.score), 'Shortlisted', 'Advanced', 'core']) expect(seen).not.toContain(secret)
+  await shot(mail, 'candidate-applications')
+  await mail.getByRole('button', { name: 'Withdraw application for Data engineer' }).click()
+  await accessible(mail)
+  await mail.getByRole('button', { name: 'Withdraw and delete' }).click()
+  await expect(mail.getByText('You withdrew this application. Your files are deleted.')).toBeVisible()
+  await staff.reload()
+  await expect(staff.getByText('Application not found.')).toBeVisible()
+})
+
+test('ranking: ranked first, others with the reason, over several pages', async ({ browser }) => {
+  const id = await newJob('Ranked job')
+  const scored = (score: number) => ({ ...assessment, score })
+  await addApplicants(id, organization, [
+    { name: 'Open One' }, { name: 'Low One', interview: 'COMPLETED', result: scored(40) }, { name: 'Cut Off', interview: 'COMPLETED', result: unfinished },
+    { name: 'Top One', interview: 'COMPLETED', result: scored(80) }, { name: 'No Score', interview: 'COMPLETED' },
+    ...Array.from({ length: 50 }, (_, n) => ({ name: `Later ${n}` })),
+  ])
+  const page = await pageFor(browser, recruiter.client, `/admin/jobs/${id}`)
+  const rows = page.getByRole('region', { name: 'Applicants table' }).getByRole('row')
+  await expect(rows).toHaveCount(51)
+  const cells = async (n: number) => (await rows.nth(n).getByRole('cell').allInnerTexts()).slice(0, 6)
+  expect([await cells(1), await cells(2), await cells(3), await cells(4), await cells(5)]).toEqual([
+    ['1', 'Top One', '80', 'Advanced', 'Scored', 'New'], ['2', 'Low One', '40', 'Advanced', 'Scored', 'New'],
+    ['None', 'Open One', '', '', 'Not approved', 'New'], ['None', 'Cut Off', `${unfinished.score} (partial)`, 'Basic', 'Not finished', 'New'],
+    ['None', 'No Score', '', '', 'Waiting for a score', 'New'],
+  ])
+  await expect(page.getByText('Nobody is rejected automatically.')).toBeVisible()
+  await accessible(page)
+  await shot(page, 'ranking')
+  await page.getByRole('button', { name: 'Next' }).click()
+  await expect(page.getByText('Page 2 of 2')).toBeVisible()
+  await expect(rows).toHaveCount(6)
+  await page.setViewportSize({ width: 360, height: 740 })
+  expect(await fits(page)).toBe(true)
+})
+
+test('job: the test locks after an approval, closing stops the link, deleting asks first', async ({ browser, page: visitor }) => {
+  const id = await newJob('Short job')
+  const candidate = await newCandidate()
+  const application = (await applyWith(candidate.client, id, pdf())).body.id
+  const page = await pageFor(browser, recruiter.client, `/admin/jobs/${id}`)
+  await page.getByRole('button', { name: 'Edit' }).click()
+  await page.getByLabel('Questions per skill').fill('3')
+  await page.getByRole('button', { name: 'Save job' }).click()
+  await expect(page.getByText('9 in total, 3 per skill')).toBeVisible()
+
+  await recruiter.client.post(`/applications/${application}/approval`)
+  await page.reload()
+  await page.getByRole('button', { name: 'Edit' }).click()
+  await expect(page.getByText('An interview was already approved')).toBeVisible()
+  await expect(page.getByLabel('Skills to test')).not.toBeEditable()
+  await accessible(page)
+  await page.getByLabel('Title').fill('Longer job')
+  await page.getByRole('button', { name: 'Save job' }).click()
+  await expect(page.getByRole('heading', { name: 'Longer job' })).toBeVisible()
+
+  await expect(page.getByRole('button', { name: 'Delete job' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Close job' }).click()
+  await expect(page.getByText('The link does not work while the job is closed.')).toBeVisible()
+  await visitor.goto(`/jobs/${id}`)
+  await expect(visitor.getByText('This job is not open.')).toBeVisible()
+  await accessible(visitor)
+  await page.getByRole('button', { name: 'Delete job' }).click()
+  await expect(page.getByText('This deletes the job with its 1 applicant')).toBeVisible()
+  await accessible(page)
+  await page.getByRole('button', { name: 'Delete everything' }).click()
+  await expect(page).toHaveURL(/\/admin\/dashboard$/)
+  await expect(page.getByRole('heading', { name: 'Jobs' })).toBeVisible()
+  await expect(page.getByText('Longer job')).toHaveCount(0)
+})
+
+test('the sign-in page goes only to a job of ours, never to an address from a link', async ({ page }) => {
+  const email = uniqueEmail('foreign')
+  await register(page, email)
+  await page.goto(await mailLink(email, 'Confirm your email'))
+  await page.getByRole('button', { name: 'Confirm email' }).click()
+  await expect(page.getByText('Your email is confirmed')).toBeVisible()
+  await page.goto('/candidate/login?next=https://example.com&job=//example.com&redirect=/admin/dashboard')
+  await page.evaluate(() => localStorage.setItem('apply-to-job', '//example.com/aaaaaaaaaaaaaaaaaaaaaaa'))
+  await signIn(page, 'candidate', email)
+  await expect(page).toHaveURL(`${WEB}/candidate/dashboard`)
+  await expect(page.getByText('You have not applied yet.')).toBeVisible()
+})
+
+test('job pages fit a small screen', async ({ browser, page }) => {
+  const id = await newJob('A long title for a small screen, Senior platform engineer')
+  await page.setViewportSize({ width: 360, height: 740 })
+  await page.goto(`/jobs/${id}`)
+  await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible()
+  expect(await fits(page)).toBe(true)
+  await shot(page, 'mobile-job')
+  const staff = await pageFor(browser, recruiter.client, '/admin/dashboard')
+  await staff.setViewportSize({ width: 360, height: 740 })
+  await expect(staff.getByRole('link', { name: /A long title/ })).toBeVisible()
+  expect(await fits(staff)).toBe(true)
+})

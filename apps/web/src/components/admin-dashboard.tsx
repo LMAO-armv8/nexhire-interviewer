@@ -1,12 +1,12 @@
 'use client'
 import { useCallback, useEffect, useState } from 'react'
 import { AppShell, PageLoading } from '@/components/app-shell'
-import { SubmitButton, TextField } from '@/components/fields'
+import { SelectField, SubmitButton, TextField } from '@/components/fields'
+import { JobList } from '@/components/recruiter/job-list'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
-import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api, messageOf, type Role, type SessionUser } from '@/lib/api'
 import { email, fullName } from '@/lib/schemas'
@@ -32,23 +32,26 @@ export function AdminDashboard() {
         <h1 className="text-2xl font-semibold break-words sm:text-3xl">{account.role === 'PLATFORM_ADMIN' ? 'People and organizations' : `Welcome, ${account.fullName}`}</h1>
         <p className="mt-1 text-muted-foreground">Signed in as <span className="break-all">{account.email}</span></p>
       </div>
-      {account.role === 'PLATFORM_ADMIN' ? <Platform selfId={account.id} onAuthError={onAuthError} /> : <RecruiterHome organizations={account.organizations} />}
+      {account.role === 'PLATFORM_ADMIN' ? <Platform selfId={account.id} onAuthError={onAuthError} /> : <RecruiterHome organizations={account.organizations} onAuthError={onAuthError} />}
     </AppShell>
   )
 }
 
-function RecruiterHome({ organizations }: { organizations: AdminProfile['organizations'] }) {
+function RecruiterHome({ organizations, onAuthError }: { organizations: AdminProfile['organizations']; onAuthError: (e: unknown) => boolean }) {
   return (
-    <Card>
-      <CardHeader><CardTitle>Your organization</CardTitle></CardHeader>
-      <CardContent>
-        {organizations.length === 0 ? <p className="text-muted-foreground">Your organization is not active. Contact your platform administrator.</p> : (
-          <ul className="grid gap-3">
-            {organizations.map((o) => <li key={o.id} className="flex justify-between gap-4"><span className="font-medium">{o.name}</span><span className="text-muted-foreground">{o.organizationRole === 'ORG_ADMIN' ? 'Organization admin' : 'Recruiter'}</span></li>)}
-          </ul>
-        )}
-      </CardContent>
-    </Card>
+    <>
+      {organizations.length > 0 && <JobList organizations={organizations} onAuthError={onAuthError} />}
+      <Card>
+        <CardHeader><CardTitle>Your organization</CardTitle></CardHeader>
+        <CardContent>
+          {organizations.length === 0 ? <p className="text-muted-foreground">Your organization is not active. Contact your platform administrator.</p> : (
+            <ul className="grid gap-3">
+              {organizations.map((o) => <li key={o.id} className="flex justify-between gap-4"><span className="font-medium">{o.name}</span><span className="text-muted-foreground">{o.organizationRole === 'ORG_ADMIN' ? 'Organization admin' : 'Recruiter'}</span></li>)}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+    </>
   )
 }
 
@@ -167,14 +170,10 @@ function InviteForm({ kind, organizations, onDone }: { kind: 'admin' | 'recruite
       <TextField label="Full name" autoComplete="off" error={errors.fullName?.message} registration={form.register('fullName')} />
       <TextField label="Work email" type="email" autoComplete="off" error={errors.email?.message} registration={form.register('email')} />
       {recruiter && (
-        <div className="grid gap-1.5">
-          <Label htmlFor="organization">Organization</Label>
-          <select id="organization" aria-invalid={!!errors.organizationId} aria-describedby="organization-m" className="h-11 w-full rounded-md border border-input bg-card px-3 text-base outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 aria-invalid:border-destructive" {...form.register('organizationId')}>
-            <option value="">Choose an organization</option>
-            {active.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-          </select>
-          {errors.organizationId && <p id="organization-m" role="alert" className="text-sm text-destructive">{errors.organizationId.message}</p>}
-        </div>
+        <SelectField label="Organization" error={errors.organizationId?.message} registration={form.register('organizationId')}>
+          <option value="">Choose an organization</option>
+          {active.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+        </SelectField>
       )}
       <SubmitButton pending={pending}>Send invitation</SubmitButton>
     </form>
