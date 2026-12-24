@@ -32,7 +32,7 @@ describe('TokenService.verify with a legacy HS256 secret', () => {
 
 describe('loadEnv', () => {
   it('names bad variables without printing their values', () => {
-    expect(() => loadEnv({ SUPABASE_SECRET_KEY: 'short-secret' } as never)).toThrow(/SUPABASE_SECRET_KEY/)
-    expect(() => loadEnv({ SUPABASE_SECRET_KEY: 'short-secret' } as never)).not.toThrow(/short-secret/)
+    expect(() => loadEnv({ SUPABASE_SECRET_KEY: 'short-secret' })).toThrow(/SUPABASE_SECRET_KEY/)
+    expect(() => loadEnv({ SUPABASE_SECRET_KEY: 'short-secret' })).not.toThrow(/short-secret/)
   })
 })

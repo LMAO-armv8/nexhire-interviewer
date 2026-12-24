@@ -1,0 +1,12 @@
+/** Types that the API returns and the web app reads. */
+export const ROLES = ['CANDIDATE', 'RECRUITER', 'PLATFORM_ADMIN'] as const
+export type Role = (typeof ROLES)[number]
+
+export type AccountStatus = 'INVITED' | 'ACTIVE' | 'DISABLED'
+
+export interface SessionUser {
+  id: string
+  email: string
+  fullName: string
+  role: Role
+}

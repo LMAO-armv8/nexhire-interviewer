@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common'
 import { AuditService } from '../audit/audit.service.js'
 import { AppError, forbidden } from '../common/errors.js'
 import type { AuthUser, Caller } from '../common/request.js'
-import { DatabaseService, isUniqueViolation, raisedCode } from '../database/database.service.js'
+import { DatabaseService, isUniqueViolation, only, raisedCode } from '../database/database.service.js'
 import { SupabaseAuthService } from '../supabase/supabase-auth.service.js'
 import type { CreateAdmin, CreateRecruiter } from './platform.schemas.js'
 
@@ -42,10 +42,10 @@ export class PlatformService {
     const authUserId = await this.supabase.invite(input.email)
     if (!authUserId) throw emailTaken()
     try {
-      const [row] = await this.db.system<{ id: string }>('select app_private.create_staff($1, $2, $3, $4, $5, $6, $7) as id', [
+      const row = only(await this.db.system<{ id: string }>('select app_private.create_staff($1, $2, $3, $4, $5, $6, $7) as id', [
         actor.id, authUserId, input.email, input.fullName, role, organizationId, organizationRole,
-      ])
-      return row!.id
+      ]))
+      return row.id
     } catch (error) {
       await this.supabase.deleteUser(authUserId)
       if (isUniqueViolation(error)) throw emailTaken()
@@ -58,8 +58,8 @@ export class PlatformService {
 
   async setStatus(actor: AuthUser, targetId: string, status: 'ACTIVE' | 'DISABLED', caller: Caller) {
     try {
-      const [row] = await this.db.system<{ previous_status: string }>('select * from app_private.set_user_status($1, $2, $3)', [actor.id, targetId, status])
-      await this.audit.record('platform.user_status_changed', { actorId: actor.id, targetId, caller, metadata: { from: row!.previous_status, to: status } })
+      const row = only(await this.db.system<{ previous_status: string }>('select * from app_private.set_user_status($1, $2, $3)', [actor.id, targetId, status]))
+      await this.audit.record('platform.user_status_changed', { actorId: actor.id, targetId, caller, metadata: { from: row.previous_status, to: status } })
       return { id: targetId, status }
     } catch (error) {
       const known = STATUS_ERRORS[raisedCode(error) ?? '']
@@ -69,9 +69,9 @@ export class PlatformService {
 
   async createOrganization(actor: AuthUser, name: string, caller: Caller) {
     try {
-      const [row] = await this.db.asUser(actor, (q) => q<{ id: string; name: string; status: string }>('insert into public.organizations (name) values ($1) returning id, name, status', [name]))
-      await this.audit.record('platform.organization_created', { actorId: actor.id, caller, metadata: { organizationId: row!.id } })
-      return row!
+      const row = only(await this.db.asUser(actor, (q) => q<{ id: string; name: string; status: string }>('insert into public.organizations (name) values ($1) returning id, name, status', [name])))
+      await this.audit.record('platform.organization_created', { actorId: actor.id, caller, metadata: { organizationId: row.id } })
+      return row
     } catch (error) {
       if (isUniqueViolation(error)) throw new AppError(409, 'ORGANIZATION_EXISTS', 'An organization with this name already exists.', { fields: { name: 'An organization with this name already exists.' } })
       throw error

@@ -6,6 +6,7 @@ import helmet from 'helmet'
 import { AppModule } from './app.module.js'
 import { ENV, type Env } from './config/env.js'
 
+// eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment -- NestJS documents a plain object here
 const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ['error', 'warn', 'log'] })
 const env = app.get<Env>(ENV)
 

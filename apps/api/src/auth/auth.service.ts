@@ -3,7 +3,7 @@ import type { Session } from '@supabase/supabase-js'
 import { AuditService, hashEmail } from '../audit/audit.service.js'
 import { AppError, accountDisabled, invalidCredentials, invalidLink, unauthenticated } from '../common/errors.js'
 import type { AuthUser, Caller, Role } from '../common/request.js'
-import { DatabaseService } from '../database/database.service.js'
+import { DatabaseService, only } from '../database/database.service.js'
 import { emailLimitKey } from '../security/guards.js'
 import { TokenService } from '../security/token.service.js'
 import { SupabaseAuthService } from '../supabase/supabase-auth.service.js'
@@ -48,8 +48,8 @@ export class AuthService {
     const { id, isNew } = await this.supabase.signUp(input.email, input.password, caller)
     if (!isNew) return
     try {
-      const [row] = await this.db.system<{ id: string }>('select app_private.create_candidate($1, $2, $3) as id', [id, input.email, input.fullName])
-      await this.audit.record('auth.register', { actorId: row!.id, targetId: row!.id, caller })
+      const row = only(await this.db.system<{ id: string }>('select app_private.create_candidate($1, $2, $3) as id', [id, input.email, input.fullName]))
+      await this.audit.record('auth.register', { actorId: row.id, targetId: row.id, caller })
     } catch (error) {
       // Two identical requests can race; the winner's account must stay.
       if (await this.findAccount(input.email)) return

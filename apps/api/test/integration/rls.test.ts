@@ -34,7 +34,7 @@ async function as(name: string | null, text: string, values: unknown[] = []) {
 const ids = async (name: string, table: string, col = 'id') => (await as(name, `select ${col} as v from public.${table}`)).rows.map((r) => r.v)
 
 beforeAll(async () => {
-  for (const [n, r, s] of [['alice', 'CANDIDATE'], ['bob', 'CANDIDATE'], ['gone', 'CANDIDATE', 'DISABLED'], ['recA', 'RECRUITER'], ['recA2', 'RECRUITER'], ['recB', 'RECRUITER'], ['recOff', 'RECRUITER', 'DISABLED'], ['recS', 'RECRUITER'], ['root', 'PLATFORM_ADMIN']] as const) await person(n!, r!, s)
+  for (const [n, r, s] of [['alice', 'CANDIDATE'], ['bob', 'CANDIDATE'], ['gone', 'CANDIDATE', 'DISABLED'], ['recA', 'RECRUITER'], ['recA2', 'RECRUITER'], ['recB', 'RECRUITER'], ['recOff', 'RECRUITER', 'DISABLED'], ['recS', 'RECRUITER'], ['root', 'PLATFORM_ADMIN']] as const) await person(n, r, s)
   for (const [n, status, members] of [['A', 'ACTIVE', ['recA', 'recA2', 'recOff']], ['B', 'ACTIVE', ['recB']], ['S', 'SUSPENDED', ['recS']]] as const) {
     const { rows } = await admin.query('insert into public.organizations (name, status) values ($1, $2) returning id', [`Org ${n} ${randomUUID()}`, status])
     orgs[n] = rows[0].id

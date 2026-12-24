@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common'
-import { createClient, type AuthError, type Session, type SupabaseClient } from '@supabase/supabase-js'
+import { createClient, type AuthError, type Session } from '@supabase/supabase-js'
 import { AppError, serviceUnavailable } from '../common/errors.js'
 import type { Caller } from '../common/request.js'
 import { ENV, type Env } from '../config/env.js'
@@ -16,7 +16,7 @@ export class SupabaseAuthService {
   // A new client per call: supabase-js keeps the session in memory, so a shared
   // one could mix up users. The forwarded address lets Supabase apply its own
   // rate limits per visitor instead of per API server.
-  private client(caller?: Caller): SupabaseClient {
+  private client(caller?: Caller): ReturnType<typeof createClient> {
     return createClient(this.env.SUPABASE_URL, this.env.SUPABASE_SECRET_KEY, {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
       global: { headers: caller?.ip ? { 'Sb-Forwarded-For': caller.ip } : {} },

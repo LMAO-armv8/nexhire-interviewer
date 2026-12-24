@@ -1,9 +1,9 @@
 {
+  "extends": "@app/config/tsconfig.base.json",
   "compilerOptions": {
-    "target": "ES2023", "module": "NodeNext", "moduleResolution": "NodeNext",
-    "strict": true, "noUncheckedIndexedAccess": true, "noUnusedLocals": true, "noUnusedParameters": true,
+    "module": "NodeNext", "moduleResolution": "NodeNext",
     "experimentalDecorators": true, "emitDecoratorMetadata": true,
-    "skipLibCheck": true, "types": ["node"], "outDir": "dist"
+    "types": ["node"], "outDir": "dist"
   },
   "include": ["src", "test", "vitest.config.ts"]
 }

@@ -53,6 +53,13 @@ export class DatabaseService implements OnApplicationShutdown {
   }
 }
 
+/** The row of a query that always returns one. */
+export function only<T>(rows: T[]): T {
+  const [row] = rows
+  if (row === undefined) throw new Error('The database returned no row')
+  return row
+}
+
 /** Code raised by a database function, for example USER_NOT_FOUND. */
 export const raisedCode = (error: unknown): string | null =>
   error instanceof pg.DatabaseError && error.code === 'P0001' ? error.message : null

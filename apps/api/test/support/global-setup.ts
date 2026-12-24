@@ -33,7 +33,7 @@ export default async function setup() {
   const { appendFileSync, writeFileSync } = await import('node:fs')
   const log = resolve(root, '.stack/api.log')
   writeFileSync(log, '')
-  for (const s of [api.stdout, api.stderr]) s!.on('data', (d) => { appendFileSync(log, d); if (process.env.API_DEBUG) process.stderr.write(d) })
+  for (const s of [api.stdout, api.stderr]) s.on('data', (d) => { appendFileSync(log, d); if (process.env.API_DEBUG) process.stderr.write(d) })
   await waitFor(async () => (await fetch(`http://127.0.0.1:${API_PORT}/api/v1/auth/none`)).status === 404, 'API', api)
 
   return async () => {

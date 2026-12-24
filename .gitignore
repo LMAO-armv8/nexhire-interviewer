@@ -2,6 +2,8 @@ node_modules/
 dist/
 .next/
 .stack/
+next-env.d.ts
+.venv/
 *.tsbuildinfo
 .env
 .env.*

@@ -1,15 +1,32 @@
 {
-  "name": "interview-platform",
+  "name": "ai-interview",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22" },
-  "workspaces": ["apps/*", "tools/*"],
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*",
+    "tools/*"
+  ],
   "scripts": {
     "build": "npm run build --workspaces --if-present",
-    "typecheck": "npm run typecheck --workspaces --if-present",
+    "typecheck": "npm run build -w @app/contracts && npm run typecheck --workspaces --if-present",
+    "lint": "eslint .",
+    "stack": "npm start -w @app/test-stack",
+    "dev:api": "npm run dev:local -w @app/api",
+    "dev:web": "npm run dev -w @app/web",
     "test:unit": "npm run test:unit -w @app/api",
     "test:integration": "npm run test:integration -w @app/api",
     "test:e2e": "npm run test:e2e -w @app/web",
-    "stack": "npm start -w @app/test-stack"
+    "test:engine": "uv run --directory engine/apps/agent --no-sync pytest -q",
+    "spec": "openspec validate --all --strict"
+  },
+  "devDependencies": {
+    "@app/config": "*",
+    "@fission-ai/openspec": "^2.4.2",
+    "eslint": "^10.17.0",
+    "typescript": "5.9"
   }
 }

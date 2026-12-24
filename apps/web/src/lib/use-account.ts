@@ -26,7 +26,7 @@ export function useAccount<T>(portal: Portal) {
     let current = true
     api<T>('GET', `/${portal}/profile`).then(
       (data) => { if (current) { setError(null); setAccount(data) } },
-      (e) => { if (current && !onAuthError(e)) setError(messageOf(e)) },
+      (e: unknown) => { if (current && !onAuthError(e)) setError(messageOf(e)) },
     )
     return () => { current = false }
   }, [portal, attempt, onAuthError])

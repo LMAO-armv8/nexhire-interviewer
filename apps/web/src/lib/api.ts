@@ -1,11 +1,12 @@
-export type Role = 'CANDIDATE' | 'RECRUITER' | 'PLATFORM_ADMIN'
-export interface SessionUser { id: string; email: string; fullName: string; role: Role }
+export type { Role, SessionUser } from '@app/contracts'
 
 export class ApiError extends Error {
   constructor(readonly status: number, readonly code: string, message: string, readonly fields: Record<string, string> = {}, readonly retryAfter?: number) {
     super(message)
   }
 }
+
+interface ErrorBody { error?: { code?: string; message?: string; fields?: Record<string, string>; retryAfter?: number } }
 
 async function send(method: string, path: string, body?: unknown): Promise<Response> {
   try {
@@ -30,9 +31,9 @@ export async function api<T = void>(method: 'GET' | 'POST' | 'PATCH', path: stri
   let res = await send(method, path, body)
   if (res.status === 401 && !path.startsWith('/auth/') && (await refresh())) res = await send(method, path, body)
   if (res.status === 204) return undefined as T
-  const data = await res.json().catch(() => null)
+  const data = await res.json().catch(() => null) as unknown
   if (res.ok) return data as T
-  const e = data?.error
+  const e = (data as ErrorBody | null)?.error
   throw new ApiError(res.status, e?.code ?? 'UNKNOWN', e?.message ?? 'Something went wrong. Please try again.', e?.fields, e?.retryAfter)
 }
 

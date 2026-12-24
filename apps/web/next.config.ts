@@ -17,8 +17,8 @@ const csp = [
 const config: NextConfig = {
   poweredByHeader: false,
   // Same-origin API access keeps session cookies first-party and avoids CORS.
-  rewrites: async () => [{ source: '/api/v1/:path*', destination: `${api}/api/v1/:path*` }],
-  headers: async () => [{
+  rewrites: () => Promise.resolve([{ source: '/api/v1/:path*', destination: `${api}/api/v1/:path*` }]),
+  headers: () => Promise.resolve([{
     source: '/:path*',
     headers: [
       { key: 'Content-Security-Policy', value: csp },
@@ -28,6 +28,6 @@ const config: NextConfig = {
       { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
       { key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' },
     ],
-  }],
+  }]),
 }
 export default config

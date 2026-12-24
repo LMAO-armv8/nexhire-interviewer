@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common'
-import { createRemoteJWKSet, errors, jwtVerify, type JWTVerifyGetKey } from 'jose'
+import { createRemoteJWKSet, errors, jwtVerify, type JWTVerifyOptions, type JWTVerifyResult } from 'jose'
 import { serviceUnavailable } from '../common/errors.js'
 import type { AuthUser } from '../common/request.js'
 import { ENV, type Env } from '../config/env.js'
@@ -15,26 +15,29 @@ type ContextRow = {
 @Injectable()
 export class TokenService {
   private readonly issuer: string
-  private readonly jwks?: JWTVerifyGetKey
-  private readonly secret?: Uint8Array
+  private readonly verifySignature: (token: string, options: JWTVerifyOptions) => Promise<JWTVerifyResult>
 
   constructor(@Inject(ENV) env: Env, private readonly db: DatabaseService) {
     this.issuer = `${env.SUPABASE_URL}/auth/v1`
-    if (env.SUPABASE_JWT_SECRET) this.secret = new TextEncoder().encode(env.SUPABASE_JWT_SECRET)
-    else this.jwks = createRemoteJWKSet(new URL(`${this.issuer}/.well-known/jwks.json`))
+    // One key type with its own algorithm list prevents algorithm confusion.
+    if (env.SUPABASE_JWT_SECRET) {
+      const secret = new TextEncoder().encode(env.SUPABASE_JWT_SECRET)
+      this.verifySignature = (token, options) => jwtVerify(token, secret, { ...options, algorithms: ['HS256'] })
+    } else {
+      const jwks = createRemoteJWKSet(new URL(`${this.issuer}/.well-known/jwks.json`))
+      this.verifySignature = (token, options) => jwtVerify(token, jwks, { ...options, algorithms: ['ES256', 'RS256'] })
+    }
   }
 
   /** Checks signature, algorithm, issuer, audience and expiry. Null if any fails. */
   async verify(token: string): Promise<{ authUserId: string; sessionId: string } | null> {
-    // One key type with its own algorithm list prevents algorithm confusion.
     const options = { issuer: this.issuer, audience: 'authenticated', requiredClaims: ['exp', 'sub', 'session_id'] }
     try {
-      const { payload } = this.secret
-        ? await jwtVerify(token, this.secret, { ...options, algorithms: ['HS256'] })
-        : await jwtVerify(token, this.jwks!, { ...options, algorithms: ['ES256', 'RS256'] })
+      const { payload } = await this.verifySignature(token, options)
+      const authUserId = payload.sub ?? ''
       const sessionId = String(payload.session_id)
-      if (payload.role !== 'authenticated' || !UUID.test(payload.sub!) || !UUID.test(sessionId)) return null
-      return { authUserId: payload.sub!, sessionId }
+      if (payload.role !== 'authenticated' || !UUID.test(authUserId) || !UUID.test(sessionId)) return null
+      return { authUserId, sessionId }
     } catch (error) {
       const invalid = error instanceof errors.JOSEError && !(error instanceof errors.JWKSTimeout) && error.code !== 'ERR_JOSE_GENERIC'
       if (invalid) return null

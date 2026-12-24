@@ -43,17 +43,17 @@ export class Client {
 const rand = () => Math.floor(Math.random() * 254) + 1
 
 export async function mailCount(to: string): Promise<number> {
-  const { messages } = (await (await fetch(`${env.TEST_MAIL_URL}/api/v1/messages`)).json()) as Json
+  const { messages } = (await (await fetch(`${env.TEST_MAIL_URL}/api/v1/messages`)).json())
   return messages.filter((m: Json) => m.To.some((t: Json) => t.Address === to)).length
 }
 
 /** Reads a real email that Supabase Auth sent and returns the link in it. */
 export async function linkFromMail(to: string, subject: string): Promise<{ url: URL; tokenHash: string }> {
   for (let i = 0; i < 60; i++) {
-    const { messages } = (await (await fetch(`${env.TEST_MAIL_URL}/api/v1/messages`)).json()) as Json
+    const { messages } = (await (await fetch(`${env.TEST_MAIL_URL}/api/v1/messages`)).json())
     const hit = messages.find((m: Json) => m.Subject === subject && m.To.some((t: Json) => t.Address === to))
     if (hit) {
-      const mail = (await (await fetch(`${env.TEST_MAIL_URL}/api/v1/message/${hit.ID}`)).json()) as Json
+      const mail = (await (await fetch(`${env.TEST_MAIL_URL}/api/v1/message/${hit.ID}`)).json())
       const url = new URL(/href="([^"]+)"/.exec(mail.HTML)![1]!.replaceAll('&amp;', '&'))
       return { url, tokenHash: url.searchParams.get('token_hash')! }
     }

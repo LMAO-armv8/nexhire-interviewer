@@ -1,9 +1,8 @@
 import { createParamDecorator, type ExecutionContext } from '@nestjs/common'
+import { type AccountStatus, type Role, ROLES } from '@app/contracts'
 import type { Request } from 'express'
 
-export const ROLES = ['CANDIDATE', 'RECRUITER', 'PLATFORM_ADMIN'] as const
-export type Role = (typeof ROLES)[number]
-export type AccountStatus = 'INVITED' | 'ACTIVE' | 'DISABLED'
+export { ROLES, type AccountStatus, type Role }
 
 export interface AuthUser {
   id: string

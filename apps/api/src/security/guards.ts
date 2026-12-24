@@ -4,7 +4,7 @@ import { AuditService, hashEmail } from '../audit/audit.service.js'
 import { AppError, accountDisabled, forbidden, unauthenticated } from '../common/errors.js'
 import { type AppRequest, callerOf, type Role } from '../common/request.js'
 import { ENV, type Env } from '../config/env.js'
-import { DatabaseService } from '../database/database.service.js'
+import { DatabaseService, only } from '../database/database.service.js'
 import { SessionCookies } from './cookies.js'
 import { PUBLIC, RATE_LIMIT, type RateLimitRule, ROLES_KEY } from './decorators.js'
 import { TokenService } from './token.service.js'
@@ -42,8 +42,8 @@ export class RateLimitGuard implements CanActivate {
   }
 
   private async hit(key: string, limit: number, window: number): Promise<void> {
-    const [row] = await this.db.system<{ wait: number }>('select app_private.hit_rate_limit($1, $2, $3) as wait', [key, limit, window])
-    if (row!.wait > 0) throw new AppError(429, 'RATE_LIMITED', 'Too many attempts. Please wait and try again.', { retryAfter: row!.wait })
+    const { wait } = only(await this.db.system<{ wait: number }>('select app_private.hit_rate_limit($1, $2, $3) as wait', [key, limit, window]))
+    if (wait > 0) throw new AppError(429, 'RATE_LIMITED', 'Too many attempts. Please wait and try again.', { retryAfter: wait })
   }
 }
 
