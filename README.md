@@ -34,6 +34,10 @@ The engine:
     cd engine/apps/agent
     uv sync --frozen --extra livekit --extra gemini --extra openai --extra supabase --extra tavily
 
+On Windows, clone into a short path such as `C:\code\ai-interview`. Installing the engine fails when
+file paths pass 260 characters. If you cannot move the folder, set `UV_PROJECT_ENVIRONMENT` to a
+short path before `uv sync` and `npm run test:engine`.
+
 ## Set up with a Supabase project
 
 Needs Node 22 or later. Use a development project first.
