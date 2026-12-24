@@ -14,7 +14,7 @@ describe('Consent text', () => {
   ])('says %s', (_, pattern) => expect(all).toMatch(pattern))
   it('names every provider and what it gets', () => {
     expect(CURRENT_CONSENT.providers.map((p) => p.name).sort()).toEqual(['Google Cloud', 'Groq', 'LiveKit', 'Soniox', 'Supabase'])
-    for (const p of CURRENT_CONSENT.providers) expect(p.receives).toMatch(/^gets /)
+    for (const p of CURRENT_CONSENT.providers) expect(p.receives).toMatch(/^(gets|carries) /)
   })
   it('keeps versions unique, with the newest as the current one', () => {
     expect(new Set(CONSENT_TEXTS.map((t) => t.version)).size).toBe(CONSENT_TEXTS.length)

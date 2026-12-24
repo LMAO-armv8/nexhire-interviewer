@@ -44,7 +44,7 @@ The system SHALL store which text version was accepted, by whom and when. A stor
 - **THEN** the request fails and the current text is shown
 
 ### Requirement: Candidate can withdraw
-The candidate SHALL be able to withdraw consent at any time. This SHALL delete the recordings of that interview, block new ones and mark the interview as withdrawn.
+The candidate SHALL be able to withdraw consent at any time. This SHALL delete the recordings, answers and scores of that interview, block new ones and mark the interview as withdrawn.
 
 #### Scenario: Withdraw after the interview
 - **WHEN** a candidate withdraws consent for a recorded interview

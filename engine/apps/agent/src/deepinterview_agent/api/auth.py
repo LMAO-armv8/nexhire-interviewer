@@ -1,9 +1,7 @@
 """Optional internal shared-secret auth for the agent's write endpoints.
 
-The agent API is trust-the-network by design: read paths are capability-guarded
-by unguessable session ids. But the *write* endpoints — prep/score/coach/kb
-ingest and the worker's live-result write-back — create sessions, spend paid LLM
-compute, or overwrite interview history, so a hosted deployment should gate them.
+Every route except ``/health`` reads or changes interview data or spends paid LLM
+compute, so a hosted deployment must gate them.
 
 When ``INTERNAL_API_SECRET`` is configured, callers must present it in the
 ``X-Internal-Secret`` header (constant-time compared); a missing/mismatched

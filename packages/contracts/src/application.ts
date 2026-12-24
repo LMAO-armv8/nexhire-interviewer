@@ -16,7 +16,7 @@ export const APPLICATION_STATUSES = ['NEW', 'SHORTLISTED', 'REJECTED', 'HIRED'] 
 export type ApplicationStatus = (typeof APPLICATION_STATUSES)[number]
 
 /** Only SCORED applicants have a rank. */
-export type Progress = 'NOT_APPROVED' | 'NOT_STARTED' | 'NOT_FINISHED' | 'WAITING_FOR_SCORE' | 'CONSENT_WITHDRAWN' | 'SCORED'
+export type Progress = 'NOT_APPROVED' | 'NOT_STARTED' | 'NOT_FINISHED' | 'WAITING_FOR_SCORE' | 'NO_ANSWERS' | 'CONSENT_WITHDRAWN' | 'SCORED'
 
 export interface Applicant {
   id: string
@@ -53,6 +53,10 @@ export interface ApplicationDetails {
   progress: Progress
   interviewId: string | null
   result: InterviewResult | null
+  /** The answers are saved, but scoring failed or never ran. */
+  canScore: boolean
+  /** What went wrong while the questions were prepared, for example an unreadable resume. */
+  notes: string[]
 }
 
 /** One application, for its candidate. It never says status, score or rank. */

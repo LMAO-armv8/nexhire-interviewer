@@ -109,6 +109,7 @@ class SessionGuard:
     async def _wrap_up(self, reason: str) -> None:
         """Say a closing line (best-effort) then shut the session down gracefully."""
         log.warning("session_guard: %s for %s — wrapping up", reason, self._ud.session_id)
+        self._ud.ended = True
         with contextlib.suppress(Exception):
             await self._session.say(self._wrap_up_line)  # type: ignore[attr-defined]
         with contextlib.suppress(Exception):

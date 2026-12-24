@@ -37,3 +37,9 @@ export interface RecordingSegment {
   startedAt: string
   url: string | null
 }
+
+/** PREPARING: ask again in a few seconds. FAILED: the candidate can try again. */
+export type Preparation = 'READY' | 'PREPARING' | 'FAILED'
+
+/** Lets the candidate's browser join the call. */
+export interface CallTicket { url: string; token: string }

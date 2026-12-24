@@ -8,18 +8,16 @@ Unknown ids → 404.
 worker uses at shutdown. The worker runs in a separate process, so with no
 Supabase configured its own in-memory repo is invisible to the API — answers
 would be lost and never scored. Writing through this endpoint lands the result
-in the store the API actually reads. (Like every route, it is session-id
-capability-guarded: ids are unguessable uuid4.)
+in the store the API actually reads.
 """
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..core.deps import build_deps
 from ..shared_models import InterviewContext
-from .auth import require_internal_secret
 from .views import SessionView
 
 router = APIRouter()
@@ -42,8 +40,9 @@ class LiveResultRequest(BaseModel):
 _ALLOWED_LIVE_STATUSES = {"no_answers", "error"}
 
 # Once a session reaches one of these it is done; a late/replayed live-result
-# write must not be able to overwrite a scored interview's history.
-_TERMINAL_STATUSES = {"complete", "no_answers", "error", "rejected"}
+# write must not be able to overwrite a scored interview's history. "no_answers"
+# is not final: there is nothing to protect, and the candidate may come back.
+_TERMINAL_STATUSES = {"complete", "error", "rejected"}
 
 
 @router.get("/api/session/{session_id}", response_model=SessionView)
@@ -54,10 +53,7 @@ async def get_session(session_id: str) -> SessionView:
     return view
 
 
-@router.post(
-    "/api/session/{session_id}/live-result",
-    dependencies=[Depends(require_internal_secret)],
-)
+@router.post("/api/session/{session_id}/live-result")
 async def post_live_result(session_id: str, req: LiveResultRequest) -> dict:
     deps = build_deps()
     view = await deps.repo.get_session_view(session_id)
@@ -75,4 +71,6 @@ async def post_live_result(session_id: str, req: LiveResultRequest) -> dict:
     await deps.repo.save_context(session_id, req.context)
     if req.status in _ALLOWED_LIVE_STATUSES:
         await deps.repo.update_status(session_id, req.status)
+    elif view.status == "no_answers":
+        await deps.repo.update_status(session_id, "ready")
     return {"ok": True}

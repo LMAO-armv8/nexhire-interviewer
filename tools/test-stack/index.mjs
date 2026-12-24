@@ -1,5 +1,6 @@
-// Runs the real Supabase Auth server, PostgreSQL and a storage server without Docker (Linux x64/arm64).
-// On Windows it runs itself inside WSL, see wsl.sh.
+// Runs the real Supabase Auth server, PostgreSQL, LiveKit and a storage server without Docker (Linux x64/arm64).
+// On Windows it runs itself inside WSL, see wsl.sh. Only LiveKit runs on Windows then, because
+// the sound of a call does not get from Windows into WSL.
 // Same ports and mail API as `supabase start`, so tests run against either one.
 // Needs PostgreSQL 15+ binaries. Local use only: keys are generated per run.
 import { spawn, spawnSync } from 'node:child_process'
@@ -7,7 +8,8 @@ import { createServer, request } from 'node:http'
 import { createServer as createNetServer } from 'node:net'
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
-import { dirname, join, resolve } from 'node:path'
+import { networkInterfaces } from 'node:os'
+import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import pg from 'pg'
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
@@ -20,11 +22,21 @@ const STORAGE_SHA256 = {
   x64: '0f2f9f6884417acd5cc27126a9aa237ccc627372a4aa5008b399641de6db9469',
   arm64: '89a4b887a50834ce5844f47f9938a1203a89330e660b2af7851b858fa489fa96',
 }
+const LIVEKIT_VERSION = '1.14.1'
+const LIVEKIT_SHA256 = {
+  x64: '29343c0fec9fd0ef87e68fd339eb7aae4b8c9c22217db7b5695bb0290f91eb54',
+  arm64: 'b1c0e69aee187f43b31bf819abd269458a1d592cea10a6b2e7b839739740d21b',
+}
+const LIVEKIT_WINDOWS_SHA256 = {
+  x64: 'e97e314cde8907ed0a99aebca43f569f9e1ddb0a04e995c37bd04c4acf202734',
+  arm64: '856c0f35332630ea1ab067824a9e35b64c61b065c573bfc51ecdf87fc6960dca',
+}
+const LIVEKIT_KEY = 'local'
 const BUCKET = 'recordings-local'
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const STATE = join(ROOT, '.stack')
 const CACHE = join(STATE, 'auth')
-const PORTS = { gateway: 54321, db: 54322, mail: 54324, smtp: 54325, storage: 54326, auth: 54399 }
+const PORTS = { gateway: 54321, db: 54322, mail: 54324, smtp: 54325, storage: 54326, livekit: 54327, livekitTcp: 54328, auth: 54399 }
 const WEB = 'http://localhost:3000'
 const DATA = `/tmp/interview-platform-pg-${process.pid}`
 const isRoot = process.getuid?.() === 0
@@ -60,22 +72,44 @@ async function ensureAuth() {
   return bin
 }
 
-// Stands in for Google Cloud Storage. It does not check signatures or expiry.
-async function ensureStorage() {
-  const bin = join(STATE, 'storage', STORAGE_VERSION, 'fake-gcs-server')
+const WINDOWS = process.platform === 'win32'
+const ARCH = process.arch === 'arm64' ? 'arm64' : 'amd64'
+
+function ensureServer(name, version, file, url, sha256) {
+  const bin = join(STATE, name, version, file)
   if (existsSync(bin)) return bin
   mkdirSync(dirname(bin), { recursive: true })
-  const tgz = join(STATE, 'storage', 'server.tgz')
-  sh('curl', ['-fsSL', '-o', tgz, `https://github.com/fsouza/fake-gcs-server/releases/download/v${STORAGE_VERSION}/fake-gcs-server_${STORAGE_VERSION}_Linux_${process.arch === 'arm64' ? 'arm64' : 'amd64'}.tar.gz`])
-  if (createHash('sha256').update(readFileSync(tgz)).digest('hex') !== STORAGE_SHA256[process.arch]) throw new Error('The storage server download does not match its checksum.')
-  sh('tar', ['xzf', tgz, '-C', dirname(bin), 'fake-gcs-server'])
+  const archive = join(STATE, name, basename(url))
+  sh('curl', ['-fsSL', '-o', archive, url])
+  if (createHash('sha256').update(readFileSync(archive)).digest('hex') !== sha256[process.arch]) throw new Error(`The ${name} server download does not match its checksum.`)
+  // Only the tar that comes with Windows opens zip files.
+  sh(WINDOWS ? join(process.env.SystemRoot, 'System32/tar.exe') : 'tar', ['xf', archive, '-C', dirname(bin), file])
   return bin
+}
+// Stands in for Google Cloud Storage. It does not check signatures or expiry.
+const ensureStorage = () => ensureServer('storage', STORAGE_VERSION, 'fake-gcs-server',
+  `https://github.com/fsouza/fake-gcs-server/releases/download/v${STORAGE_VERSION}/fake-gcs-server_${STORAGE_VERSION}_Linux_${ARCH}.tar.gz`, STORAGE_SHA256)
+
+const ensureLiveKit = () => ensureServer('livekit', LIVEKIT_VERSION, WINDOWS ? 'livekit-server.exe' : 'livekit-server',
+  `https://github.com/livekit/livekit/releases/download/v${LIVEKIT_VERSION}/livekit_${LIVEKIT_VERSION}_${WINDOWS ? 'windows' : 'linux'}_${ARCH}.${WINDOWS ? 'zip' : 'tar.gz'}`, WINDOWS ? LIVEKIT_WINDOWS_SHA256 : LIVEKIT_SHA256)
+
+const livekitUp = async () => (await fetch(`http://127.0.0.1:${PORTS.livekit}`)).ok
+
+async function startLiveKit(secret) {
+  // Browsers do not send sound to 127.0.0.1, so it is offered on this computer's own address.
+  const address = Object.values(networkInterfaces()).flat().find((i) => i.family === 'IPv4' && !i.internal)?.address ?? '127.0.0.1'
+  const io = process.env.STACK_DEBUG ? 'inherit' : 'ignore'
+  children.push(spawn(ensureLiveKit(), ['--config-body', JSON.stringify({
+    port: PORTS.livekit, bind_addresses: ['127.0.0.1'], keys: { [LIVEKIT_KEY]: secret },
+    rtc: { node_ip: address, use_external_ip: false, tcp_port: PORTS.livekitTcp, udp_port: PORTS.livekitTcp },
+  })], { stdio: ['ignore', io, io] }))
+  await waitFor('LiveKit', livekitUp)
 }
 
 async function startStorage() {
   const url = `http://127.0.0.1:${PORTS.storage}`
   const io = process.env.STACK_DEBUG ? 'inherit' : 'ignore'
-  children.push(spawn(await ensureStorage(), [
+  children.push(spawn(ensureStorage(), [
     '-scheme', 'http', '-host', '127.0.0.1', '-port', String(PORTS.storage), '-backend', 'memory', '-external-url', url,
     '-public-host', `127.0.0.1:${PORTS.storage}`, '-cors-headers', 'x-goog-content-length-range',
   ], { stdio: ['ignore', io, io] }))
@@ -205,7 +239,7 @@ async function startAuth(jwk) {
 export async function startStack() {
   mkdirSync(STATE, { recursive: true })
   // A stack that was just stopped can need a few seconds to let go of its ports.
-  for (const [name, port] of Object.entries(PORTS)) await waitFor(`Port ${port} (${name}) is in use, so the stack`, () => portFree(port), 10000)
+  for (const [name, port] of Object.entries(PORTS)) if (!name.startsWith('livekit') || !process.env.STACK_LIVEKIT_SECRET) await waitFor(`Port ${port} (${name}) is in use, so the stack`, () => portFree(port), 10000)
   const { privateKey } = await generateKeyPair('ES256', { extractable: true })
   const kid = randomUUID()
   const jwk = { ...(await exportJWK(privateKey)), kid, alg: 'ES256', use: 'sig', key_ops: ['sign', 'verify'] }
@@ -215,13 +249,15 @@ export async function startStack() {
   const apiPassword = await startPostgres(randomBytes(16).toString('hex'))
   startMail()
   startGateway()
-  await Promise.all([startAuth(jwk), startStorage()])
+  const livekitSecret = process.env.STACK_LIVEKIT_SECRET ?? randomBytes(32).toString('hex')
+  await Promise.all([startAuth(jwk), startStorage(), process.env.STACK_LIVEKIT_SECRET ? null : startLiveKit(livekitSecret)])
 
   const dir = join(ROOT, 'supabase/migrations')
   for (const f of readdirSync(dir).filter((x) => x.endsWith('.sql')).sort()) {
     try { await sql('postgres', `begin;\n${readFileSync(join(dir, f), 'utf8')}\ncommit;`) } catch (e) { throw new Error(`${f}: ${e.message}`) }
   }
-  await sql('postgres', `alter role app_api login password '${apiPassword}'`)
+  const enginePassword = randomBytes(16).toString('hex')
+  await sql('postgres', `alter role app_api login password '${apiPassword}'; alter role app_engine login password '${enginePassword}'`)
 
   const env = {
     SUPABASE_URL: `http://127.0.0.1:${PORTS.gateway}`,
@@ -230,8 +266,11 @@ export async function startStack() {
     WEB_ORIGIN: WEB,
     STORAGE_BUCKET: BUCKET,
     STORAGE_ENDPOINT: `http://127.0.0.1:${PORTS.storage}`,
+    LIVEKIT_URL: `ws://127.0.0.1:${PORTS.livekit}`,
+    LIVEKIT_API_KEY: LIVEKIT_KEY,
+    LIVEKIT_API_SECRET: livekitSecret,
   }
-  const testEnv = { ...env, TEST_ADMIN_DATABASE_URL: `postgres://postgres@127.0.0.1:${PORTS.db}/postgres`, TEST_MAIL_URL: `http://127.0.0.1:${PORTS.mail}`, TEST_JWT_PRIVATE_JWK: JSON.stringify(jwk) }
+  const testEnv = { ...env, TEST_ADMIN_DATABASE_URL: `postgres://postgres@127.0.0.1:${PORTS.db}/postgres`, TEST_ENGINE_DATABASE_URL: `postgres://app_engine:${enginePassword}@127.0.0.1:${PORTS.db}/postgres`, TEST_MAIL_URL: `http://127.0.0.1:${PORTS.mail}`, TEST_JWT_PRIVATE_JWK: JSON.stringify(jwk) }
   writeFileSync(join(STATE, 'env'), Object.entries(testEnv).map(([k, v]) => `${k}='${v}'`).join('\n') + '\n', { mode: 0o600 })
   return testEnv
 }
@@ -247,9 +286,20 @@ export function stopStack() {
   })
 }
 
-function runInWsl() {
-  const wsl = spawn('wsl.exe', ['--cd', ROOT, '--exec', 'bash', 'tools/test-stack/wsl.sh'], { stdio: ['pipe', 'inherit', 'inherit'] })
-  wsl.on('error', (e) => { console.error(`WSL is needed on Windows: ${e.message}`); process.exitCode = 1 })
+async function runOnWindows() {
+  // A program that Windows ends cannot stop its children, but they see their input pipe close.
+  if (process.argv[2] === 'livekit') {
+    process.stdin.on('end', () => { for (const c of children) c.kill(); process.exit() }).resume()
+    return startLiveKit(process.env.STACK_LIVEKIT_SECRET)
+  }
+  const env = { ...process.env, STACK_LIVEKIT_SECRET: randomBytes(32).toString('hex'), WSLENV: `${process.env.WSLENV ?? ''}:STACK_LIVEKIT_SECRET:STACK_DEBUG` }
+  const livekit = spawn(process.execPath, [fileURLToPath(import.meta.url), 'livekit'], { env, stdio: ['pipe', 'inherit', 'inherit'] })
+  await waitFor('LiveKit', async () => {
+    if (livekit.exitCode !== null) throw new Error('see the message above')
+    return livekitUp()
+  }, 60000)
+  const wsl = spawn('wsl.exe', ['--cd', ROOT, '--exec', 'bash', 'tools/test-stack/wsl.sh'], { env, stdio: ['pipe', 'inherit', 'inherit'] })
+  wsl.on('error', (e) => { console.error(`WSL is needed on Windows: ${e.message}`); process.exit(1) })
   wsl.on('exit', (code) => process.exit(code ?? 1))
 }
 
@@ -261,10 +311,10 @@ function run() {
   // Windows cannot send signals into WSL, but closing the input pipe gets through.
   if (process.env.STACK_STOP_ON_STDIN_END) process.stdin.on('end', stopStack).resume()
   startStack().then(
-    () => console.log(`READY  Supabase ${`http://127.0.0.1:${PORTS.gateway}`}  Postgres :${PORTS.db}  Mail http://127.0.0.1:${PORTS.mail}  Storage http://127.0.0.1:${PORTS.storage}\nSettings written to .stack/env`),
+    () => console.log(`READY  Supabase ${`http://127.0.0.1:${PORTS.gateway}`}  Postgres :${PORTS.db}  Mail http://127.0.0.1:${PORTS.mail}  Storage http://127.0.0.1:${PORTS.storage}  LiveKit :${PORTS.livekit}\nSettings written to .stack/env`),
     (e) => { console.error(e.message); process.exitCode = 1; stopStack() },
   )
 }
 
-if (process.platform === 'win32') runInWsl()
+if (WINDOWS) runOnWindows().catch((e) => { console.error(e.message); process.exit(1) })
 else run()

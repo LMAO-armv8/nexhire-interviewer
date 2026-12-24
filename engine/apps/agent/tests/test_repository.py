@@ -321,7 +321,7 @@ def test_supabase_get_session_view_selects_migration_columns_and_maps_row() -> N
 
     # Pin the select column list against what the migrations actually create.
     select_cols = [cols for op, cols, row_id in fake.log if op == "select" and row_id == sid][-1]
-    assert select_cols == "id,status,progress,prep_warnings,context,scorecard"
+    assert select_cols == "id,status,progress,prep_warnings,context,scorecard,transcript"
     migration_files = sorted(_MIGRATIONS_DIR.glob("*.sql"))
     assert migration_files, f"no migrations found under {_MIGRATIONS_DIR}"
     migrations_sql = "".join(p.read_text() for p in migration_files)

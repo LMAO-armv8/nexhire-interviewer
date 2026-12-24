@@ -12,16 +12,16 @@ interface OwnRow {
   withdrawn_at: Date | null; files_deleted_at: Date | null; interview_id: string | null; interview_status: InterviewStatus | null
 }
 /** The result columns are all empty when there is no result. */
-interface ResultRow { interview_status: InterviewStatus | null; score: number | null; level_reached: Level | null; finished: boolean | null }
+interface ResultRow { interview_status: InterviewStatus | null; no_answers: boolean | null; score: number | null; level_reached: Level | null; finished: boolean | null }
 interface ApplicantRow extends ResultRow { id: string; rank: string | null; full_name: string; created_at: Date; status: ApplicationStatus }
 interface DetailsRow extends ResultRow {
   id: string; job_id: string; title: string; full_name: string; email: string; phone: string | null
   profile_data: { headline?: string; location?: string }; created_at: Date; resume_name: string; status: ApplicationStatus
   changed_by: string | null; status_changed_at: Date | null; interview_id: string | null
-  points: number | null; max_points: number | null; questions: unknown
+  points: number | null; max_points: number | null; questions: unknown; can_score: boolean | null; notes: string[] | null
 }
 
-const progress = (r: ResultRow) => progressOf(r.interview_status, r.finished === null ? null : { finished: r.finished })
+const progress = (r: ResultRow) => progressOf(r.interview_status, r.finished === null ? null : { finished: r.finished }, r.no_answers ?? false)
 
 export class PostgresApplicationRepository implements ApplicationRepository {
   constructor(private readonly db: DatabaseService) {}
@@ -52,13 +52,14 @@ export class PostgresApplicationRepository implements ApplicationRepository {
       const { total } = only(await query<{ total: number }>('select count(*)::integer as total from public.applications where job_id = $1', [jobId]))
       // Only finished and scored interviews have a rank. The others come last, by time.
       const rows = await query<ApplicantRow>(
-        `select a.id, u.full_name, a.created_at, a.status, i.status as interview_status, r.score, r.level_reached, r.finished,
+        `select a.id, u.full_name, a.created_at, a.status, i.status as interview_status, p.no_answers, r.score, r.level_reached, r.finished,
            case when r.finished then rank() over (partition by coalesce(r.finished, false) order by r.score desc) end as rank
          from public.applications a
          join public.candidates c on c.id = a.candidate_id
          join public.users u on u.id = c.user_id
          left join public.interviews i on i.application_id = a.id
          left join public.interview_results r on r.interview_id = i.id
+         left join lateral authz.interview_processing(i.id) p on true
          where a.job_id = $1
          order by rank nulls last, a.created_at, a.id
          limit $2 offset $3`, [jobId, PAGE_SIZE, (page - 1) * PAGE_SIZE])
@@ -76,7 +77,7 @@ export class PostgresApplicationRepository implements ApplicationRepository {
     const [r] = await this.db.asUser(actor, (query) => query<DetailsRow>(
       `select a.id, a.job_id, j.title, u.full_name, u.email, c.phone, c.profile_data, a.created_at, a.resume_name, a.status,
          s.full_name as changed_by, a.status_changed_at, i.id as interview_id, i.status as interview_status,
-         r.score, r.points, r.max_points, r.level_reached, r.finished, r.questions
+         r.score, r.points, r.max_points, r.level_reached, r.finished, r.questions, p.no_answers, p.can_score, p.notes
        from public.applications a
        join public.jobs j on j.id = a.job_id
        join public.candidates c on c.id = a.candidate_id
@@ -84,6 +85,7 @@ export class PostgresApplicationRepository implements ApplicationRepository {
        left join public.users s on s.id = a.status_changed_by
        left join public.interviews i on i.application_id = a.id
        left join public.interview_results r on r.interview_id = i.id
+       left join lateral authz.interview_processing(i.id) p on true
        where a.id = $1`, [applicationId]))
     if (!r) return null
     return {
@@ -92,6 +94,7 @@ export class PostgresApplicationRepository implements ApplicationRepository {
       appliedAt: r.created_at.toISOString(), resumeName: r.resume_name, status: r.status,
       statusChange: r.status_changed_at && { by: r.changed_by, at: r.status_changed_at.toISOString() },
       progress: progress(r), interviewId: r.interview_id, result: resultOf(r),
+      canScore: r.can_score ?? false, notes: r.notes ?? [],
     }
   }
 

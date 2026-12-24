@@ -135,6 +135,16 @@ class Settings(BaseSettings):
     supabase_url: str | None = None
     supabase_service_role_key: str | None = None
 
+    # --- postgresql ----------------------------------------------------------
+    # Keeps sessions in the table engine.sessions, through a login that can reach
+    # only that table. Every caller must then send its own session_id.
+    engine_database_url: str | None = None
+
+    # The only places a CV link may point to, separated by commas, for example
+    # https://storage.googleapis.com. When set, a CV that cannot be fetched is an
+    # error to retry. When empty, any public address is allowed.
+    cv_origins: str = ""
+
     # --- livekit -------------------------------------------------------------
     livekit_url: str | None = None
     livekit_api_key: str | None = None

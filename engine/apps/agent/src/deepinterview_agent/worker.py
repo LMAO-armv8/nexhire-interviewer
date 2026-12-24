@@ -21,6 +21,7 @@ from __future__ import annotations
 from livekit.agents import (
     AgentSession,
     JobContext,
+    JobExecutorType,
     JobProcess,
     WorkerOptions,
     cli,
@@ -547,8 +548,20 @@ def build_turn_handling(language: str = "en") -> dict:
     return handling
 
 
-def build_room_options(settings):
-    """Room I/O options: BVC noise cancellation, strictly opt-in (ENABLE_BVC).
+def build_room_options(settings, *, leveled: bool = False):
+    """Room I/O options: waiting for the candidate, and noise cancellation.
+
+    A leveled interview waits for a candidate who left. The room's own
+    ``departure_timeout`` decides how long.
+    """
+    from livekit.agents.voice.room_io import RoomOptions
+
+    options = {**_noise_cancellation(settings), **({"close_on_disconnect": False} if leveled else {})}
+    return RoomOptions(**options) if options else None
+
+
+def _noise_cancellation(settings) -> dict:
+    """BVC noise cancellation, strictly opt-in (ENABLE_BVC).
 
     BVC strips background noise BEFORE VAD/STT see it, but its native filter
     failed to initialize in the slim arm64 container and the input audio
@@ -556,22 +569,22 @@ def build_room_options(settings):
     for the whole session. So it is off unless ENABLE_BVC=true AND the
     deployment is LiveKit Cloud (BVC is a Cloud feature). Noise robustness
     otherwise comes from the semantic turn detector + min_words gate.
-    Returns None (SDK defaults) when not enabled.
+    Returns nothing (SDK defaults) when not enabled.
     """
     url = settings.livekit_url or ""
     if not settings.enable_bvc or "livekit.cloud" not in url:
-        return None
+        return {}
     try:
-        from livekit.agents.voice.room_io import AudioInputOptions, RoomOptions
+        from livekit.agents.voice.room_io import AudioInputOptions
         from livekit.plugins import noise_cancellation
 
-        return RoomOptions(audio_input=AudioInputOptions(noise_cancellation=noise_cancellation.BVC()))
+        return {"audio_input": AudioInputOptions(noise_cancellation=noise_cancellation.BVC())}
     except Exception:  # noqa: BLE001 - optional plugin; raw audio still works
         log.warning("build_room_options: noise-cancellation unavailable; using raw mic audio")
-        return None
+        return {}
 
 
-def build_conn_options(settings):
+def build_conn_options(settings, *, leveled: bool = False):
     """Widen the SDK's 10s per-request ceiling when a local model is selected.
 
     ``APIConnectOptions.timeout`` defaults to 10s — comfortable for a cloud
@@ -582,15 +595,20 @@ def build_conn_options(settings):
     Returns ``None`` for the all-cloud path so its behaviour is bit-for-bit
     unchanged. ``max_retry=1`` because a local endpoint that is down stays down:
     three 30s retries would wedge the session for a minute and a half.
+
+    A leveled interview treats the first error that remains after the retries as a
+    fault: the interviewer leaves and the candidate can connect again. By default it
+    would stay in the call without a word.
     """
+    from livekit.agents import APIConnectOptions
+    from livekit.agents.voice.agent_session import SessionConnectOptions
+
+    limit = {"max_unrecoverable_errors": 0} if leveled else {}
     if not any(
         _provider(settings, stage) in accepted
         for stage, accepted in (("llm", _LOCAL_LLM), ("stt", _LOCAL_STT), ("tts", _LOCAL_TTS))
     ):
-        return None
-
-    from livekit.agents import APIConnectOptions
-    from livekit.agents.voice.agent_session import SessionConnectOptions
+        return SessionConnectOptions(**limit) if limit else None
 
     opts = APIConnectOptions(timeout=settings.local_provider_timeout_sec, max_retry=1)
     log.info(
@@ -598,7 +616,7 @@ def build_conn_options(settings):
         settings.local_provider_timeout_sec,
     )
     return SessionConnectOptions(
-        stt_conn_options=opts, llm_conn_options=opts, tts_conn_options=opts
+        stt_conn_options=opts, llm_conn_options=opts, tts_conn_options=opts, **limit
     )
 
 
@@ -631,7 +649,7 @@ def _api_base(settings) -> str:
 
 
 def _internal_headers(settings) -> dict[str, str]:
-    """Auth header for the agent API's guarded write endpoints when configured."""
+    """Auth header for the agent API's routes when configured."""
     secret = getattr(settings, "internal_api_secret", None)
     return {"X-Internal-Secret": secret} if secret else {}
 
@@ -660,8 +678,10 @@ def _session_id_from_room(ctx: JobContext) -> str:
     return ctx.room.name
 
 
-async def _load_context_via_api(session_id: str, settings) -> InterviewContext | None:
-    """Fetch the prepped InterviewContext from the prep API over HTTP.
+async def _load_context_via_api(
+    session_id: str, settings
+) -> tuple[InterviewContext, list[dict]] | None:
+    """Fetch the prepped InterviewContext and the turns so far from the prep API over HTTP.
 
     The worker runs in a SEPARATE process from the API (``cli.run_app`` spawns its
     own job process), so the in-memory repo is not shared. Read the context from
@@ -673,21 +693,24 @@ async def _load_context_via_api(session_id: str, settings) -> InterviewContext |
     url = f"{_api_base(settings)}/api/session/{session_id}"
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
-            resp = await client.get(url)  # GET read path is unguarded
+            resp = await client.get(url, headers=_internal_headers(settings))
     except Exception:
         log.exception("worker: failed to reach %s", url)
         return None
     if resp.status_code != 200:
         log.error("worker: GET %s -> %s", url, resp.status_code)
         return None
-    ctx_data = resp.json().get("context")
+    view = resp.json()
+    ctx_data = view.get("context")
     if not ctx_data:
         log.error("worker: session %s has no ready context", session_id)
         return None
-    return InterviewContext.model_validate(ctx_data)
+    return InterviewContext.model_validate(ctx_data), view["transcript"]
 
 
-async def _load_context_with_retry(session_id: str, settings, *, timeout_sec: float = 60.0) -> InterviewContext | None:
+async def _load_context_with_retry(
+    session_id: str, settings, *, timeout_sec: float = 60.0
+) -> tuple[InterviewContext, list[dict]] | None:
     """Poll for the prepped context until prep finishes or the deadline hits.
 
     The interview page is joinable while prep is still running, so a candidate
@@ -716,6 +739,50 @@ async def _load_context_with_retry(session_id: str, settings, *, timeout_sec: fl
         await asyncio.sleep(2.0)
 
 
+# --- leveled call: end and return ----------------------------------------------
+
+
+def _wire_call_end(ctx: JobContext, session: AgentSession, ud: InterviewUserdata) -> None:
+    """Close the room after a normal end, only leave it after a fault.
+
+    The browser tells the two apart by that. ``ud.ended`` is what counts: LiveKit
+    reports every close during a worker shutdown as asked for by the user.
+    """
+    from livekit import rtc
+
+    @ctx.room.on("disconnected")
+    def _on_room_closed(reason) -> None:
+        # Our API closed the room, or nobody came back in time.
+        if reason in (rtc.DisconnectReason.ROOM_DELETED, rtc.DisconnectReason.ROOM_CLOSED):
+            ud.ended = True
+
+    @session.on("close")
+    def _on_session_closed(_ev) -> None:
+        if not ctx.room.isconnected():
+            return
+        if ud.ended or state.is_complete(ud):
+            ctx.delete_room()
+        else:
+            ctx.shutdown("fault")
+
+
+def _wire_return(ctx: JobContext, agent: LeveledInterviewer) -> None:
+    """Ask the open question again when the candidate comes back."""
+    away = False
+
+    @ctx.room.on("participant_disconnected")
+    def _on_left(_participant) -> None:
+        nonlocal away
+        away = True
+
+    @ctx.room.on("participant_connected")
+    def _on_joined(_participant) -> None:
+        nonlocal away
+        if away:
+            away = False
+            agent.welcome_back()
+
+
 # --- entrypoint --------------------------------------------------------------
 
 
@@ -734,12 +801,14 @@ async def entrypoint(ctx: JobContext) -> None:
     # The room is joinable while prep is still running — wait for the plan
     # instead of aborting on the first "not ready yet" (which strands the
     # candidate on "Connecting your interviewer…", issue #67).
-    interview_ctx = await _load_context_with_retry(session_id, settings)
-    if interview_ctx is None:
+    loaded = await _load_context_with_retry(session_id, settings)
+    if loaded is None:
         log.error("worker: no InterviewContext for session %s; aborting", session_id)
+        ctx.shutdown("no interview")
         return
 
-    userdata = InterviewUserdata(ctx=interview_ctx, session_id=session_id)
+    interview_ctx, transcript = loaded
+    userdata = InterviewUserdata(ctx=interview_ctx, session_id=session_id, transcript=transcript)
     leveled = is_leveled(interview_ctx.plan)
 
     # Route STT/TTS by the interview's primary language so a non-English session
@@ -763,15 +832,14 @@ async def entrypoint(ctx: JobContext) -> None:
     # Built once and shared: the local Whisper STT needs a VAD to segment the
     # mic stream, and loading Silero twice would waste the prewarm.
     vad = build_vad(ctx.proc)
-    conn_options = build_conn_options(settings)
+    conn_options = build_conn_options(settings, leveled=leveled)
     session: AgentSession[InterviewUserdata] = AgentSession(
         userdata=userdata,
         stt=build_stt(settings, lang_mode.primary, lang_mode.mixed, vad=vad),
         llm=build_llm(settings),
         tts=build_tts(settings, lang_mode.primary),
         vad=vad,
-        # Only set for local providers; None keeps the SDK defaults (see
-        # build_conn_options), so the cloud path is untouched.
+        # None keeps the SDK defaults, see build_conn_options.
         **({"conn_options": conn_options} if conn_options else {}),
         # Lean live loop: preemptive generation is on by default in 1.5.x;
         # turn_handling adds the noisy-environment defenses (semantic
@@ -928,11 +996,17 @@ async def entrypoint(ctx: JobContext) -> None:
         except Exception:
             log.exception("worker: usage summary failed for %s", session_id)
 
+        # After a fault another worker may continue at the open question, so keep
+        # the answer open and do not score.
+        final = not leveled or userdata.ended or state.is_complete(userdata)
+
         # Recover answers the save_answer tool never committed (model forgot to
         # call it, or the candidate hung up mid-question) from the verbatim
         # transcript — otherwise real answers are dropped and the session lands
         # on "no_answers" with no report.
-        recovered = (recover_answers if leveled else state.reconstruct_answers)(userdata)
+        recovered = (
+            (recover_answers if leveled else state.reconstruct_answers)(userdata) if final else 0
+        )
         if recovered:
             log.info(
                 "worker: session %s recovered %d answer(s) from transcript",
@@ -952,6 +1026,9 @@ async def entrypoint(ctx: JobContext) -> None:
         if not persisted or not has_answers:
             if not has_answers:
                 log.info("worker: session %s has no answers; skipping scoring", session_id)
+            return
+        if not final:
+            log.warning("worker: session %s stopped by a fault; not scoring", session_id)
             return
 
         # Fire scoring (WP-7) best-effort; never block shutdown on it. The score
@@ -973,11 +1050,18 @@ async def entrypoint(ctx: JobContext) -> None:
 
     ctx.add_shutdown_callback(_on_shutdown)
 
-    room_options = build_room_options(settings)
+    agent = LeveledInterviewer(userdata) if leveled else Interviewer(userdata)
+    if leveled:
+        _wire_call_end(ctx, session, userdata)
+        _wire_return(ctx, agent)
+
+    room_options = build_room_options(settings, leveled=leveled)
     start_kwargs = {"room_options": room_options} if room_options is not None else {}
     await session.start(
-        agent=LeveledInterviewer(userdata) if leveled else Interviewer(userdata),
+        agent=agent,
         room=ctx.room,
+        # LiveKit keeps no copy of the call, whatever its project settings say.
+        record=False,
         **start_kwargs,
     )
 
@@ -1007,6 +1091,8 @@ def main() -> None:
             # listening ("Connecting your interviewer…" forever, issue #67).
             # Local `livekit-server --dev` honors the same dispatch, so the
             # local path keeps working once the token carries roomConfig.
+            # The default on Windows, threads, cannot load the plugins.
+            job_executor_type=JobExecutorType.PROCESS,
             agent_name=getattr(settings, "livekit_agent_name", None)
             or "deepinterview-interviewer",
             # All persistence (transcript + context + scoring trigger) happens in

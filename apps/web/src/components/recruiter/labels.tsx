@@ -5,7 +5,7 @@ export const JOB_STATUS: Record<JobStatus, string> = { OPEN: 'Open', CLOSED: 'Cl
 export const APPLICATION_STATUS: Record<ApplicationStatus, string> = { NEW: 'New', SHORTLISTED: 'Shortlisted', REJECTED: 'Rejected', HIRED: 'Hired' }
 export const PROGRESS: Record<Progress, string> = {
   NOT_APPROVED: 'Not approved', NOT_STARTED: 'Not started', NOT_FINISHED: 'Not finished',
-  WAITING_FOR_SCORE: 'Waiting for a score', CONSENT_WITHDRAWN: 'Consent withdrawn', SCORED: 'Scored',
+  WAITING_FOR_SCORE: 'Waiting for a score', NO_ANSWERS: 'No answers', CONSENT_WITHDRAWN: 'Consent withdrawn', SCORED: 'Scored',
 }
 export const LEVEL: Record<Level, string> = { basic: 'Basic', intermediate: 'Intermediate', advanced: 'Advanced', expert: 'Expert' }
 

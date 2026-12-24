@@ -81,6 +81,9 @@ class LeveledInterviewer(Agent):
 
     async def on_enter(self) -> None:
         ud = self.session.userdata
+        if ud.transcript:
+            self.welcome_back()
+            return
         first_name = (ud.ctx.candidate.name.split() or ["there"])[0]
         self.session.generate_reply(
             instructions=(
@@ -89,6 +92,15 @@ class LeveledInterviewer(Agent):
                 f"and say this is their interview for the {ud.ctx.job.title} role at "
                 f"{ud.ctx.job.company_name}. Then ask this first question and stop: "
                 f"{_question_text(ud)}. Do not call any tools yet."
+            )
+        )
+
+    def welcome_back(self) -> None:
+        self.session.generate_reply(
+            instructions=(
+                "The call was interrupted and the candidate is back. Welcome them back in "
+                "one short sentence. Then ask this question again and stop: "
+                f"{_question_text(self.session.userdata)}. Do not call any tools yet."
             )
         )
 
@@ -128,5 +140,6 @@ class LeveledInterviewer(Agent):
         Use it when submit_answer reports INTERVIEW_COMPLETE, or when the candidate
         clearly asks to stop.
         """
+        context.userdata.ended = True
         self.session.shutdown(drain=True)
         return "Interview ended. Say nothing further."

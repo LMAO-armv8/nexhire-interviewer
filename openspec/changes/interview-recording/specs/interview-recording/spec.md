@@ -54,7 +54,7 @@ An upload link SHALL work only for one part of the candidate's own interview, fo
 - **THEN** the request fails with status 400
 
 #### Scenario: Interview already closed
-- **WHEN** a candidate asks for an upload link after the interview was completed or withdrawn
+- **WHEN** a candidate asks for an upload link after their browser finished the interview, more than 5 minutes after the server completed it, or after a withdrawal
 - **THEN** the request fails with status 409
 
 ### Requirement: Recordings are private

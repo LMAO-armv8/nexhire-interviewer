@@ -28,7 +28,7 @@ from ..shared_models import (
     JobSpec,
     QuestionPlan,
 )
-from .cv_extract import extract_cv_text
+from .cv_extract import CvUnavailableError, extract_cv_text
 from .leveled import plan_leveled
 from .prompts import (
     company_research_prompts,
@@ -91,6 +91,8 @@ async def fetch_cv(state: PrepState, deps: Deps) -> PrepState:
     req = state["req"]
     try:
         cv_text, warnings = await extract_cv_text(req.cv_url, deps)
+    except CvUnavailableError:
+        raise
     except Exception as exc:  # noqa: BLE001 - best-effort: any failure -> raw fallback
         log.warning("fetch_cv: extraction failed, using cv_url as text (%s)", exc)
         return {"cv_text": req.cv_url}
@@ -99,9 +101,29 @@ async def fetch_cv(state: PrepState, deps: Deps) -> PrepState:
     return {"cv_text": cv_text}
 
 
+def _unknown_candidate(name: str | None) -> CandidateProfile:
+    return CandidateProfile(
+        name=name or "",
+        headline="Unknown: the resume could not be read",
+        summary_120w="",
+        years_experience=0,
+        seniority="mid",
+        skills=[],
+        projects=[],
+        achievements=[],
+        education=[],
+        spoken_languages=[],
+    )
+
+
 @traced("prep.cv_analysis")
 async def cv_analysis(state: PrepState, deps: Deps) -> PrepState:
     """Extract a ``CandidateProfile`` from the fetched CV text."""
+    req = state["req"]
+    if req.skills and not state["cv_text"]:
+        # The model would invent a person.
+        await _mark(state, deps, "cv_analysis")
+        return {"candidate": _unknown_candidate(req.candidate_name)}
     system, user = cv_analysis_prompts(state["cv_text"])
     try:
         candidate = await deps.llm.complete_json(
@@ -109,8 +131,12 @@ async def cv_analysis(state: PrepState, deps: Deps) -> PrepState:
         )
     except Exception as exc:  # noqa: BLE001 - resilient: degrade, don't crash prep
         log.warning("cv_analysis failed, using minimal profile (%s)", exc)
-        candidate = build_mock(CandidateProfile)
+        candidate = (
+            _unknown_candidate(req.candidate_name) if req.skills else build_mock(CandidateProfile)
+        )
         await _warn(state, deps, ["Could not analyze the CV; used a minimal profile."])
+    if req.candidate_name:
+        candidate = candidate.model_copy(update={"name": req.candidate_name})
     await _mark(state, deps, "cv_analysis")
     return {"candidate": candidate}
 
@@ -128,6 +154,8 @@ async def jd_analysis(state: PrepState, deps: Deps) -> PrepState:
         await _warn(
             state, deps, ["Could not analyze the job description; used a minimal spec."]
         )
+    if req.job_title:
+        job = job.model_copy(update={"title": req.job_title, "company_name": req.company})
     await _mark(state, deps, "jd_analysis")
     return {"job": job}
 

@@ -347,11 +347,18 @@ class PrepRequest(BaseModel):
     # Skills to test for the job, in order. Empty means a practice interview.
     skills: list[str] = Field(default_factory=list)
     questions_per_skill: int = 2
+    # The caller's own id for the session. Makes the request safe to repeat.
+    session_id: str | None = None
+    # Known facts. Without them the model reads them from the CV and the JD.
+    candidate_name: str | None = None
+    job_title: str | None = None
 
 
 class PrepResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
     session_id: str
+    # "prep" means that another request is still preparing this session.
+    status: Literal["prep", "ready", "rejected", "error"]
 
 
 class ScoreRequest(BaseModel):

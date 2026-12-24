@@ -34,7 +34,7 @@ on every start. To create the first administrator:
 The engine:
 
     cd engine/apps/agent
-    uv sync --frozen --extra livekit --extra gemini --extra openai --extra supabase --extra tavily
+    uv sync --frozen --extra livekit --extra gemini --extra openai --extra supabase --extra postgres --extra tavily
 
 On Windows, clone into a short path such as `C:\code\ai-interview`. Installing the engine fails when
 file paths pass 260 characters. If you cannot move the folder, set `UV_PROJECT_ENVIRONMENT` to a

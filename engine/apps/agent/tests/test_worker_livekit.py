@@ -345,15 +345,25 @@ class _FakeRoom(FakeAgentSession):
         self.metadata = None
         self.remote_participants: dict[str, Any] = {}
 
+    def isconnected(self) -> bool:
+        return True
+
 
 class _FakeJobContext:
     def __init__(self, room: _FakeRoom) -> None:
         self.room = room
         self.proc = SimpleNamespace(userdata={})
         self.shutdown_callbacks: list[Callable[[], Any]] = []
+        self.left: list[str] = []
 
     async def connect(self) -> None:
         return None
+
+    def delete_room(self) -> None:
+        self.left.append("room closed")
+
+    def shutdown(self, reason: str) -> None:
+        self.left.append(reason)
 
     def add_shutdown_callback(self, cb: Callable[[], Any]) -> None:
         self.shutdown_callbacks.append(cb)
@@ -400,7 +410,7 @@ def _drive_entrypoint(
 
     async def _fake_load(sid: str, settings: Any) -> Any:
         assert sid == session_id
-        return interview_ctx
+        return interview_ctx, []
 
     sessions: list[FakeAgentSession] = []
 
@@ -412,6 +422,7 @@ def _drive_entrypoint(
 
         async def start(self, *args: Any, **kwargs: Any) -> None:
             self.agent = kwargs["agent"]
+            self.started_with = kwargs
 
     monkeypatch.setattr(worker, "_load_context_via_api", _fake_load)
     monkeypatch.setattr(worker, "build_deps", lambda settings=None: deps)
@@ -427,7 +438,6 @@ def _drive_entrypoint(
     for factory in ("build_stt", "build_llm", "build_tts", "build_vad"):
         monkeypatch.setattr(worker, factory, lambda *a, **k: None)
     monkeypatch.setattr(worker, "build_turn_handling", lambda *a, **k: {})
-    monkeypatch.setattr(worker, "build_room_options", lambda *a, **k: None)
     monkeypatch.setattr(httpx, "AsyncClient", rec_http.client_cls())
     if fail_trace_close:
         class _FailingTrace:
@@ -456,6 +466,8 @@ def _drive_entrypoint(
         repo=rec_repo,
         session_id=session_id,
         agent=sessions[0].agent,
+        session=sessions[0],
+        job=job_ctx,
     )
 
 
@@ -505,6 +517,7 @@ def test_leveled_plan_gets_the_leveled_interviewer_and_keeps_a_short_last_answer
     state.add_turn(ud, "user", "Lists can change.")
     leveling.submit_answer(ud, "strong")
     state.add_turn(ud, "user", "Join two tables.")
+    ud.ended = True
     asyncio.run(drive.shutdown())
 
     _, payload = drive.http.posts[0]
@@ -514,6 +527,80 @@ def test_leveled_plan_gets_the_leveled_interviewer_and_keeps_a_short_last_answer
     ]
     assert payload["context"]["plan"]["questions"][1]["difficulty"] == 2
     LiveResultRequest.model_validate(payload)
+
+
+def test_a_leveled_call_waits_for_the_candidate_and_leaves_no_copy_at_livekit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    started = _drive_entrypoint(monkeypatch, skills=["Python", "SQL"]).session.started_with
+    assert started["room_options"].close_on_disconnect is False
+    assert started["record"] is False
+    practice = _drive_entrypoint(monkeypatch).session.started_with
+    assert "room_options" not in practice
+    assert practice["record"] is False
+
+
+@pytest.mark.parametrize("ending", ["goodbye", "last answer", "room closed", "fault"])
+def test_only_a_leveled_call_that_is_over_is_scored(
+    monkeypatch: pytest.MonkeyPatch, ending: str
+) -> None:
+    from livekit import rtc
+
+    drive = _drive_entrypoint(monkeypatch, skills=["Python", "SQL"])
+    ud = drive.userdata
+    state.add_turn(ud, "user", "Lists can change.")
+    leveling.submit_answer(ud, "strong")
+    state.add_turn(ud, "user", "Join two tables.")
+    if ending == "goodbye":
+        ud.ended = True
+    elif ending == "last answer":
+        ud.ctx.cursor = len(ud.ctx.plan.questions)
+    elif ending == "room closed":
+        drive.job.room.emit("disconnected", rtc.DisconnectReason.ROOM_CLOSED)
+    else:
+        drive.job.room.emit("disconnected", rtc.DisconnectReason.SIGNAL_CLOSE)
+    drive.session.emit("close", None)
+    asyncio.run(drive.shutdown())
+
+    over = ending != "fault"
+    assert drive.job.left == (["room closed"] if over else ["fault"])
+    assert any(u.endswith("/api/score") for u in drive.http.urls()) is over
+    # An open question stays open for the next interviewer.
+    assert len(drive.http.posts[0][1]["context"]["answers"]) == (2 if over else 1)
+
+
+def test_the_open_question_is_asked_again_when_the_candidate_is_back(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    drive = _drive_entrypoint(monkeypatch, skills=["Python", "SQL"])
+    asked, candidate = [], SimpleNamespace(identity="candidate")
+    monkeypatch.setattr(drive.agent, "welcome_back", lambda: asked.append(True))
+    drive.job.room.emit("participant_connected", candidate)
+    assert asked == []
+    drive.job.room.emit("participant_disconnected", candidate)
+    drive.job.room.emit("participant_connected", candidate)
+    assert asked == [True]
+
+
+def test_the_worker_sends_the_secret_and_continues_the_transcript(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ctx = _build_context()
+    turns = [{"role": "user", "text": "Hello.", "question_id": "q1"}]
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.headers.get("X-Internal-Secret") != "s":
+            return httpx.Response(401)
+        return httpx.Response(200, json={"context": ctx.model_dump(mode="json"), "transcript": turns})
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(
+        httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(answer), **kw)
+    )
+    settings = SimpleNamespace(agent_api_url="http://engine", internal_api_secret="s")
+    assert asyncio.run(worker._load_context_via_api("s1", settings)) == (ctx, turns)
+    settings.internal_api_secret = None
+    assert asyncio.run(worker._load_context_via_api("s1", settings)) is None
 
 
 def test_shutdown_continues_persist_and_scoring_when_trace_close_fails(
@@ -816,6 +903,9 @@ def test_build_conn_options_only_widens_for_local_providers() -> None:
     """
     assert worker.build_conn_options(_local_settings()) is None
     assert worker.build_conn_options(_local_settings(llm_provider="gemini")) is None
+
+    leveled = worker.build_conn_options(_local_settings(), leveled=True)
+    assert leveled.max_unrecoverable_errors == 0
 
     opts = worker.build_conn_options(_local_settings(llm_provider="ollama"))
     assert opts is not None

@@ -18,8 +18,9 @@ from typing import TYPE_CHECKING
 
 from ..core.logging import get_logger
 from ..core.tracing import add_event, start_trace
-from ..core.validation import validate_prep_inputs
+from ..core.validation import MIN_LEN_CV, assess_text, validate_prep_inputs
 from ..shared_models import InterviewContext
+from .cv_extract import UNREADABLE_WARNING
 from .graph import build_prep_graph
 from .nodes import fetch_cv
 
@@ -120,6 +121,11 @@ async def run_prep_for_session(
             cv_text = fetched.get("cv_text", req.cv_url)
 
             ok, warnings = validate_prep_inputs(req, cv_text=cv_text)
+            if req.skills:
+                # The job's skills are enough for an interview.
+                ok, warnings = True, []
+                if not assess_text(cv_text, kind="cv", min_len=MIN_LEN_CV)[0]:
+                    cv_text, warnings = "", [UNREADABLE_WARNING]
             if warnings:
                 await deps.repo.add_warnings(session_id, warnings)
 

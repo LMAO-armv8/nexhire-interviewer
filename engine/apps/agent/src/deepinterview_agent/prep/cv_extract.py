@@ -33,15 +33,21 @@ from typing import TYPE_CHECKING
 
 import httpx
 
+from ..core.config import get_settings
 from ..core.logging import get_logger
 from ..core.validation import assess_text
 
 if TYPE_CHECKING:
     from ..core.deps import Deps
 
-__all__ = ["extract_cv_text"]
+__all__ = ["UNREADABLE_WARNING", "CvUnavailableError", "extract_cv_text"]
 
 log = get_logger(__name__)
+
+
+class CvUnavailableError(Exception):
+    """The CV could not be fetched from one of the configured places."""
+
 
 # Keep the document fetch tight so an unreachable host fails fast offline.
 _CV_FETCH_TIMEOUT_SEC = 5.0
@@ -49,8 +55,8 @@ _CV_FETCH_TIMEOUT_SEC = 5.0
 # Minimum length for an extraction to count as "meaningful" content.
 _MIN_CV_LEN = 30
 
-_UNREADABLE_WARNING = (
-    "Couldn't read the uploaded CV file — proceeding with limited candidate info."
+UNREADABLE_WARNING = (
+    "The resume could not be read. The questions use only what is known without it."
 )
 
 # Map common document MIME types to the file suffix markitdown keys conversion on.
@@ -169,6 +175,10 @@ def _decode_data_url(cv_url: str) -> tuple[bytes, str] | None:
         return None
 
 
+def _cv_origins() -> set[str]:
+    return {o.strip().rstrip("/") for o in get_settings().cv_origins.split(",") if o.strip()}
+
+
 def _is_fetchable_url(url: str) -> bool:
     """SSRF guard for the user-supplied CV URL.
 
@@ -179,6 +189,8 @@ def _is_fetchable_url(url: str) -> bool:
     DNS resolution); pair with network egress policy for defence in depth. A
     refused URL degrades exactly like an unreachable one (caller falls back to
     treating the input as pasted text).
+
+    With ``CV_ORIGINS`` set, those places are allowed and no others.
     """
     import ipaddress
     from urllib.parse import urlsplit
@@ -187,6 +199,8 @@ def _is_fetchable_url(url: str) -> bool:
         parts = urlsplit(url)
     except ValueError:
         return False
+    if origins := _cv_origins():
+        return f"{parts.scheme}://{parts.netloc}" in origins
     if parts.scheme not in ("http", "https"):
         return False
     host = (parts.hostname or "").strip("[]").lower()
@@ -273,7 +287,7 @@ async def _extract_from_bytes(data: bytes, mime: str, deps: Deps) -> tuple[str, 
     if text:
         return text, []
 
-    return "", [_UNREADABLE_WARNING]
+    return "", [UNREADABLE_WARNING]
 
 
 async def extract_cv_text(cv_url: str, deps: Deps) -> tuple[str, list[str]]:
@@ -286,7 +300,8 @@ async def extract_cv_text(cv_url: str, deps: Deps) -> tuple[str, list[str]]:
       the URL string itself as the document text (offline-tolerant, no warning);
     * anything else  -> the paste path: return the text verbatim, no parsing.
 
-    Best-effort and never raises.
+    Best-effort. With ``CV_ORIGINS`` set, a link is never used as text: a file that
+    cannot be fetched raises :class:`CvUnavailableError`, an unreadable one is empty.
     """
     if not cv_url:
         return "", []
@@ -302,12 +317,14 @@ async def extract_cv_text(cv_url: str, deps: Deps) -> tuple[str, list[str]]:
     if stripped.lower().startswith(("http://", "https://")) and "\n" not in stripped:
         fetched = await _fetch_url_bytes(stripped)
         if fetched is None:
+            if _cv_origins():
+                raise CvUnavailableError("The CV could not be fetched")
             # Fetch failed: the URL string is still a meaningful pointer. Preserve
             # the legacy behaviour the offline prep test depends on (no warning).
             return cv_url, []
         data, content_type = fetched
         text, warnings = await _extract_from_bytes(data, content_type, deps)
-        if text:
+        if text or _cv_origins():
             return text, warnings
         # Couldn't parse the fetched bytes: fall back to the URL as the pointer.
         return cv_url, warnings

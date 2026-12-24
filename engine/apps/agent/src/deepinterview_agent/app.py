@@ -23,7 +23,10 @@ def create_app() -> FastAPI:
     # Sync Settings (.env + env) into the tracer + Sentry/Langfuse once per
     # process. Idempotent; a no-op for hosted providers without keys, while
     # local JSONL tracing works out of the box (TRACE_ENABLED=0 disables).
-    init_observability(get_settings())
+    settings = get_settings()
+    init_observability(settings)
+    if settings.engine_database_url and not settings.internal_api_secret:
+        raise RuntimeError("INTERNAL_API_SECRET is required when ENGINE_DATABASE_URL is set")
 
     app = FastAPI(title="DeepInterview Agent API")
 
@@ -31,20 +34,15 @@ def create_app() -> FastAPI:
     async def health() -> dict[str, bool]:
         return {"ok": True}
 
-    # Write/compute routers are gated by the optional internal secret (a no-op
-    # unless INTERNAL_API_SECRET is set). The session router is included WITHOUT
-    # the gate because it also serves the capability-guarded GET read path; its
-    # live-result write carries the dependency on the route itself.
+    # Every router with interview data is gated by the internal secret (a no-op
+    # unless INTERNAL_API_SECRET is set).
     guarded = [Depends(require_internal_secret)]
     app.include_router(prep_api.router, dependencies=guarded)
     app.include_router(score_api.router, dependencies=guarded)
     app.include_router(coach_api.router, dependencies=guarded)
     app.include_router(kb_api.router, dependencies=guarded)
-    app.include_router(session_api.router)
-    # Trace viewer (read-only): list + detail over the local JSONL trace store.
-    # Unguarded like the session GET — trace files hold lengths/metadata, and
-    # prompt text only when TRACE_INCLUDE_PROMPTS=1.
-    app.include_router(traces_api.router)
+    app.include_router(session_api.router, dependencies=guarded)
+    app.include_router(traces_api.router, dependencies=guarded)
     return app
 
 

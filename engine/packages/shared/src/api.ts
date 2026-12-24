@@ -15,11 +15,18 @@ export const PrepRequestSchema = z.object({
   // Skills to test for the job, in order. Empty means a practice interview.
   skills: z.array(z.string()).default([]),
   questions_per_skill: z.number().int().default(2),
+  // The caller's own id for the session. Makes the request safe to repeat.
+  session_id: z.string().optional(),
+  // Known facts. Without them the model reads them from the CV and the JD.
+  candidate_name: z.string().optional(),
+  job_title: z.string().optional(),
 });
 export type PrepRequest = z.infer<typeof PrepRequestSchema>;
 
 export const PrepResponseSchema = z.object({
   session_id: z.string(),
+  // "prep" means that another request is still preparing this session.
+  status: z.enum(["prep", "ready", "rejected", "error"]),
 });
 export type PrepResponse = z.infer<typeof PrepResponseSchema>;
 

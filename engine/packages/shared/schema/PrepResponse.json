@@ -4,9 +4,19 @@
   "properties": {
     "session_id": {
       "type": "string"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "prep",
+        "ready",
+        "rejected",
+        "error"
+      ]
     }
   },
   "required": [
-    "session_id"
+    "session_id",
+    "status"
   ]
 }

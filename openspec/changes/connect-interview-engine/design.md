@@ -30,7 +30,7 @@ See proposal.md for the motivation. Facts that shape the approach, read in the c
 
 **4. The resume travels as a link.** The API sends the existing 5-minute read link. Sending the file inside the request was rejected because the engine accepts about 1.5 MB and resumes may have 5 MB. A new engine setting lists the only addresses it may fetch from, which is stricter in production and allows the local storage server in tests. With a session from us, a failed fetch is an error to retry, and the link is never used as text.
 
-**5. The engine greets by the account name.** `PrepRequest` gets an optional `candidate_name`. Otherwise the model guesses the name from the resume and may invent one when the resume is unreadable.
+**5. The engine greets by the account name and the job's title.** `PrepRequest` gets an optional `candidate_name` and `job_title`. Otherwise the model guesses both and may invent a name when the resume is unreadable.
 
 **6. Our API gives out the call.** `POST /interviews/:id/call` checks owner, consent, recording and preparation, then returns the LiveKit address and a token: room `interview-<id>`, 10 minutes to join, microphone only, no data messages, at most one candidate, and the interviewer's start settings. A second tab replaces the first.
 
@@ -59,7 +59,7 @@ See proposal.md for the motivation. Facts that shape the approach, read in the c
 - [The database trigger is easy to overlook] -> It has its own tests, and README.md names it.
 - [We change engine files, which makes later updates from upstream harder] -> Changes are few, optional where possible, and listed in the engine's `NOTICE`.
 - [That an interviewer alone does not keep a room open is read from LiveKit's code, not its documentation] -> Task 3.4 proves it against the real server before anything depends on it.
-- [Tests run LiveKit in WSL, where sound over UDP may not reach Windows] -> LiveKit can use TCP. If that fails too, the stack runs LiveKit's Windows version.
+- [Tests run LiveKit in WSL, where sound over UDP may not reach Windows] -> It does not, over UDP or TCP. On Windows the stack runs LiveKit's Windows version.
 - [Consent text needs legal review] -> The new version is a draft, like the first.
 
 ## Migration Plan

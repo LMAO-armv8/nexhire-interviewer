@@ -5,11 +5,15 @@ and post pipelines. :class:`MemoryRepository` is the default (a process-wide
 singleton so a session written during ``POST /api/prep`` is visible to later
 reads in the same process). :class:`SupabaseRepository` persists to the
 ``public.sessions`` table (see ``supabase/migrations/0001_init.sql``) and
-lazy-imports the ``supabase`` SDK.
+lazy-imports the ``supabase`` SDK. :class:`PostgresRepository` persists to
+``engine.sessions`` with a login of its own and lazy-imports ``asyncpg``.
 """
 
 from __future__ import annotations
 
+import asyncio
+import json
+import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 from uuid import uuid4
@@ -24,6 +28,14 @@ if TYPE_CHECKING:
 log = get_logger(__name__)
 
 
+# An attempt to prepare that takes longer has died. Another request may start again.
+_PREP_LIMIT_SEC = 180
+
+
+class SessionRefusedError(Exception):
+    """The store does not accept a session with this id."""
+
+
 def _new_session_id() -> str:
     return f"sess_{uuid4().hex}"
 
@@ -33,6 +45,13 @@ class SessionRepository(Protocol):
     """Storage contract for interview sessions."""
 
     async def create_session(self, req: PrepRequest) -> str: ...
+
+    async def claim_session(self, session_id: str) -> bool:
+        """Start preparing a session with the caller's id.
+
+        False when it is prepared, or when another request is preparing it.
+        """
+        ...
 
     async def save_context(self, session_id: str, ctx: InterviewContext) -> None: ...
 
@@ -75,6 +94,7 @@ class _SessionRow:
     answers: list[dict] = field(default_factory=list)
     progress: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    claimed_at: float = 0.0
 
 
 class MemoryRepository:
@@ -95,6 +115,17 @@ class MemoryRepository:
             language_mode=req.language_mode.model_dump(),
         )
         return session_id
+
+    async def claim_session(self, session_id: str) -> bool:
+        row = self._rows.get(session_id)
+        now = time.monotonic()
+        if row is not None and (
+            row.context is not None
+            or (row.status == "prep" and now - row.claimed_at < _PREP_LIMIT_SEC)
+        ):
+            return False
+        self._rows[session_id] = _SessionRow(id=session_id, claimed_at=now)
+        return True
 
     async def save_context(self, session_id: str, ctx: InterviewContext) -> None:
         row = self._require(session_id)
@@ -156,6 +187,7 @@ class MemoryRepository:
             prep_warnings=list(row.warnings),
             context=context,
             scorecard=scorecard,
+            transcript=list(row.transcript or []),
         )
 
     # --- test / inspection helpers (not part of the protocol) ----------------
@@ -211,6 +243,9 @@ class SupabaseRepository:
         }
         await self._exec(lambda: self._table().insert(payload).execute())
         return session_id
+
+    async def claim_session(self, session_id: str) -> bool:
+        raise SessionRefusedError("The Supabase store creates its own session ids")
 
     async def save_context(self, session_id: str, ctx: InterviewContext) -> None:
         await self._update(session_id, {"context": ctx.model_dump()})
@@ -281,7 +316,7 @@ class SupabaseRepository:
         def _build() -> Any:
             return (
                 self._table()
-                .select("id,status,progress,prep_warnings,context,scorecard")
+                .select("id,status,progress,prep_warnings,context,scorecard,transcript")
                 .eq("id", session_id)
                 .limit(1)
                 .execute()
@@ -303,10 +338,123 @@ class SupabaseRepository:
             prep_warnings=list(row.get("prep_warnings") or []),
             context=context,
             scorecard=scorecard,
+            transcript=list(row.get("transcript") or []),
         )
 
     async def _update(self, session_id: str, values: dict[str, Any]) -> None:
         await self._exec(lambda: self._table().update(values).eq("id", session_id).execute())
+
+
+class PostgresRepository:
+    """Persist sessions to ``engine.sessions``. Ids always come from the caller."""
+
+    def __init__(self, url: str) -> None:
+        self._url = url
+        self._pool: Any | None = None
+        self._opening = asyncio.Lock()
+
+    async def _connect(self) -> Any:
+        import asyncpg
+
+        async def init(connection: Any) -> None:
+            await connection.set_type_codec(
+                "jsonb", encoder=json.dumps, decoder=json.loads, schema="pg_catalog"
+            )
+
+        async with self._opening:
+            if self._pool is None:
+                # No idle connections, and no prepared statements, which a
+                # transaction pooler cannot keep.
+                self._pool = await asyncpg.create_pool(
+                    self._url, init=init, min_size=0, max_size=5, statement_cache_size=0
+                )
+        return self._pool
+
+    async def _fetch(self, query: str, *args: Any) -> Any:
+        return await (await self._connect()).fetchrow(query, *args)
+
+    async def create_session(self, req: PrepRequest) -> str:
+        raise SessionRefusedError("session_id is required")
+
+    async def claim_session(self, session_id: str) -> bool:
+        import asyncpg
+
+        try:
+            row = await self._fetch(
+                """insert into engine.sessions as s (id) values ($1)
+                on conflict (id) do update
+                  set status = 'prep', progress = '[]', prep_warnings = '[]', updated_at = now()
+                  where s.context is null
+                    and (s.status <> 'prep' or s.updated_at < now() - $2 * interval '1 second')
+                returning id""",
+                session_id,
+                _PREP_LIMIT_SEC,
+            )
+        except (asyncpg.RaiseError, asyncpg.DataError) as exc:
+            raise SessionRefusedError(str(exc)) from exc
+        return row is not None
+
+    async def save_context(self, session_id: str, ctx: InterviewContext) -> None:
+        await self._update(session_id, "context = $2", ctx.model_dump())
+
+    async def load_context(self, session_id: str) -> InterviewContext | None:
+        view = await self.get_session_view(session_id)
+        return view.context if view else None
+
+    async def update_status(self, session_id: str, status: str) -> None:
+        await self._update(session_id, "status = $2", status)
+
+    async def append_answer(self, session_id: str, a: AnswerRecord) -> None:
+        await self._update(
+            session_id,
+            "context = jsonb_set(context, '{answers}', (context -> 'answers') || $2)",
+            [a.model_dump()],
+        )
+
+    async def save_scorecard(self, session_id: str, sc: ScoreCard) -> None:
+        await self._update(session_id, "scorecard = $2", sc.model_dump())
+
+    async def save_transcript(self, session_id: str, turns: list[dict]) -> None:
+        await self._update(session_id, "transcript = $2", list(turns))
+
+    async def save_coach_transcript(self, session_id: str, turns: list[dict]) -> None:
+        raise NotImplementedError("Job interviews have no study coach")
+
+    async def mark_progress(self, session_id: str, step: str) -> None:
+        await self._add(session_id, "progress", [step])
+
+    async def add_warnings(self, session_id: str, warnings: list[str]) -> None:
+        await self._add(session_id, "prep_warnings", warnings)
+
+    async def get_session_view(self, session_id: str) -> SessionView | None:
+        import asyncpg
+
+        try:
+            row = await self._fetch(
+                """select status, progress, prep_warnings, context, scorecard,
+                coalesce(transcript, '[]') as transcript
+                from engine.sessions where id = $1""",
+                session_id,
+            )
+        except asyncpg.DataError:
+            return None  # not one of our ids
+        return row and SessionView(session_id=session_id, **row)
+
+    async def _add(self, session_id: str, column: str, items: list[str]) -> None:
+        for item in dict.fromkeys(items):
+            await self._update(
+                session_id,
+                f"{column} = case when {column} @> $2 then {column} else {column} || $2 end",
+                [item],
+            )
+
+    async def _update(self, session_id: str, change: str, value: Any) -> None:
+        """Changes nothing when the session was deleted meanwhile."""
+        await (await self._connect()).execute(
+            f"update engine.sessions set {change}, updated_at = now() where id = $1",
+            session_id,
+            value,
+        )
 
 
 # Module-wide singleton so MemoryRepository state survives across build_deps() calls.
@@ -314,7 +462,9 @@ _MEMORY_REPO = MemoryRepository()
 
 
 def get_repository(settings: Settings) -> SessionRepository:
-    """Return a repository: Supabase if fully configured, else the memory singleton."""
+    """Return a repository: PostgreSQL or Supabase if configured, else the memory singleton."""
+    if settings.engine_database_url:
+        return PostgresRepository(settings.engine_database_url)
     if settings.supabase_url and settings.supabase_service_role_key:
         return SupabaseRepository(settings.supabase_url, settings.supabase_service_role_key)
     if settings.supabase_url or settings.supabase_service_role_key:

@@ -32,7 +32,7 @@ _MIN_QUESTIONS = 4
 _MAX_QUESTIONS = 12
 
 # Minimum meaningful lengths (after stripping) per input kind.
-_MIN_LEN_CV = 30
+MIN_LEN_CV = 30
 _MIN_LEN_JD = 30
 _MIN_LEN_COMPANY = 2
 
@@ -201,7 +201,7 @@ def validate_prep_inputs(
     warnings: list[str] = []
 
     cv_input = cv_text if cv_text is not None else req.cv_url
-    cv_ok, cv_reason = assess_text(cv_input, kind="cv", min_len=_MIN_LEN_CV)
+    cv_ok, cv_reason = assess_text(cv_input, kind="cv", min_len=MIN_LEN_CV)
     jd_ok, jd_reason = assess_text(req.jd_text, kind="jd", min_len=_MIN_LEN_JD)
     company_ok, company_reason = assess_text(
         req.company, kind="company", min_len=_MIN_LEN_COMPANY

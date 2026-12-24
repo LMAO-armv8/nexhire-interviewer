@@ -1,16 +1,19 @@
 """``POST /api/prep`` — kick off the prep pipeline for a CV + JD + company.
 
-Returns immediately with a ``session_id`` (status ``prep``); the heavy pipeline
-runs in a FastAPI ``BackgroundTask`` and the client polls ``GET /api/session/{id}``
-for progress + the final context. (Under Starlette's ``TestClient`` the background
-task runs to completion before the response is returned.)
+Answers when the pipeline has finished, with the ``session_id`` and its status.
+Work after the answer would stop on a host that sleeps between requests.
+
+A caller may choose the ``session_id``. Then the request is safe to repeat: a
+prepared session is returned as it is, and ``prep`` means that another request is
+still working on it.
 """
 
 from __future__ import annotations
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException
+from fastapi import APIRouter, HTTPException
 
 from ..core.deps import build_deps
+from ..core.persistence.repository import SessionRefusedError
 from ..core.validation import skill_list_problem
 from ..prep import run_prep_for_session
 from ..shared_models import PrepRequest, PrepResponse
@@ -27,7 +30,7 @@ _MAX_COMPANY_LEN = 500
 
 
 @router.post("/api/prep", response_model=PrepResponse)
-async def prep(req: PrepRequest, background_tasks: BackgroundTasks) -> PrepResponse:
+async def prep(req: PrepRequest) -> PrepResponse:
     if (
         len(req.cv_url) > _MAX_CV_URL_LEN
         or len(req.jd_text) > _MAX_JD_LEN
@@ -37,6 +40,18 @@ async def prep(req: PrepRequest, background_tasks: BackgroundTasks) -> PrepRespo
     if problem := skill_list_problem(req):
         raise HTTPException(status_code=422, detail=problem)
     deps = build_deps()
-    session_id = await deps.repo.create_session(req)
-    background_tasks.add_task(run_prep_for_session, session_id, req, deps)
-    return PrepResponse(session_id=session_id)
+    if req.session_id:
+        session_id = req.session_id
+        try:
+            claimed = await deps.repo.claim_session(session_id)
+        except SessionRefusedError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+    else:
+        session_id = await deps.repo.create_session(req)
+        claimed = True
+    if claimed:
+        await run_prep_for_session(session_id, req, deps)
+    view = await deps.repo.get_session_view(session_id)
+    # A session with questions is prepared, whatever happened to it later.
+    status = "ready" if view and view.context else view.status if view else "error"
+    return PrepResponse(session_id=session_id, status=status)

@@ -116,7 +116,7 @@ def test_unreadable_document_warns_and_returns_empty(monkeypatch) -> None:
 
     assert text == ""
     assert len(warnings) == 1
-    assert "Couldn't read" in warnings[0]
+    assert "could not be read" in warnings[0]
 
 
 def _prep_request(cv_url: str) -> PrepRequest:

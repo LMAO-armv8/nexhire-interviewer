@@ -52,3 +52,5 @@ class SessionView(BaseModel):
     # "complete"). Surfaced here so the web report can read it through the agent
     # API — no Supabase/RLS/auth on the read path (OSS runs without sign-in).
     scorecard: ScoreCard | None = None
+    # What was said so far, so that a new worker can continue the interview.
+    transcript: list[dict] = Field(default_factory=list)

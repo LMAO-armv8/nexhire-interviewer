@@ -8,7 +8,7 @@ import type { Recording } from '../domain/recording.js'
 
 interface InterviewRow {
   id: string; status: InterviewStatus; organization_name: string; text_version: string | null; given_at: Date | null
-  withdrawn_at: Date | null; files_deleted_at: Date | null
+  withdrawn_at: Date | null; files_deleted_at: Date | null; uploads_until: Date | null
 }
 interface RecordingRow {
   id: string; interview_id: string; segment: number; content_type: RecordingContentType
@@ -25,7 +25,7 @@ export class PostgresInterviewRepository implements InterviewRepository {
 
   async find(actor: Actor, interviewId: string): Promise<InterviewRecord | null> {
     const [row] = await this.db.asUser(actor, (query) => query<InterviewRow>(
-      `select i.id, i.status, o.name as organization_name, c.text_version, c.given_at, i.withdrawn_at, i.files_deleted_at
+      `select i.id, i.status, o.name as organization_name, c.text_version, c.given_at, i.withdrawn_at, i.files_deleted_at, i.uploads_until
        from public.interviews i
        join public.organizations o on o.id = i.organization_id
        left join public.interview_consents c on c.interview_id = i.id
@@ -34,7 +34,7 @@ export class PostgresInterviewRepository implements InterviewRepository {
     return {
       id: row.id, status: row.status, organizationName: row.organization_name,
       consent: row.text_version !== null && row.given_at !== null ? { version: row.text_version, givenAt: row.given_at } : null,
-      withdrawnAt: row.withdrawn_at, filesDeletedAt: row.files_deleted_at,
+      withdrawnAt: row.withdrawn_at, filesDeletedAt: row.files_deleted_at, uploadsUntil: row.uploads_until,
     }
   }
 

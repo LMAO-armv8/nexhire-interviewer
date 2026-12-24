@@ -15,15 +15,19 @@ import pytest
 
 pytest.importorskip("livekit.plugins.groq")
 
-from aiohttp import ClientSession, web  # noqa: E402
-from livekit import rtc  # noqa: E402
-from livekit.agents import APIConnectOptions, llm  # noqa: E402
-from livekit.plugins import groq  # noqa: E402
+from aiohttp import ClientSession, web
+from livekit import rtc
+from livekit.agents import APIConnectOptions, llm
+from livekit.plugins import groq
 
-from deepinterview_agent import worker  # noqa: E402
-from deepinterview_agent.core.adapters.llm import get_llm  # noqa: E402
-from deepinterview_agent.core.config import Settings  # noqa: E402
-from deepinterview_agent.groq_tts import MAX_CHARS, LimitedSentenceTokenizer, split_text  # noqa: E402
+from deepinterview_agent import worker
+from deepinterview_agent.core.adapters.llm import get_llm
+from deepinterview_agent.core.config import Settings
+from deepinterview_agent.groq_tts import (
+    MAX_CHARS,
+    LimitedSentenceTokenizer,
+    split_text,
+)
 
 LONG = (
     "I can see on your resume that you rebuilt the payments service at your last company, "
@@ -118,7 +122,7 @@ async def _talk_to_groq() -> None:
         if not b.get("stream"):
             seen["prep"] = b
             return web.json_response({"id": "1", "object": "chat.completion", "created": 1, "model": b["model"],
-                "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": '{"session_id": "s1"}'}}]})
+                "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": '{"session_id": "s1", "status": "ready"}'}}]})
         seen["live"] = b
         res = web.StreamResponse(headers={"content-type": "text/event-stream"})
         await res.prepare(req)

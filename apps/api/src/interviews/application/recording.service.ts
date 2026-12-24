@@ -27,11 +27,12 @@ export class RecordingService {
   }
 
   async open(actor: Actor, id: string, ip: string | null): Promise<RecordingSegment[]> {
-    const { status } = await this.access.load(actor, id)
+    const { status, uploadsUntil } = await this.access.load(actor, id)
     const now = new Date()
+    const over = status === 'COMPLETED' && (uploadsUntil === null || uploadsUntil <= now)
     const recordings = await Promise.all((await this.interviews.recordings(actor, id)).map(async (recording) => {
       if (status === 'WITHDRAWN' || isExpired(recording, now)) return { recording, state: 'DELETED' as const }
-      const joined = await this.joinIfDone(recording, status === 'COMPLETED', now)
+      const joined = await this.joinIfDone(recording, over, now)
       if (joined.joinedParts === null) return { recording: joined, state: 'PROCESSING' as const }
       return { recording: joined, state: joined.joinedParts === 0 ? 'EMPTY' as const : 'READY' as const }
     }))

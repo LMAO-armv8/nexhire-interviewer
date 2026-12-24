@@ -58,6 +58,8 @@ class InterviewUserdata:
     transcript: list[dict] = field(default_factory=list)
     # Leveled interviews: the question whose silence was already questioned once.
     silent_question_id: str = ""
+    # The interview was ended on purpose, not by a fault.
+    ended: bool = False
 
 
 def current_question(ud: InterviewUserdata) -> PlannedQuestion | None:
