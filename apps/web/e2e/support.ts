@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import AxeBuilder from '@axe-core/playwright'
 import { type Browser, expect, type Page } from '@playwright/test'
 import { type Client, linkFromMail, PASSWORD, uniqueEmail } from '../../api/test/support/helpers.js'
@@ -50,14 +52,31 @@ export const steadyCamera = () => {
     let n = 0
     setInterval(() => { draw.fillStyle = `hsl(${n++ * 7}, 80%, 50%)`; draw.fillRect(0, 0, 640, 360) }, 66)
     const audio = new AudioContext()
-    const tone = new OscillatorNode(audio)
+    const tone = new OscillatorNode(audio, { frequency: 800 })
     const sound = audio.createMediaStreamDestination()
-    tone.connect(sound)
+    // A quiet hum that never stops. Questions of the interviewer are a tone of 440 Hz.
+    tone.connect(new GainNode(audio, { gain: 0.05 })).connect(sound)
     tone.start()
     const stream = new MediaStream([...canvas.captureStream(15).getTracks(), ...sound.stream.getTracks()])
-    Object.assign(window, { camera: stream })
+    Object.assign(window, { camera: stream, audio, sound })
     return stream
   }
+}
+
+const speech = readFileSync(resolve(import.meta.dirname, '../../../engine/apps/agent/tests/speech.wav')).toString('base64')
+/** Says a sentence of about 4 seconds into the microphone of `steadyCamera`. */
+export const speak = (page: Page) => page.evaluate(async (data) => {
+  const { audio, sound } = window as never as { audio: AudioContext; sound: AudioNode }
+  const buffer = await audio.decodeAudioData(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)).buffer)
+  const source = new AudioBufferSourceNode(audio, { buffer })
+  source.connect(sound)
+  source.start()
+  await new Promise((r) => source.addEventListener('ended', r))
+}, speech)
+
+export async function finish(page: Page) {
+  await page.getByRole('button', { name: 'Finish the interview' }).click()
+  await page.getByRole('button', { name: 'Finish now' }).click()
 }
 
 export async function pageFor(browser: Browser, client: Client, path: string, setup?: () => void): Promise<Page> {

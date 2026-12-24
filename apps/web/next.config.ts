@@ -3,6 +3,8 @@ import type { NextConfig } from 'next'
 const api = process.env.API_INTERNAL_URL ?? 'http://127.0.0.1:4000'
 // Recordings go straight between the browser and storage. The default is the local test server.
 const storage = process.env.STORAGE_ORIGIN ?? 'http://127.0.0.1:54326'
+// LiveKit Cloud also uses addresses of its regions, so allow them all: 'wss://*.livekit.cloud https://*.livekit.cloud'.
+const calls = process.env.LIVEKIT_ORIGINS ?? 'ws://127.0.0.1:54327 http://127.0.0.1:54327'
 const dev = process.env.NODE_ENV === 'development'
 
 const csp = [
@@ -13,12 +15,14 @@ const csp = [
   "img-src 'self' data:",
   "font-src 'self'",
   `media-src 'self' ${storage}`,
-  `connect-src 'self' ${storage}${dev ? ' ws:' : ''}`,
+  `connect-src 'self' ${storage} ${calls}${dev ? ' ws:' : ''}`,
   "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'",
 ].join('; ')
 
 const config: NextConfig = {
   poweredByHeader: false,
+  // Preparing and scoring can take minutes. A little longer than the API waits for the engine.
+  experimental: { proxyTimeout: 250_000 },
   // Same-origin API access keeps session cookies first-party and avoids CORS.
   rewrites: () => Promise.resolve([{ source: '/api/v1/:path*', destination: `${api}/api/v1/:path*` }]),
   headers: () => Promise.resolve([{

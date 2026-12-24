@@ -42,7 +42,25 @@ export async function newInterview(candidateUserId: string, organizationId: stri
 export const applicationOf = async (interviewId: string): Promise<string> =>
   (await admin.query('select application_id from public.interviews where id = $1', [interviewId])).rows[0].application_id
 
-/** Ends an interview and stores a result, as the engine connection will do. */
+/** An approved interview with a real resume in storage, through the API. */
+export async function approvedInterview(recruiter: Signed, candidate: Signed, organizationId: string, resume = pdf()): Promise<{ id: string; application: string; folder: string }> {
+  const job = (await recruiter.client.post('/jobs', { organizationId, ...JOB })).body.id
+  const application = (await applyWith(candidate.client, job, resume)).body.id
+  const id = (await recruiter.client.post(`/applications/${application}/approval`)).body.interviewId
+  return { id, application, folder: `resumes/${job}/` }
+}
+
+/** Takes the only file in a folder away, and returns how to put it back. */
+export async function takeAway(folder: string): Promise<() => Promise<void>> {
+  const [path] = await stored(folder)
+  const { STORAGE_ENDPOINT, STORAGE_BUCKET } = env
+  const file = `${STORAGE_ENDPOINT}/storage/v1/b/${STORAGE_BUCKET}/o/${encodeURIComponent(path!)}`
+  const body = await (await fetch(`${file}?alt=media`)).arrayBuffer()
+  await fetch(file, { method: 'DELETE' })
+  return async () => { await fetch(`${STORAGE_ENDPOINT}/upload/storage/v1/b/${STORAGE_BUCKET}/o?uploadType=media&name=${encodeURIComponent(path!)}`, { method: 'POST', body }) }
+}
+
+/** Ends an interview and stores a result, as the trigger on the engine's data does. */
 export async function scoreInterview(interviewId: string, assessment: Assessment): Promise<void> {
   await admin.query(`update public.interviews set status = 'COMPLETED', completed_at = now() where id = $1`, [interviewId])
   const { rows } = await admin.query('select app_private.save_interview_result($1, $2) as saved', [interviewId, JSON.stringify(assessment)])

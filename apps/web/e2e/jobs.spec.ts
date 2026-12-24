@@ -2,25 +2,27 @@ import { readFileSync } from 'node:fs'
 import { expect, type Page, test } from '@playwright/test'
 import { assessment, unfinished } from '../../api/test/support/assessment.js'
 import { admin, newCandidate, PASSWORD, uniqueEmail } from '../../api/test/support/helpers.js'
-import { addApplicants, applyWith, JOB, newOrganization, newRecruiter, pdf, scoreInterview, setUpStaff } from '../../api/test/support/interviews.js'
-import { accessible, mailLink, pageFor, register, shot, signIn, steadyCamera, WEB } from './support.js'
+import { answerCount, startEngine } from '../../api/test/support/engine.js'
+import { addApplicants, applyWith, JOB, newOrganization, newRecruiter, pdf, setUpStaff } from '../../api/test/support/interviews.js'
+import { accessible, mailLink, pageFor, register, shot, signIn, speak, steadyCamera, WEB } from './support.js'
 
 let recruiter: Awaited<ReturnType<typeof newRecruiter>>
 let organization: string
+let engine: Awaited<ReturnType<typeof startEngine>>
 
 test.beforeAll(async () => {
   const boss = await setUpStaff()
   organization = await newOrganization(boss, 'Acme')
-  recruiter = await newRecruiter(boss, organization)
+  ;[recruiter, engine] = await Promise.all([newRecruiter(boss, organization), startEngine()])
 })
-test.afterAll(() => admin.end())
+test.afterAll(() => Promise.all([admin.end(), engine.stop()]))
 
 const newJob = async (title = JOB.title): Promise<string> => (await recruiter.client.post('/jobs', { organizationId: organization, ...JOB, title })).body.id
 const resume = (name: string, buffer: Buffer) => ({ name, mimeType: 'application/pdf', buffer })
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
 
 test('the whole path: job, application, approval, interview, score, ranking', async ({ browser }) => {
-  test.setTimeout(120_000)
+  test.setTimeout(240_000)
   // The recruiter creates a job.
   const staff = await pageFor(browser, recruiter.client, '/admin/dashboard')
   await expect(staff.getByText('No jobs yet.')).toBeVisible()
@@ -32,7 +34,7 @@ test('the whole path: job, application, approval, interview, score, ranking', as
   await form.getByRole('button', { name: 'Create job' }).click()
   await expect(form.getByText('A skill is listed twice.')).toBeVisible()
   await accessible(staff)
-  await form.getByLabel('Skills to test').fill('SQL\nPython\nSystem design')
+  await form.getByLabel('Skills to test').fill('SQL\nPython')
   await shot(staff, 'job-form')
   await form.getByRole('button', { name: 'Create job' }).click()
   await expect(staff.getByRole('heading', { name: 'Data engineer' })).toBeVisible()
@@ -107,23 +109,41 @@ test('the whole path: job, application, approval, interview, score, ranking', as
   await mail.getByRole('checkbox').check()
   await mail.getByRole('button', { name: 'I agree, continue' }).click()
   await mail.getByRole('button', { name: 'Start the interview' }).click()
-  await expect(mail.getByText('Recording is on')).toBeVisible()
-  await mail.waitForTimeout(4000)
-  await mail.getByRole('button', { name: 'Finish the interview' }).click()
-  await expect(mail.getByRole('heading', { name: 'Thank you' })).toBeVisible()
-  await staff.reload()
-  await expect(staff.getByText('Interview: waiting for a score.')).toBeVisible()
-
-  // The score comes from the engine later. The recruiter sees the reasons above the recording.
+  await expect(mail.getByText('Your interviewer is here.')).toBeVisible({ timeout: 40_000 })
   const { rows: [{ id }] } = await admin.query('select i.id from public.interviews i join public.candidates c on c.id = i.candidate_id join public.users u on u.id = c.user_id where u.email = $1', [email])
-  await scoreInterview(id, assessment)
+  const answer = async (n: number) => {
+    // The interviewer speaks first.
+    await mail.waitForTimeout(4000)
+    await speak(mail)
+    await expect.poll(() => answerCount(id), { timeout: 20_000 }).toBe(n)
+  }
+  await answer(1)
+  await answer(2)
+  await mail.reload()
+  await mail.getByRole('button', { name: 'Continue the interview' }).click()
+  await expect(mail.getByText('Your interviewer is here.')).toBeVisible({ timeout: 40_000 })
+  await answer(3)
+  await staff.reload()
+  await expect(staff.getByRole('button', { name: 'Score now' })).toHaveCount(0)
+  await mail.waitForTimeout(4000)
+  await speak(mail)
+
+  // After the last answer the interviewer says goodbye, and the page ends the interview by itself.
+  await expect(mail.getByRole('heading', { name: 'Thank you' })).toBeVisible({ timeout: 30_000 })
+
+  // The score arrives by itself. The recruiter sees the reasons above the recording.
+  await expect(async () => {
+    await staff.reload()
+    await expect(staff.getByText('Interview: scored.')).toBeVisible({ timeout: 2000 })
+  }).toPass({ timeout: 30_000 })
   await staff.getByRole('link', { name: 'Back to Data engineer' }).click()
   const row = staff.getByRole('row', { name: /Asha Rao/ })
   await expect(row.getByRole('cell').first()).toHaveText('1')
-  await expect(row).toContainText(`${assessment.score}`)
+  const score = await row.getByRole('cell').nth(2).innerText()
+  expect(Number(score)).toBeGreaterThan(0)
   await row.getByRole('link').click()
-  await expect(staff.getByText('Level reached: Advanced.')).toBeVisible()
-  await expect(staff.getByRole('region', { name: 'Reasons table' }).getByRole('row')).toHaveCount(7)
+  await expect(staff.getByText('Level reached: Expert.')).toBeVisible()
+  await expect(staff.getByRole('region', { name: 'Reasons table' }).getByRole('row')).toHaveCount(5)
   expect(await staff.getByRole('heading', { level: 2 }).allInnerTexts()).toEqual(['Candidate', 'Your decision', 'Score', 'Recording'])
   await staff.getByRole('button', { name: 'Open recording' }).click()
   await expect(staff.locator('video')).toBeVisible()
@@ -139,7 +159,7 @@ test('the whole path: job, application, approval, interview, score, ranking', as
   await expect(mail.getByRole('heading', { name: 'Your applications' })).toBeVisible()
   await expect(mail.getByText('Your interview is finished.')).toBeVisible()
   const seen = await mail.locator('main').innerText()
-  for (const secret of [String(assessment.score), 'Shortlisted', 'Advanced', 'core']) expect(seen).not.toContain(secret)
+  for (const secret of [score, 'Shortlisted', 'Expert', 'core']) expect(seen).not.toContain(secret)
   await shot(mail, 'candidate-applications')
   await mail.getByRole('button', { name: 'Withdraw application for Data engineer' }).click()
   await accessible(mail)

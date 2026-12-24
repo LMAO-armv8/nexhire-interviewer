@@ -3,25 +3,18 @@ import { EngineClient } from '@app/engine-client'
 import { decodeJwt } from 'jose'
 import { RoomServiceClient } from 'livekit-server-sdk'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { change, engine as engineDb, prepared, startEngine } from '../support/engine.js'
+import { addAnswers, change, engine as engineDb, prepared, startEngine } from '../support/engine.js'
 import { admin, type Client, env, newCandidate } from '../support/helpers.js'
-import { applicationOf, applyWith, JOB, newInterview, newOrganization, newRecruiter, otherApi, pdf, setUpStaff, stored, through } from '../support/interviews.js'
+import { applicationOf, approvedInterview, JOB, newInterview, newOrganization, newRecruiter, otherApi, pdf, setUpStaff, takeAway, through } from '../support/interviews.js'
 
 type Signed = Awaited<ReturnType<typeof newCandidate>>
 let asha: Signed, other: Signed, recA: Signed, recB: Signed, boss: Signed, org: string
 let engine: Awaited<ReturnType<typeof startEngine>>
 const rooms = new RoomServiceClient(env.LIVEKIT_URL!.replace('ws', 'http'), env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET)
 
-const newJob = async () => (await recA.client.post('/jobs', { organizationId: org, ...JOB })).body.id as string
 const consent = (id: string) => asha.client.post(`/interviews/${id}/consent`, { version: CURRENT_CONSENT.version })
-/** An approved interview with a real resume in storage. */
-async function applied(resume = pdf()): Promise<{ id: string; application: string; folder: string }> {
-  const job = await newJob()
-  const application = (await applyWith(asha.client, job, resume)).body.id
-  const id = (await recA.client.post(`/applications/${application}/approval`)).body.interviewId
-  return { id, application, folder: `resumes/${job}/` }
-}
-const agreed = async (resume = pdf()) => { const a = await applied(resume); await consent(a.id); return a }
+const applied = (resume?: Buffer<ArrayBuffer>) => approvedInterview(recA, asha, org, resume)
+const agreed = async (resume?: Buffer<ArrayBuffer>) => { const a = await applied(resume); await consent(a.id); return a }
 const prepare = (id: string, client: Client = asha.client) => client.post(`/interviews/${id}/prepare`)
 const call = (id: string, client: Client = asha.client) => client.post(`/interviews/${id}/call`)
 const record = (id: string) => asha.client.post(`/interviews/${id}/recording/segments`, { contentType: 'video/webm' })
@@ -63,15 +56,12 @@ describe('Preparing', () => {
   })
   it('can be tried again when the resume or the engine was not reachable', async () => {
     const { id, folder } = await agreed()
-    const [path] = await stored(folder)
-    const at = (action: string) => `${env.STORAGE_ENDPOINT}${action}${encodeURIComponent(path!)}`
-    const objects = `/storage/v1/b/${env.STORAGE_BUCKET}/o/`
-    await fetch(at(objects), { method: 'DELETE' })
+    const putBack = await takeAway(folder)
     expect((await prepare(id)).body).toEqual({ status: 'FAILED' })
     await otherApi(4110, { ENGINE_URL: 'http://127.0.0.1:9' }, async (base) => {
       expect((await prepare(id, through(asha.client, base))).body).toEqual({ status: 'FAILED' })
     })
-    await fetch(at(`/upload/storage/v1/b/${env.STORAGE_BUCKET}/o?uploadType=media&name=`), { method: 'POST', body: new Uint8Array(pdf()) })
+    await putBack()
     expect((await prepare(id)).body).toEqual({ status: 'READY' })
     expect((await asha.client.get(`/interviews/${id}`)).body.status).toBe('PENDING')
   })
@@ -171,10 +161,7 @@ describe('Score now', () => {
     const a = await agreed()
     await prepare(a.id)
     await record(a.id)
-    const { context } = await session(a.id)
-    const now = new Date().toISOString()
-    context.answers = context.plan.questions.slice(0, answers).map((q: { id: string }) => ({ question_id: q.id, transcript: 'First I look at the query plan.', started_at: now, ended_at: now, judgment: 'strong' }))
-    await change(a.id, { context: JSON.stringify(context) })
+    await addAnswers(a.id, answers)
     return a
   }
 

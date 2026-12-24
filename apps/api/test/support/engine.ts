@@ -17,6 +17,16 @@ export async function change(interviewId: string, changes: Record<string, unknow
   const columns = Object.keys(changes)
   await engine.query(`update engine.sessions set ${columns.map((c, i) => `${c} = $${i + 2}`).join(', ')} where id = $1`, [interviewId, ...Object.values(changes)])
 }
+/** Adds answers to an interview that the engine has prepared, as its worker does. */
+export async function addAnswers(interviewId: string, count: number): Promise<void> {
+  const { rows: [{ context }] } = await engine.query('select context from engine.sessions where id = $1', [interviewId])
+  const now = new Date().toISOString()
+  context.answers = context.plan.questions.slice(0, count).map((q: { id: string }) => ({ question_id: q.id, transcript: 'First I look at the query plan.', started_at: now, ended_at: now, judgment: 'strong' }))
+  await change(interviewId, { context: JSON.stringify(context) })
+}
+export const answerCount = async (interviewId: string): Promise<number> =>
+  (await engine.query(`select jsonb_array_length(context -> 'answers') as n from engine.sessions where id = $1`, [interviewId])).rows[0].n
+
 /** What the engine writes when scoring ends. */
 export const scored = (interviewId: string, assessment: Assessment) => change(interviewId, { status: 'complete', scorecard: JSON.stringify({ assessment }) })
 

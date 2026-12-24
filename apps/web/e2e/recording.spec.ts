@@ -4,8 +4,9 @@ import type { RecordingSegment } from '@app/contracts'
 import { type Browser, chromium, expect, type Page, test } from '@playwright/test'
 import ts from 'typescript'
 import { admin, newCandidate } from '../../api/test/support/helpers.js'
-import { applicationOf, newInterview, newOrganization, newRecruiter, setUpStaff } from '../../api/test/support/interviews.js'
-import { accessible, pageFor, shot, steadyCamera, WEB } from './support.js'
+import { startEngine } from '../../api/test/support/engine.js'
+import { applicationOf, approvedInterview, newOrganization, newRecruiter, setUpStaff } from '../../api/test/support/interviews.js'
+import { accessible, finish, pageFor, shot, steadyCamera, WEB } from './support.js'
 import { PartUploader, UploadRefused } from '../src/lib/recording/uploader.js'
 
 const wait = (seconds: number) => new Promise((r) => setTimeout(r, seconds * 1000))
@@ -17,16 +18,17 @@ test.use({ launchOptions: { args: [...devices, '--use-fake-ui-for-media-stream',
 let candidate: Awaited<ReturnType<typeof newCandidate>>
 let recruiter: typeof candidate
 let organization: string
+let engine: Awaited<ReturnType<typeof startEngine>>
 
 test.beforeAll(async () => {
   const boss = await setUpStaff()
   organization = await newOrganization(boss, 'Acme')
-  ;[candidate, recruiter] = await Promise.all([newCandidate(), newRecruiter(boss, organization)])
+  ;[candidate, recruiter, engine] = await Promise.all([newCandidate(), newRecruiter(boss, organization), startEngine()])
 })
-test.afterAll(() => admin.end())
+test.afterAll(() => Promise.all([admin.end(), engine.stop()]))
 
 const captures = (page: Page) => page.evaluate(() => (window as never as { captures: number }).captures)
-const interview = () => newInterview(candidate.id, organization)
+const interview = async () => (await approvedInterview(recruiter, candidate, organization)).id
 const candidatePage = (browser: Browser, id: string, setup?: () => void) => pageFor(browser, candidate.client, `/candidate/interviews/${id}`, setup)
 const recruiterPage = async (browser: Browser, id: string) => pageFor(browser, recruiter.client, `/admin/applications/${await applicationOf(id)}`)
 
@@ -94,7 +96,7 @@ test('consent first, then recording, and the recruiter can play it', async ({ br
   await accessible(page)
   await shot(page, 'recording')
   await wait(12)
-  await page.getByRole('button', { name: 'Finish the interview' }).click()
+  await finish(page)
   await expect(page.getByRole('heading', { name: 'Thank you' })).toBeVisible()
 
   const viewer = await recruiterPage(browser, id)
@@ -125,7 +127,7 @@ test('a short loss of connection leaves no gap', async ({ browser }) => {
   await wait(5)
   await page.context().setOffline(false)
   await wait(3)
-  await page.getByRole('button', { name: 'Finish the interview' }).click()
+  await finish(page)
   await expect(page.getByRole('heading', { name: 'Thank you' })).toBeVisible({ timeout: 20_000 })
   const viewer = await recruiterPage(browser, id)
   expect(await openRecording(viewer)).toMatchObject([{ state: 'READY', complete: true }])
@@ -141,7 +143,7 @@ test('a reload continues as a second segment, and withdrawing deletes everything
   await page.getByRole('button', { name: 'Continue the interview' }).click()
   await expect(page.getByText('Recording is on')).toBeVisible()
   await wait(3)
-  await page.getByRole('button', { name: 'Finish the interview' }).click()
+  await finish(page)
   await expect(page.getByRole('heading', { name: 'Thank you' })).toBeVisible()
 
   const viewer = await recruiterPage(browser, id)
@@ -156,7 +158,7 @@ test('a reload continues as a second segment, and withdrawing deletes everything
   await page.getByRole('button', { name: 'Withdraw consent' }).click()
   await accessible(page)
   await page.getByRole('button', { name: 'Delete and close' }).click()
-  await expect(page.getByText('Your recording is deleted and this interview is closed.')).toBeVisible()
+  await expect(page.getByText('Your recording, answers and scores are deleted and this interview is closed.')).toBeVisible()
   await viewer.reload()
   await expect(viewer.getByText('The candidate withdrew consent')).toBeVisible()
   await expect(viewer.getByRole('button', { name: 'Open recording' })).toHaveCount(0)
@@ -175,7 +177,7 @@ test('a camera that is lost for a moment comes back as a new segment', async ({ 
   await expect.poll(async () => (await admin.query('select 1 from public.interview_recordings where interview_id = $1', [id])).rowCount).toBe(2)
   await expect(page.getByText('Recording is on')).toBeVisible()
   await wait(3)
-  await page.getByRole('button', { name: 'Finish the interview' }).click()
+  await finish(page)
   await expect(page.getByRole('heading', { name: 'Thank you' })).toBeVisible()
   const viewer = await recruiterPage(browser, id)
   expect(await openRecording(viewer)).toMatchObject([{ segment: 1, state: 'READY', complete: false }, { segment: 2, state: 'READY', complete: true }])

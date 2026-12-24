@@ -51,8 +51,9 @@ export class Recorder {
     this.recorder.start(partSeconds * 1000)
   }
 
-  /** Adds the interviewer's sound. The live call uses this when the voice track arrives. */
+  /** Adds the interviewer's sound. Does nothing after the recording has stopped. */
   addVoice(stream: MediaStream): void {
+    if (this.audio.state === 'closed') return
     this.audio.createMediaStreamSource(stream).connect(this.mix)
   }
 

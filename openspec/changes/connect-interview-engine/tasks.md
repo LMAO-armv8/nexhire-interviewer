@@ -30,14 +30,14 @@
 
 ## 5. Web
 
-- [ ] 5.1 Add the getting-ready page with waiting, failure and retry; verify in a browser test
-- [ ] 5.2 Add the call to the interview page, with the interviewer's voice in every recording segment; verify in a browser test that a segment has both voices, before and after a reload
-- [ ] 5.3 Show lost connection, missing interviewer and the automatic end; verify in a browser test, plus an accessibility check
-- [ ] 5.4 Show recruiters "Score now", "No answers" and the note about an unreadable resume; verify in a browser test
+- [x] 5.1 Add the getting-ready page with waiting, failure and retry; verify in a browser test
+- [x] 5.2 Add the call to the interview page, with the interviewer's voice in every recording segment; verify in a browser test that a segment has both voices, before and after a reload
+- [x] 5.3 Show lost connection, missing interviewer and the automatic end; verify in a browser test, plus an accessibility check
+- [x] 5.4 Show recruiters "Score now", "No answers" and the note about an unreadable resume; verify in a browser test
 
 ## 6. Final checks
 
-- [ ] 6.1 Verify in one browser test the whole path with the real worker: apply, approve, consent, talk, reload once, finish, and see the score in the ranking
+- [x] 6.1 Verify in one browser test the whole path with the real worker: apply, approve, consent, talk, reload once, finish, and see the score in the ranking
 - [ ] 6.2 Update `CLAUDE.md`, `README.md` and the engine's `NOTICE`, then pass all checks listed in `README.md`
 
 ## Workflow follow-up

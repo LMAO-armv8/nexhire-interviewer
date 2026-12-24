@@ -47,6 +47,7 @@ export function useRecording(interviewId: string) {
   const [camera, setCamera] = useState<MediaStream | null>(null)
   const session = useRef<Session | null>(null)
   const uploaders = useRef<PartUploader[]>([])
+  const voice = useRef<MediaStream | null>(null)
   const closed = useRef(false)
 
   const turnOff = useCallback(async () => {
@@ -89,6 +90,7 @@ export function useRecording(interviewId: string) {
         // The camera was lost for a moment. If it does not come back, the interview goes on without it.
         onInterrupted: () => void stopEarly().then(() => (closed.current ? undefined : next())).catch(() => undefined),
       })
+      if (voice.current) recorder.addVoice(voice.current)
       session.current = { camera: stream, recorder, uploader, segment, early: false }
       uploaders.current.push(uploader)
       setCamera(stream)
@@ -99,14 +101,23 @@ export function useRecording(interviewId: string) {
     }
   }, [interviewId, turnOff])
 
-  const start = useCallback(async () => {
+  /** The interviewer's sound, for this segment and all later ones. */
+  const addVoice = useCallback((stream: MediaStream) => {
+    voice.current = stream
+    session.current?.recorder.addVoice(stream)
+  }, [])
+
+  /** False when the camera or the recording could not be started. */
+  const start = useCallback(async (): Promise<boolean> => {
     setError(null)
     setState('starting')
     try {
       await record()
+      return true
     } catch (e) {
       setError(problemOf(e))
       setState('idle')
+      return false
     }
   }, [record])
 
@@ -128,5 +139,5 @@ export function useRecording(interviewId: string) {
     }
   }, [interviewId, release])
 
-  return { state, error, camera, start, finish, release }
+  return { state, error, camera, start, addVoice, finish, release }
 }

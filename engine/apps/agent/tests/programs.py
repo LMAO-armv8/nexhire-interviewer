@@ -11,6 +11,7 @@ import os
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -38,7 +39,9 @@ class Engine:
             "TRANSCRIPT_FLUSH_INTERVAL_SEC": "1", "TRACE_ENABLED": "0", "PYTHONUTF8": "1",
             **settings,
         }
-        self.log = open(os.environ.get("ENGINE_TEST_LOG", os.devnull), "w")  # noqa: SIM115
+        self.folder = tempfile.TemporaryDirectory()
+        self.log_file = Path(os.environ.get("ENGINE_TEST_LOG") or f"{self.folder.name}/log")
+        self.log = self.log_file.open("w")
         self.programs = [
             self._run("tests/services.py", str(services_port)),
             self._run("-m", "deepinterview_agent.app"),
@@ -53,29 +56,36 @@ class Engine:
             with contextlib.suppress(httpx.TransportError):
                 httpx.get(self.services)
                 httpx.get(f"{self.api}/health").raise_for_status()
-                return
+                # LiveKit does not call a worker that registers later.
+                if "registered worker" in self.log_file.read_text(encoding="utf-8", errors="replace"):
+                    return
             time.sleep(0.3)
         raise RuntimeError("the engine did not start")
 
     def start_worker(self) -> None:
         self.worker = self._run("-m", "deepinterview_agent.worker", "dev", "--no-reload")
-        self.worker_info = psutil.Process(self.worker.pid)
 
     def stop_worker(self) -> None:
-        """Stop it at once, with the processes of its calls. Nothing can be saved."""
-        family = [self.worker_info]
+        self._stop(self.worker)
+
+    def close(self) -> None:
+        for program in (self.worker, *self.programs):
+            self._stop(program)
+        self.log.close()
+        self.folder.cleanup()
+
+    @staticmethod
+    def _stop(program: subprocess.Popen) -> None:
+        """Stop it at once, with the programs that it started. Nothing can be saved."""
+        family: list[psutil.Process] = []
         with contextlib.suppress(psutil.NoSuchProcess):
-            family += self.worker_info.children(recursive=True)
+            top = psutil.Process(program.pid)
+            family = [*top.children(recursive=True), top]
         for process in family:
             with contextlib.suppress(psutil.NoSuchProcess):
                 process.kill()
-        self.worker.wait()
-
-    def close(self) -> None:
-        self.stop_worker()
-        for program in self.programs:
-            program.kill()
-            program.wait()
+        psutil.wait_procs(family, timeout=10)
+        program.wait()
 
     def broken(self, value: bool) -> None:
         httpx.post(f"{self.services}/control", json={"broken": value}).raise_for_status()

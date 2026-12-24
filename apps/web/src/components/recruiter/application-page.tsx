@@ -28,6 +28,8 @@ export function RecruiterApplication({ id }: { id: string }) {
       <Profile application={data} onAuthError={onAuthError} />
       <Decision application={data} onChange={setData} onAuthError={onAuthError} />
       {data.result && <Result result={data.result} />}
+      {data.canScore && <ScoreNow id={data.id} onChange={setData} onAuthError={onAuthError} />}
+      {data.progress === 'NO_ANSWERS' && <Alert>The candidate has not answered any question, so there is no score.</Alert>}
       {data.progress === 'CONSENT_WITHDRAWN' ? <Alert>The candidate withdrew consent, so the recording was deleted and cannot be opened.</Alert>
         : data.interviewId && <RecordingPlayer interviewId={data.interviewId} onAuthError={onAuthError} />}
     </AppShell>
@@ -46,7 +48,7 @@ function useAction(onAuthError: (e: unknown) => boolean) {
   return { pending, error, run }
 }
 
-function Profile({ application: { id, candidate, resumeName }, onAuthError }: { application: ApplicationDetails; onAuthError: (e: unknown) => boolean }) {
+function Profile({ application: { id, candidate, resumeName, notes }, onAuthError }: { application: ApplicationDetails; onAuthError: (e: unknown) => boolean }) {
   const { pending, error, run } = useAction(onAuthError)
   const rows = [['Email', candidate.email], ['Phone', candidate.phone], ['Headline', candidate.headline], ['Location', candidate.location]].filter(([, value]) => value)
   // Storage answers with a file to save, so this page stays open.
@@ -61,6 +63,7 @@ function Profile({ application: { id, candidate, resumeName }, onAuthError }: { 
           <SubmitButton type="button" variant="outline" pending={pending} onClick={download}>Download resume</SubmitButton>
           <span className="text-sm break-all">{resumeName}</span>
         </div>
+        {notes.map((note) => <Alert key={note}>{note}</Alert>)}
         <p className="text-sm text-muted-foreground">Open files from people you do not know with care. Each time a resume is opened, your name and the time are logged.</p>
       </CardContent>
     </Card>
@@ -89,6 +92,20 @@ function Decision({ application: { id, status, statusChange, progress }, onChang
           </div>
           <p className="text-sm text-muted-foreground">{statusChange ? `Set by ${statusChange.by ?? 'a former recruiter'} on ${formatDate(statusChange.at)}.` : 'Only you and your colleagues change this. The score never does. The candidate does not see it.'}</p>
         </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+function ScoreNow({ id, onChange, onAuthError }: { id: string; onChange: (a: ApplicationDetails) => void; onAuthError: (e: unknown) => boolean }) {
+  const { pending, error, run } = useAction(onAuthError)
+  return (
+    <Card>
+      <CardHeader><CardTitle>Score</CardTitle></CardHeader>
+      <CardContent className="grid justify-items-start gap-4">
+        {error && <Alert variant="destructive">{error}</Alert>}
+        <p>The answers are saved, but they were not scored. This can take a minute.</p>
+        <SubmitButton type="button" pending={pending} onClick={() => run(async () => onChange(await api('POST', `/applications/${id}/score`)))}>Score now</SubmitButton>
       </CardContent>
     </Card>
   )
