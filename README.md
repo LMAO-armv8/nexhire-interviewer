@@ -135,6 +135,11 @@ candidate who leaves can come back within 5 minutes. When the call ends, the eng
 and stores them in `engine.sessions`. The database trigger `sessions_result` copies the score to the
 ranking and completes the interview. If scoring fails, recruiters see "Score now".
 
+To try the real accounts on your own computer, without hosting anything, run `npm run interview:real`.
+The first time it creates `.env.interview`, which git ignores, for your keys. It checks each account
+with a small request, starts the local stack, the engine, the API and the web app, and writes their logs
+to `.stack/logs`. If you moved the engine's packages, add `UV_PROJECT_ENVIRONMENT` to that file.
+
 Before the first real candidate, take one interview by hand with the real accounts, listen to the
 recording and compare the scores with your own judgment. The tests replace Groq and Soniox.
 
