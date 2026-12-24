@@ -1,0 +1,53 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import '@fontsource-variable/hanken-grotesk';
+
+:root {
+  --background: #fbfaf7;
+  --foreground: #1b1f1d;
+  --card: #ffffff;
+  --muted: #f2f0ea;
+  --muted-foreground: #5e645f;
+  --border: #e2dfd6;
+  --input: #8b9089;
+  --primary: #14523f;
+  --primary-foreground: #ffffff;
+  --accent: #e8f0ea;
+  --accent-foreground: #14523f;
+  --destructive: #b3261e;
+  --destructive-soft: #fcefed;
+  --ring: #1d7a5d;
+  --panel: #0f2f26;
+  --panel-foreground: #eef4ef;
+  --panel-muted: #a9c0b5;
+}
+@theme inline {
+  --font-sans: 'Hanken Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-soft: var(--destructive-soft);
+  --color-ring: var(--ring);
+  --color-panel: var(--panel);
+  --color-panel-foreground: var(--panel-foreground);
+  --color-panel-muted: var(--panel-muted);
+  --radius-md: 8px;
+  --radius-lg: 12px;
+}
+@layer base {
+  * { @apply border-border; }
+  body { @apply bg-background font-sans text-foreground antialiased; }
+  h1, h2 { @apply tracking-tight text-balance; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

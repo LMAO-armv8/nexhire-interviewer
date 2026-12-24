@@ -1,0 +1,138 @@
+import { randomUUID } from 'node:crypto'
+import pg from 'pg'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { admin, env } from '../support/helpers.js'
+
+type Person = { id: string; authId: string }
+const people: Record<string, Person> = {}
+const orgs: Record<string, string> = {}
+
+async function person(name: string, role: string, status = 'ACTIVE') {
+  const authId = randomUUID()
+  const superuser = new pg.Client({ connectionString: env.TEST_ADMIN_DATABASE_URL!.replace('postgres@', 'supabase_admin@') })
+  await superuser.connect()
+  await superuser.query('insert into auth.users (id, email, aud, role) values ($1, $2, $3, $3)', [authId, `${authId}@rls.test`, 'authenticated'])
+  await superuser.end()
+  const { rows } = await admin.query('insert into public.users (auth_user_id, email, full_name, role, status) values ($1, $2, $3, $4, $5) returning id', [authId, `${authId}@rls.test`, name, role, status])
+  if (role === 'CANDIDATE') await admin.query('insert into public.candidates (user_id, phone) values ($1, $2)', [rows[0].id, '+919876543210'])
+  people[name] = { id: rows[0].id, authId }
+}
+
+/** Runs SQL exactly as PostgREST or our API would for this user. */
+async function as(name: string | null, text: string, values: unknown[] = []) {
+  const c = await admin.connect()
+  try {
+    await c.query('begin')
+    await c.query(`set local role ${name === null ? 'anon' : 'authenticated'}`)
+    await c.query(`select set_config('request.jwt.claims', $1, true)`, [name === null ? '{}' : JSON.stringify({ sub: people[name]?.authId ?? randomUUID(), role: 'authenticated' })])
+    return await c.query(text, values)
+  } finally {
+    await c.query('rollback')
+    c.release()
+  }
+}
+const ids = async (name: string, table: string, col = 'id') => (await as(name, `select ${col} as v from public.${table}`)).rows.map((r) => r.v)
+
+beforeAll(async () => {
+  for (const [n, r, s] of [['alice', 'CANDIDATE'], ['bob', 'CANDIDATE'], ['gone', 'CANDIDATE', 'DISABLED'], ['recA', 'RECRUITER'], ['recA2', 'RECRUITER'], ['recB', 'RECRUITER'], ['recOff', 'RECRUITER', 'DISABLED'], ['recS', 'RECRUITER'], ['root', 'PLATFORM_ADMIN']] as const) await person(n!, r!, s)
+  for (const [n, status, members] of [['A', 'ACTIVE', ['recA', 'recA2', 'recOff']], ['B', 'ACTIVE', ['recB']], ['S', 'SUSPENDED', ['recS']]] as const) {
+    const { rows } = await admin.query('insert into public.organizations (name, status) values ($1, $2) returning id', [`Org ${n} ${randomUUID()}`, status])
+    orgs[n] = rows[0].id
+    for (const m of members) await admin.query('insert into public.organization_members (organization_id, user_id) values ($1, $2)', [orgs[n], people[m]!.id])
+  }
+  await admin.query(`insert into public.audit_logs (action) values ('test.entry')`)
+})
+afterAll(() => admin.end())
+
+describe('RLS: candidates', () => {
+  it('see only their own user and candidate rows', async () => {
+    expect(await ids('alice', 'users')).toEqual([people.alice!.id])
+    expect(await ids('alice', 'candidates', 'user_id')).toEqual([people.alice!.id])
+  })
+  it('see no organizations, memberships or audit logs', async () => {
+    for (const t of ['organizations', 'organization_members', 'audit_logs']) expect(await ids('alice', t)).toEqual([])
+  })
+  it('can edit their own name and phone, and nobody else\'s', async () => {
+    expect((await as('alice', `update public.users set full_name = 'New'`)).rowCount).toBe(1)
+    expect((await as('alice', `update public.candidates set phone = null`)).rowCount).toBe(1)
+    expect((await as('alice', `update public.users set full_name = 'X' where id = $1`, [people.bob!.id])).rowCount).toBe(0)
+    expect((await as('alice', `update public.candidates set phone = null where user_id = $1`, [people.bob!.id])).rowCount).toBe(0)
+  })
+  it.each(['role', 'status', 'email', 'auth_user_id', 'id', 'sessions_revoked_at'])('cannot change users.%s', async (column) => {
+    await expect(as('alice', `update public.users set ${column} = ${column}`)).rejects.toThrow('permission denied')
+  })
+  it('cannot insert or delete accounts, or take over another profile', async () => {
+    await expect(as('alice', `insert into public.users (auth_user_id, email, full_name, role) values (gen_random_uuid(), 'e@e.com', 'E', 'PLATFORM_ADMIN')`)).rejects.toThrow('permission denied')
+    await expect(as('alice', 'delete from public.users')).rejects.toThrow('permission denied')
+    await expect(as('alice', 'update public.candidates set user_id = user_id')).rejects.toThrow('permission denied')
+    await expect(as('alice', `insert into public.organizations (name) values ('Mine')`)).rejects.toThrow('row-level security')
+    await expect(as('alice', `insert into public.organization_members (organization_id, user_id) values ('${orgs.A}', '${people.alice!.id}')`)).rejects.toThrow('permission denied')
+  })
+})
+
+describe('RLS: organization isolation', () => {
+  it('recruiter A sees only organization A and its people', async () => {
+    expect(await ids('recA', 'organizations')).toEqual([orgs.A])
+    expect(new Set(await ids('recA', 'organization_members', 'organization_id'))).toEqual(new Set([orgs.A]))
+    expect((await ids('recA', 'users')).sort()).toEqual([people.recA!.id, people.recA2!.id, people.recOff!.id].sort())
+  })
+  it('recruiter B gets nothing from organization A, even by ID', async () => {
+    expect((await as('recB', 'select 1 from public.organizations where id = $1', [orgs.A])).rowCount).toBe(0)
+    expect((await as('recB', 'select 1 from public.organization_members where organization_id = $1', [orgs.A])).rowCount).toBe(0)
+    expect((await as('recB', 'select 1 from public.users where id = $1', [people.recA!.id])).rowCount).toBe(0)
+  })
+  it('recruiters cannot read candidate profiles or audit logs', async () => {
+    expect(await ids('recA', 'candidates')).toEqual([])
+    expect(await ids('recA', 'audit_logs')).toEqual([])
+  })
+  it('a suspended organization is closed to its members', async () => {
+    expect(await ids('recS', 'organizations')).toEqual([])
+  })
+})
+
+describe('RLS: account state', () => {
+  it.each(['gone', 'recOff'])('a disabled account (%s) sees nothing', async (name) => {
+    for (const t of ['users', 'candidates', 'organizations', 'organization_members', 'audit_logs']) expect(await ids(name, t)).toEqual([])
+  })
+  it('an auth user with no account sees nothing', async () => {
+    for (const t of ['users', 'candidates', 'organizations']) expect(await ids('unknown', t)).toEqual([])
+  })
+  it('anonymous visitors have no table access at all', async () => {
+    for (const t of ['users', 'candidates', 'organizations', 'organization_members', 'audit_logs']) await expect(as(null, `select * from public.${t}`)).rejects.toThrow('permission denied')
+  })
+  it('a platform admin sees everything but still cannot edit roles or audit history', async () => {
+    expect((await ids('root', 'organizations'))).toEqual(expect.arrayContaining([orgs.A, orgs.B]))
+    expect((await ids('root', 'audit_logs')).length).toBeGreaterThan(0)
+    await expect(as('root', `update public.users set role = 'PLATFORM_ADMIN'`)).rejects.toThrow('permission denied')
+    await expect(as('root', 'delete from public.audit_logs')).rejects.toThrow('permission denied')
+  })
+})
+
+describe('Privileged database functions', () => {
+  it.each(['anon', 'authenticated'])('%s cannot reach them', async (role) => {
+    const c = await admin.connect()
+    try {
+      await c.query('begin')
+      await c.query(`set local role ${role}`)
+      await expect(c.query(`select app_private.create_candidate(gen_random_uuid(), 'a@b.co', 'X')`)).rejects.toThrow('permission denied')
+    } finally { await c.query('rollback'); c.release() }
+  })
+  it('the API login role has no direct table access', async () => {
+    const c = new pg.Client({ connectionString: env.DATABASE_URL })
+    await c.connect()
+    try {
+      for (const t of ['public.users', 'public.candidates', 'auth.users', 'app_private.rate_limits']) await expect(c.query(`select * from ${t}`)).rejects.toThrow('permission denied')
+      await expect(c.query('set role service_role')).rejects.toThrow('permission denied')
+      await expect(c.query('set role postgres')).rejects.toThrow('permission denied')
+    } finally { await c.end() }
+  })
+  it('create_staff refuses actors who are not active platform admins', async () => {
+    for (const who of ['alice', 'recA']) {
+      await expect(admin.query(`select app_private.create_staff($1, gen_random_uuid(), 'x@y.co', 'X', 'PLATFORM_ADMIN', null, null)`, [people[who]!.id])).rejects.toThrow('NOT_PLATFORM_ADMIN')
+    }
+  })
+  it('check constraints reject unknown roles and statuses', async () => {
+    await expect(admin.query(`update public.users set role = 'SUPERUSER' where id = $1`, [people.bob!.id])).rejects.toThrow('users_role_check')
+    await expect(admin.query(`update public.users set status = 'WHATEVER' where id = $1`, [people.bob!.id])).rejects.toThrow('users_status_check')
+  })
+})

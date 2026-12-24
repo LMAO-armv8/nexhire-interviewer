@@ -1,0 +1,22 @@
+import 'reflect-metadata'
+import { NestFactory } from '@nestjs/core'
+import type { NestExpressApplication } from '@nestjs/platform-express'
+import type { NextFunction, Request, Response } from 'express'
+import helmet from 'helmet'
+import { AppModule } from './app.module.js'
+import { ENV, type Env } from './config/env.js'
+
+const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ['error', 'warn', 'log'] })
+const env = app.get<Env>(ENV)
+
+app.set('trust proxy', env.TRUST_PROXY_HOPS)
+app.use(helmet())
+app.use((_req: Request, res: Response, next: NextFunction) => {
+  res.setHeader('Cache-Control', 'no-store')
+  next()
+})
+app.useBodyParser('json', { limit: '32kb' })
+app.setGlobalPrefix('api/v1')
+app.enableShutdownHooks()
+// No CORS: browsers reach the API through the web app on the same origin.
+await app.listen(env.PORT)

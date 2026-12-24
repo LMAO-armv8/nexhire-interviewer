@@ -1,0 +1,51 @@
+# Local development with the Supabase CLI (`supabase start`, needs Docker).
+# Hosted projects need the same values set in the dashboard: see README.
+project_id = "interview-platform"
+
+[api]
+enabled = false
+
+[db]
+port = 54322
+major_version = 17
+
+[inbucket]
+enabled = true
+port = 54324
+
+[auth]
+enabled = true
+site_url = "http://localhost:3000"
+additional_redirect_urls = [
+  "http://localhost:3000/candidate/verify-email",
+  "http://localhost:3000/candidate/reset-password",
+  "http://localhost:3000/admin/reset-password",
+  "http://localhost:3000/admin/setup-password",
+]
+jwt_expiry = 3600
+enable_refresh_token_rotation = true
+refresh_token_reuse_interval = 10
+minimum_password_length = 10
+
+[auth.rate_limit]
+email_sent = 1000
+sign_in_sign_ups = 1000
+token_verifications = 1000
+token_refresh = 1000
+
+[auth.email]
+enable_signup = true
+enable_confirmations = true
+max_frequency = "1s"
+
+[auth.email.template.confirmation]
+subject = "Confirm your email"
+content_path = "./supabase/templates/confirmation.html"
+
+[auth.email.template.invite]
+subject = "Set up your account"
+content_path = "./supabase/templates/invite.html"
+
+[auth.email.template.recovery]
+subject = "Reset your password"
+content_path = "./supabase/templates/recovery.html"
