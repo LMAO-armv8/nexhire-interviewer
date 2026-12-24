@@ -6,17 +6,19 @@ Most candidates speak imperfect English with some Telugu.
 
 ## Folders
 
-- `platform/` - our app: NestJS API, Next.js web, Supabase migrations. Login, roles,
-  organizations and provisioning are done. Read `platform/README.md` first.
-- `deepinterview/` - interview engine, Apache 2.0, copied from github.com/ngoanpv/DeepInterview at
-  commit bd6d136 with our changes already applied. Keep its LICENSE and NOTICE.
+- `apps/`, `packages/`, `supabase/` - our app: NestJS API, Next.js web, shared packages, migrations.
+  Login, roles, organizations and provisioning are done. Read `README.md` first.
+- `engine/` - interview engine, Apache 2.0, copied from github.com/ngoanpv/DeepInterview at
+  commit bd6d136 with our changes already applied. Keep its LICENSE and NOTICE. Its web app, CLI,
+  LightRAG service and ee package are left out. It has its own tooling; our lint does not cover it.
+- `openspec/` - write and validate a change here before building a feature.
 
 ## Status
 
-Done in `platform/`, tested against a real local Supabase Auth and PostgreSQL:
+Done in our app, tested against a real local Supabase Auth and PostgreSQL:
 34 unit, 64 database and API, 7 browser tests. Not yet run on a hosted Supabase project.
 
-Done in `deepinterview/` (242 agent tests pass, no real Groq or Soniox account used yet):
+Done in `engine/` (242 agent tests pass, no real Groq or Soniox account used yet):
 - Groq voice (Orpheus) in `apps/agent/src/deepinterview_agent/groq_tts.py`. Groq rejects more than
   200 characters per request, so long text is split.
 - Soniox speech to text with language hints. `livekit-plugins-soniox` and `-groq` are held below
@@ -37,12 +39,12 @@ Done in `deepinterview/` (242 agent tests pass, no real Groq or Soniox account u
 | Recordings | Candidate's browser records, uploads to Google Cloud Storage |
 
 Cost target: about $20 a month or less up to roughly 100 ten-minute interviews, near zero when
-idle. Avoid anything with a fixed monthly cost. Settings: `deepinterview/groq.env.example`.
+idle. Avoid anything with a fixed monthly cost. Settings: `engine/groq.env.example`.
 `LOCAL_API_KEY` is shared by the LLM and by the Whisper option; the Groq voice uses `GROQ_API_KEY`.
 
 ## Build next, in this order
 
-1. **Difficulty levels and scoring** (`deepinterview/apps/agent`). Today questions follow a fixed
+1. **Difficulty levels and scoring** (`engine/apps/agent`). Today questions follow a fixed
    order and `evaluate_difficulty` in `live/state.py` only gives advice from word counts, which is
    unfair to these candidates. Wanted: four levels (beginner, moderate, good, advanced), start at
    beginner, judge each answer by meaning, strong goes up one level, average stays, weak goes down
@@ -50,12 +52,11 @@ idle. Avoid anything with a fixed monthly cost. Settings: `deepinterview/groq.en
    number of questions. The judgment must not add a noticeable pause to the call.
 2. **Recording.** Ask for consent first. Upload in parts while recording, so a closed tab loses
    little. Private storage, short-lived links, and an agreed deletion period.
-   The candidate camera is off today (`video={false}` in `apps/web/components/interview/live-room.tsx`).
-3. **Jobs, applications and ranking** (`platform/`). Rank within one job by weighted score, show the
+3. **Jobs, applications and ranking** (`apps/`). Rank within one job by weighted score, show the
    level reached and the reasons. Mark unfinished interviews instead of ranking them low.
    Recruiters may only see candidates who applied to their organization: add RLS and tests.
    The ranking orders human review. It must never reject anyone automatically.
-4. **Connect the two.** `platform/` calls DeepInterview server to server with
+4. **Connect the two.** `apps/api` calls DeepInterview server to server with
    `INTERNAL_API_SECRET`, checks that the candidate is assigned, and issues the LiveKit token.
    DeepInterview has its own Supabase tables (`profiles`, `sessions`): decide how they fit before
    sharing one database.
@@ -75,10 +76,4 @@ idle. Avoid anything with a fixed monthly cost. Settings: `deepinterview/groq.en
 
 ## Tests
 
-    cd platform && npm install && npm run test:unit
-    npm run test:integration                 # Linux or WSL, needs PostgreSQL 15+
-    npm run build && npm run test:e2e        # needs Chrome
-
-    cd deepinterview/apps/agent
-    uv sync --extra livekit --extra gemini --extra openai --extra supabase --extra tavily
-    uv run pytest -q
+See "Checks" in `README.md`.

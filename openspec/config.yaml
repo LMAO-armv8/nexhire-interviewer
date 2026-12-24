@@ -1,0 +1,21 @@
+schema: spec-driven
+skillsScope: project
+
+context: |
+  Product: a self-hosted hiring tool. An AI interviewer talks to candidates by voice; recruiters
+  see scores, a ranking and recordings. Read CLAUDE.md for decisions, build order and rules.
+  Candidates speak imperfect English mixed with Telugu. Judge meaning, never grammar or accent.
+  Ranking orders human review. Nothing may reject a candidate automatically.
+  Running cost must stay near zero when idle: no design may need a fixed monthly cost.
+  New API features use four layers: domain, application, infrastructure, http. See README.md.
+  The browser never calls the engine. Only apps/api does, with INTERNAL_API_SECRET.
+  A change to engine wire contracts must update packages/shared (Zod) and shared_models.py together.
+  Write in plain ASCII.
+
+rules:
+  proposal:
+    - State what is out of scope
+  specs:
+    - Cover who may read or change each new kind of data
+  tasks:
+    - End with the checks that must pass, taken from README.md

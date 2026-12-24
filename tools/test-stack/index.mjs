@@ -1,8 +1,10 @@
 // Runs the real Supabase Auth server and PostgreSQL without Docker (Linux x64/arm64).
+// On Windows it runs itself inside WSL, see wsl.sh.
 // Same ports and mail API as `supabase start`, so tests run against either one.
 // Needs PostgreSQL 15+ binaries. Local use only: keys are generated per run.
 import { spawn, spawnSync } from 'node:child_process'
 import { createServer, request } from 'node:http'
+import { createServer as createNetServer } from 'node:net'
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { dirname, join, resolve } from 'node:path'
@@ -61,6 +63,11 @@ async function waitFor(label, fn, ms = 30000) {
   }
   throw new Error(`${label} did not start: ${last?.message ?? 'timeout'}`)
 }
+
+const portFree = (port) => new Promise((done) => {
+  const probe = createNetServer().once('error', () => done(false))
+  probe.listen(port, '127.0.0.1', () => probe.close(() => done(true)))
+})
 
 async function sql(user, text) {
   const c = new pg.Client({ host: '127.0.0.1', port: PORTS.db, user, database: 'postgres' })
@@ -167,6 +174,8 @@ async function startAuth(jwk) {
 
 export async function startStack() {
   mkdirSync(STATE, { recursive: true })
+  // A stack that was just stopped can need a few seconds to let go of its ports.
+  for (const [name, port] of Object.entries(PORTS)) await waitFor(`Port ${port} (${name}) is in use, so the stack`, () => portFree(port), 10000)
   const { privateKey } = await generateKeyPair('ES256', { extractable: true })
   const kid = randomUUID()
   const jwk = { ...(await exportJWK(privateKey)), kid, alg: 'ES256', use: 'sig', key_ops: ['sign', 'verify'] }
@@ -206,9 +215,22 @@ export function stopStack() {
   })
 }
 
-process.on('SIGINT', stopStack)
-process.on('SIGTERM', stopStack)
-startStack().then(
-  () => console.log(`READY  Supabase ${`http://127.0.0.1:${PORTS.gateway}`}  Postgres :${PORTS.db}  Mail http://127.0.0.1:${PORTS.mail}\nSettings written to .stack/env`),
-  (e) => { console.error(e.message); process.exitCode = 1; stopStack() },
-)
+function runInWsl() {
+  const wsl = spawn('wsl.exe', ['--cd', ROOT, '--exec', 'bash', 'tools/test-stack/wsl.sh'], { stdio: ['pipe', 'inherit', 'inherit'] })
+  wsl.on('error', (e) => { console.error(`WSL is needed on Windows: ${e.message}`); process.exitCode = 1 })
+  wsl.on('exit', (code) => process.exit(code ?? 1))
+}
+
+function run() {
+  process.on('SIGINT', stopStack)
+  process.on('SIGTERM', stopStack)
+  // Windows cannot send signals into WSL, but closing the input pipe gets through.
+  if (process.env.STACK_STOP_ON_STDIN_END) process.stdin.on('end', stopStack).resume()
+  startStack().then(
+    () => console.log(`READY  Supabase ${`http://127.0.0.1:${PORTS.gateway}`}  Postgres :${PORTS.db}  Mail http://127.0.0.1:${PORTS.mail}\nSettings written to .stack/env`),
+    (e) => { console.error(e.message); process.exitCode = 1; stopStack() },
+  )
+}
+
+if (process.platform === 'win32') runInWsl()
+else run()

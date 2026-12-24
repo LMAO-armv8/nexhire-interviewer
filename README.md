@@ -1,12 +1,38 @@
-# Interview Platform: authentication module
+# AI interview platform
 
-NestJS API, Next.js web app and Supabase (Auth and PostgreSQL). Only authentication, roles and
-provisioning are included. Resume upload, AI, video and interviews are not started.
+One repository for the hiring app and the interview engine. Login, roles and provisioning are
+built. Jobs, interviews, recording and ranking are planned in `openspec/`.
 
     apps/api            NestJS API. The only part that holds Supabase keys.
     apps/web            Next.js, Tailwind and shadcn-style components.
+    packages/contracts  Types shared by the API and the web app.
+    packages/config     Shared TypeScript and lint rules.
+    engine              DeepInterview (Apache 2.0): planning, live voice, scoring. Own tooling.
     supabase            Migrations, RLS policies, email templates, local config.
-    tools/test-stack    Real Supabase Auth and PostgreSQL without Docker, for tests (Linux).
+    tools/test-stack    Real Supabase Auth and PostgreSQL without Docker.
+    openspec            Specs and planned changes.
+
+## Run locally
+
+Needs Node 22.20 or later, uv, and on Windows WSL. No Supabase project, Docker or API key is
+needed. On Windows the first start of the stack installs Node and PostgreSQL inside WSL, in
+`~/.cache/ai-interview`.
+
+    npm install
+    npm run build
+    npm run stack      # terminal 1: login server, database, mail inbox
+    npm run dev:api    # terminal 2, after the stack says READY: http://localhost:4000
+    npm run dev:web    # terminal 3: http://localhost:3000
+
+Emails are not sent. Read them at `http://127.0.0.1:54324/api/v1/messages`. The database is empty
+on every start. To create the first administrator:
+
+    npm run bootstrap:local -w @app/api -- --email you@example.com --name "Your Name"
+
+The engine:
+
+    cd engine/apps/agent
+    uv sync --frozen --extra livekit --extra gemini --extra openai --extra supabase --extra tavily
 
 ## Set up with a Supabase project
 
@@ -37,14 +63,27 @@ Needs Node 22 or later. Use a development project first.
 
 Candidates start at `/candidate/register`. Staff start at `/admin/login`.
 
-## Tests
+## Checks
 
+    npm run typecheck
+    npm run lint                # our code only, not the engine
     npm run test:unit
+    npm run test:engine
     npm run test:integration    # database policies and the running API
-    npm run build && npm run test:e2e    # real browser, uses installed Chrome
+    npm run test:e2e            # real browser, uses installed Chrome; run `npm run build` first
+    npm run spec                # validates openspec/
 
-The integration and browser tests start their own Supabase Auth server, PostgreSQL and mail inbox.
-They need Linux (or WSL) with PostgreSQL 15+ installed, and never touch your Supabase project.
+The integration and browser tests start their own stack on the same ports, so stop `npm run stack`
+first and do not run the two together. They never touch your Supabase project.
+
+## Layers in the API
+
+New features go in `apps/api/src/<feature>/` with four folders. Lint enforces the first two rules.
+
+- `domain`: business rules. No framework, no vendor SDK, no other layer.
+- `application`: use cases and the ports they need. Imports only `domain`.
+- `infrastructure`: implements the ports with PostgreSQL, the engine or a vendor.
+- `http`: controllers and request schemas.
 
 ## How access is enforced
 
