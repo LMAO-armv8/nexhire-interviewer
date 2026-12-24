@@ -1,4 +1,4 @@
-// Runs the real Supabase Auth server and PostgreSQL without Docker (Linux x64/arm64).
+// Runs the real Supabase Auth server, PostgreSQL and a storage server without Docker (Linux x64/arm64).
 // On Windows it runs itself inside WSL, see wsl.sh.
 // Same ports and mail API as `supabase start`, so tests run against either one.
 // Needs PostgreSQL 15+ binaries. Local use only: keys are generated per run.
@@ -6,7 +6,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { createServer, request } from 'node:http'
 import { createServer as createNetServer } from 'node:net'
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
-import { randomBytes, randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import pg from 'pg'
@@ -15,10 +15,16 @@ import { SMTPServer } from 'smtp-server'
 import PostalMime from 'postal-mime'
 
 const AUTH_VERSION = 'v2.200.0'
+const STORAGE_VERSION = '1.56.1'
+const STORAGE_SHA256 = {
+  x64: '0f2f9f6884417acd5cc27126a9aa237ccc627372a4aa5008b399641de6db9469',
+  arm64: '89a4b887a50834ce5844f47f9938a1203a89330e660b2af7851b858fa489fa96',
+}
+const BUCKET = 'recordings-local'
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const STATE = join(ROOT, '.stack')
 const CACHE = join(STATE, 'auth')
-const PORTS = { gateway: 54321, db: 54322, mail: 54324, smtp: 54325, auth: 54399 }
+const PORTS = { gateway: 54321, db: 54322, mail: 54324, smtp: 54325, storage: 54326, auth: 54399 }
 const WEB = 'http://localhost:3000'
 const DATA = `/tmp/interview-platform-pg-${process.pid}`
 const isRoot = process.getuid?.() === 0
@@ -52,6 +58,30 @@ async function ensureAuth() {
   sh('tar', ['xzf', tgz, '-C', dirname(bin)])
   chmodSync(bin, 0o755)
   return bin
+}
+
+// Stands in for Google Cloud Storage. It does not check signatures or expiry.
+async function ensureStorage() {
+  const bin = join(STATE, 'storage', STORAGE_VERSION, 'fake-gcs-server')
+  if (existsSync(bin)) return bin
+  mkdirSync(dirname(bin), { recursive: true })
+  const tgz = join(STATE, 'storage', 'server.tgz')
+  sh('curl', ['-fsSL', '-o', tgz, `https://github.com/fsouza/fake-gcs-server/releases/download/v${STORAGE_VERSION}/fake-gcs-server_${STORAGE_VERSION}_Linux_${process.arch === 'arm64' ? 'arm64' : 'amd64'}.tar.gz`])
+  if (createHash('sha256').update(readFileSync(tgz)).digest('hex') !== STORAGE_SHA256[process.arch]) throw new Error('The storage server download does not match its checksum.')
+  sh('tar', ['xzf', tgz, '-C', dirname(bin), 'fake-gcs-server'])
+  return bin
+}
+
+async function startStorage() {
+  const url = `http://127.0.0.1:${PORTS.storage}`
+  const io = process.env.STACK_DEBUG ? 'inherit' : 'ignore'
+  children.push(spawn(await ensureStorage(), [
+    '-scheme', 'http', '-host', '127.0.0.1', '-port', String(PORTS.storage), '-backend', 'memory', '-external-url', url,
+    '-public-host', `127.0.0.1:${PORTS.storage}`, '-cors-headers', 'x-goog-content-length-range',
+  ], { stdio: ['ignore', io, io] }))
+  await waitFor('Storage', async () => (await fetch(`${url}/storage/v1/b?project=local`)).ok)
+  const made = await fetch(`${url}/storage/v1/b?project=local`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: BUCKET }) })
+  if (!made.ok) throw new Error(`Could not create the storage bucket: ${await made.text()}`)
 }
 
 async function waitFor(label, fn, ms = 30000) {
@@ -185,7 +215,7 @@ export async function startStack() {
   const apiPassword = await startPostgres(randomBytes(16).toString('hex'))
   startMail()
   startGateway()
-  await startAuth(jwk)
+  await Promise.all([startAuth(jwk), startStorage()])
 
   const dir = join(ROOT, 'supabase/migrations')
   for (const f of readdirSync(dir).filter((x) => x.endsWith('.sql')).sort()) {
@@ -198,6 +228,8 @@ export async function startStack() {
     SUPABASE_SECRET_KEY: secretKey,
     DATABASE_URL: `postgres://app_api:${apiPassword}@127.0.0.1:${PORTS.db}/postgres`,
     WEB_ORIGIN: WEB,
+    STORAGE_BUCKET: BUCKET,
+    STORAGE_ENDPOINT: `http://127.0.0.1:${PORTS.storage}`,
   }
   const testEnv = { ...env, TEST_ADMIN_DATABASE_URL: `postgres://postgres@127.0.0.1:${PORTS.db}/postgres`, TEST_MAIL_URL: `http://127.0.0.1:${PORTS.mail}`, TEST_JWT_PRIVATE_JWK: JSON.stringify(jwk) }
   writeFileSync(join(STATE, 'env'), Object.entries(testEnv).map(([k, v]) => `${k}='${v}'`).join('\n') + '\n', { mode: 0o600 })
@@ -227,7 +259,7 @@ function run() {
   // Windows cannot send signals into WSL, but closing the input pipe gets through.
   if (process.env.STACK_STOP_ON_STDIN_END) process.stdin.on('end', stopStack).resume()
   startStack().then(
-    () => console.log(`READY  Supabase ${`http://127.0.0.1:${PORTS.gateway}`}  Postgres :${PORTS.db}  Mail http://127.0.0.1:${PORTS.mail}\nSettings written to .stack/env`),
+    () => console.log(`READY  Supabase ${`http://127.0.0.1:${PORTS.gateway}`}  Postgres :${PORTS.db}  Mail http://127.0.0.1:${PORTS.mail}  Storage http://127.0.0.1:${PORTS.storage}\nSettings written to .stack/env`),
     (e) => { console.error(e.message); process.exitCode = 1; stopStack() },
   )
 }

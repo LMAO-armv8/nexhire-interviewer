@@ -6,6 +6,7 @@ import { admin, env } from '../support/helpers.js'
 type Person = { id: string; authId: string }
 const people: Record<string, Person> = {}
 const orgs: Record<string, string> = {}
+const interviews: Record<string, string> = {}
 
 async function person(name: string, role: string, status = 'ACTIVE') {
   const authId = randomUUID()
@@ -41,6 +42,12 @@ beforeAll(async () => {
     for (const m of members) await admin.query('insert into public.organization_members (organization_id, user_id) values ($1, $2)', [orgs[n], people[m]!.id])
   }
   await admin.query(`insert into public.audit_logs (action) values ('test.entry')`)
+  for (const [n, candidate, org] of [['aliceA', 'alice', 'A'], ['bobB', 'bob', 'B'], ['goneA', 'gone', 'A'], ['bobS', 'bob', 'S']] as const) {
+    const { rows } = await admin.query('insert into public.interviews (candidate_id, organization_id) select id, $2 from public.candidates where user_id = $1 returning id', [people[candidate]!.id, orgs[org]])
+    interviews[n] = rows[0].id
+    await admin.query(`insert into public.interview_consents (interview_id, user_id, text_version) values ($1, $2, 'v1')`, [interviews[n], people[candidate]!.id])
+    await admin.query(`insert into public.interview_recordings (interview_id, segment, content_type) values ($1, 1, 'video/webm')`, [interviews[n]])
+  }
 })
 afterAll(() => admin.end())
 
@@ -49,8 +56,9 @@ describe('RLS: candidates', () => {
     expect(await ids('alice', 'users')).toEqual([people.alice!.id])
     expect(await ids('alice', 'candidates', 'user_id')).toEqual([people.alice!.id])
   })
-  it('see no organizations, memberships or audit logs', async () => {
-    for (const t of ['organizations', 'organization_members', 'audit_logs']) expect(await ids('alice', t)).toEqual([])
+  it('see no memberships or audit logs, and only organizations that interview them', async () => {
+    for (const t of ['organization_members', 'audit_logs']) expect(await ids('alice', t)).toEqual([])
+    expect(await ids('alice', 'organizations')).toEqual([orgs.A])
   })
   it('can edit their own name and phone, and nobody else\'s', async () => {
     expect((await as('alice', `update public.users set full_name = 'New'`)).rowCount).toBe(1)
@@ -87,6 +95,52 @@ describe('RLS: organization isolation', () => {
   })
   it('a suspended organization is closed to its members', async () => {
     expect(await ids('recS', 'organizations')).toEqual([])
+  })
+})
+
+describe('RLS: interviews, consent and recordings', () => {
+  const visible = async (name: string) => Promise.all([
+    ids(name, 'interviews'), ids(name, 'interview_consents', 'interview_id'), ids(name, 'interview_recordings', 'interview_id'),
+  ])
+  it('a candidate sees their own interview and consent, but no recording rows', async () => {
+    expect(await visible('alice')).toEqual([[interviews.aliceA], [interviews.aliceA], []])
+  })
+  it('another candidate sees only their own', async () => {
+    const [own, consents, recordings] = await visible('bob')
+    expect(new Set(own)).toEqual(new Set([interviews.bobB, interviews.bobS]))
+    expect(new Set(consents)).toEqual(new Set(own))
+    expect(recordings).toEqual([])
+  })
+  it('recruiters see everything of their own organization and nothing else', async () => {
+    const a = [interviews.aliceA, interviews.goneA].sort()
+    expect((await visible('recA')).map((v) => v.sort())).toEqual([a, a, a])
+    expect(await visible('recB')).toEqual([[interviews.bobB], [interviews.bobB], [interviews.bobB]])
+  })
+  it.each(['root', 'gone', 'recOff', 'recS', 'unknown'])('%s sees none', async (name) => {
+    expect(await visible(name)).toEqual([[], [], []])
+  })
+  it('nobody can write to them directly', async () => {
+    for (const name of ['alice', 'recA', 'root']) {
+      for (const t of ['interviews', 'interview_consents', 'interview_recordings']) {
+        await expect(as(name, `delete from public.${t}`)).rejects.toThrow('permission denied')
+        await expect(as(name, `insert into public.${t} default values`)).rejects.toThrow('permission denied')
+      }
+      await expect(as(name, `update public.interviews set status = 'COMPLETED'`)).rejects.toThrow('permission denied')
+      await expect(as(name, `update public.interview_consents set text_version = 'v2'`)).rejects.toThrow('permission denied')
+    }
+    await expect(as(null, 'select * from public.interviews')).rejects.toThrow('permission denied')
+  })
+  it('a stored consent cannot be changed or replaced, not even by the database owner', async () => {
+    await expect(admin.query(`update public.interview_consents set text_version = 'v2' where interview_id = $1`, [interviews.aliceA])).rejects.toThrow('CONSENT_IS_FINAL')
+    await admin.query(`select app_private.give_interview_consent($1, $2, 'v2')`, [people.alice!.id, interviews.aliceA])
+    expect((await as('alice', 'select text_version from public.interview_consents')).rows).toEqual([{ text_version: 'v1' }])
+  })
+  it('withdrawing blocks new recordings and joins, and only the candidate can do it', async () => {
+    await expect(admin.query('select app_private.withdraw_interview_consent($1, $2)', [people.alice!.id, interviews.bobB])).rejects.toThrow('INTERVIEW_NOT_FOUND')
+    await admin.query('select app_private.withdraw_interview_consent($1, $2)', [people.bob!.id, interviews.bobB])
+    await expect(admin.query(`select app_private.start_recording_segment($1, $2, 'video/webm')`, [people.bob!.id, interviews.bobB])).rejects.toThrow('INTERVIEW_CLOSED')
+    const { rows } = await admin.query('select app_private.claim_recording_join(id) as claimed, app_private.finish_recording_join(id, 1) as finished from public.interview_recordings where interview_id = $1', [interviews.bobB])
+    expect(rows).toEqual([{ claimed: false, finished: false }])
   })
 })
 

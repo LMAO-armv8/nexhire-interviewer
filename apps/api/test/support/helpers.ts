@@ -15,10 +15,11 @@ export interface Reply { status: number; body: Json; headers: Headers }
 export class Client {
   readonly cookies = new Map<string, string>()
   setCookies: string[] = []
+  constructor(private readonly base = `http://127.0.0.1:${API_PORT}/api/v1`) {}
   readonly ip = `10.${rand()}.${rand()}.${rand()}`
 
   async send(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<Reply> {
-    const res = await fetch(`http://127.0.0.1:${API_PORT}/api/v1${path}`, {
+    const res = await fetch(`${this.base}${path}`, {
       method,
       headers: {
         origin: env.WEB_ORIGIN!, 'x-forwarded-for': this.ip, 'content-type': 'application/json',

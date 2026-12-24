@@ -5,12 +5,13 @@ import { AuthModule } from './auth/auth.module.js'
 import { CandidateModule } from './candidate/candidate.module.js'
 import { ErrorFilter } from './common/error.filter.js'
 import { CoreModule } from './core.module.js'
+import { InterviewsModule } from './interviews/interviews.module.js'
 import { OrganizationsModule } from './organizations/organizations.module.js'
 import { PlatformModule } from './platform/platform.module.js'
 import { AuthGuard, OriginGuard, RateLimitGuard, RolesGuard } from './security/guards.js'
 
 @Module({
-  imports: [CoreModule, AuthModule, CandidateModule, AdminModule, PlatformModule, OrganizationsModule],
+  imports: [CoreModule, AuthModule, CandidateModule, AdminModule, PlatformModule, OrganizationsModule, InterviewsModule],
   providers: [
     { provide: APP_FILTER, useClass: ErrorFilter },
     // Global and in this order. Every route is protected unless marked @Public().
