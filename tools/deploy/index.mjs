@@ -125,7 +125,7 @@ function interviewer(folder) {
   const file = join(folder, 'interviewer.env')
   writeFileSync(file, lines.map(([name, value]) => `${name}=${value}\n`).join(''), { mode: 0o600 })
   const command = existsSync(join(ROOT, 'engine/livekit.toml')) ? ['deploy'] : ['create', '--region=ap-south']
-  run('lk', ['agent', ...command, `--secrets-file=${file}`], { cwd: join(ROOT, 'engine'), env: { ...process.env, LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET }, stdio: ['ignore', 'inherit', 'inherit'] })
+  run('lk', ['agent', ...command, `--secrets-file=${file}`], { cwd: join(ROOT, 'engine'), env: { ...process.env, LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET, LIVEKIT_LEGACY_AUTH: '1' }, stdio: ['ignore', 'inherit', 'inherit'] })
 }
 
 const folder = mkdtempSync(join(tmpdir(), 'deploy-'))
