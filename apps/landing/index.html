@@ -4,25 +4,270 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>NexHire - first interviews by voice</title>
-    <meta name="description" content="Candidates take a first interview by voice when it suits them. Your team sees scores with reasons and decides.">
+    <meta name="description" content="An AI interviewer holds the first job interview by voice. Your team sees scores with reasons and the recording, and decides who goes on.">
+    <meta name="theme-color" content="#f2f0ea">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="preload" href="/fonts/anek-telugu-latin.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/fonts/hanken-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/photos/listening-phone.avif" as="image" type="image/avif" media="(max-width: 1000px)" fetchpriority="high">
+    <link rel="preload" href="/photos/listening.avif" as="image" type="image/avif" media="(min-width: 1000.02px)" fetchpriority="high">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="AI asks. People decide.">
+    <meta property="og:description" content="First job interviews by voice. Your team sees scores with reasons and decides who goes on.">
+    <meta property="og:image" content="https://landing.nexhire.space/og.jpg">
+    <meta name="twitter:card" content="summary_large_image">
     <link rel="stylesheet" href="/src/style.css">
+    <script type="module" src="/src/menu.js"></script>
+    <script type="module" src="/src/call.js"></script>
   </head>
   <body>
-    <header>
-      <strong>NexHire</strong>
-      <nav aria-label="Sign in">
-        <a href="https://interview.nexhire.space/candidate/login">Candidates</a>
-        <a href="https://interview.nexhire.space/admin/login">Recruiters</a>
+    <a class="skip" href="#main">Skip to the content</a>
+    <header class="top">
+      <a class="name" href="/">NexHire</a>
+      <nav aria-label="Main">
+        <a href="/#how">How it works</a>
+        <a href="/#recruiters">For recruiters</a>
+        <a href="/#candidates">For candidates</a>
+        <a href="/#questions">Questions</a>
+        <a href="/#contact">Contact</a>
       </nav>
+      <nav class="doors" aria-label="Sign in">
+        <a href="https://interview.nexhire.space/candidate/login">Candidate sign in</a>
+        <a href="https://interview.nexhire.space/admin/login">Recruiter sign in</a>
+      </nav>
+      <button class="menu-button" type="button" popovertarget="menu">Menu</button>
+      <div class="menu" id="menu" popover>
+        <nav aria-label="Menu">
+          <a href="/#how">How it works</a>
+          <a href="/#recruiters">For recruiters</a>
+          <a href="/#candidates">For candidates</a>
+          <a href="/#questions">Questions</a>
+          <a href="/#contact">Contact</a>
+          <div class="doors">
+            <a href="https://interview.nexhire.space/candidate/login">Candidate sign in</a>
+            <a href="https://interview.nexhire.space/admin/login">Recruiter sign in</a>
+          </div>
+        </nav>
+      </div>
     </header>
-    <main>
-      <h1>First interviews by voice, decisions by people</h1>
-      <p class="lead">Candidates apply with a resume and take an interview with an AI interviewer when it suits them. Your team sees scores with reasons and decides who goes on.</p>
-      <ol>
-        <li><h2>Send a link</h2><p>Create a job, name the skills, and send its link to candidates.</p></li>
-        <li><h2>Approve the interview</h2><p>Read the resume and choose who is interviewed. The questions fit the job and the resume.</p></li>
-        <li><h2>Decide</h2><p>See the answers, the scores and the recording. The AI never rejects anyone.</p></li>
-      </ol>
+    <main id="main">
+      <section class="start dark">
+        <picture>
+          <source media="(max-width: 1000px)" srcset="/photos/listening-phone.avif" type="image/avif">
+          <source media="(max-width: 1000px)" srcset="/photos/listening-phone.jpg">
+          <source srcset="/photos/listening.avif" type="image/avif">
+          <img src="/photos/listening.jpg" width="2000" height="1333" alt="A young man with an earbud listens and thinks about his answer." fetchpriority="high">
+        </picture>
+        <h1><span class="row"><span>AI</span> <span>asks.</span></span> <span class="row"><span>People</span> <span>decide.</span></span></h1>
+        <div class="pitch">
+          <p class="lead">NexHire holds the first job interview by voice. You get scores with reasons and the recording, and choose who goes on.</p>
+          <div class="actions">
+            <a class="button" href="#contact">Talk to us</a>
+            <a href="#candidates">I am a candidate</a>
+          </div>
+        </div>
+      </section>
+
+      <section class="call" aria-labelledby="call-title">
+        <header>
+          <h2 id="call-title">A piece of an interview</h2>
+          <button class="play" type="button" hidden>Play the example</button>
+        </header>
+        <ol class="turns">
+          <li class="ai">
+            <div class="who"><span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>AI interviewer</div>
+            <p>Your resume says you worked on payments. What did you do when a payment failed?</p>
+          </li>
+          <li class="you">
+            <div class="who"><span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>Candidate</div>
+            <p>Sorry, can you say it in simple words?</p>
+          </li>
+          <li class="ai">
+            <div class="who"><span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>AI interviewer</div>
+            <p>Of course. A customer paid, but the money did not arrive. What did you do first?</p>
+          </li>
+          <li class="you">
+            <div class="who"><span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>Candidate</div>
+            <p>First logs check <span lang="te">చేశాను</span>. Then I told the customer, your money is safe, and I started the refund.</p>
+          </li>
+        </ol>
+        <p class="notes quiet">This is an example. Real questions come from the job and from the resume of each candidate.</p>
+      </section>
+
+      <section class="how" id="how">
+        <div class="intro">
+          <h2>Your team has the first word and the last</h2>
+          <p class="lead">You write the job and approve each interview. The AI asks and scores. Then it is your turn again.</p>
+        </div>
+        <div class="lanes">
+          <div class="lane" aria-hidden="true">Your team</div>
+          <div class="lane" aria-hidden="true">Candidate</div>
+          <div class="lane" aria-hidden="true">AI</div>
+          <ol>
+            <li class="step s1"><span class="by">Your team</span><h3>Job link</h3><p>Create a job, name the skills to test, and send its link.</p></li>
+            <li class="step s2"><span class="by">Candidate</span><h3>Application</h3><p>Opens the link and applies with a resume.</p></li>
+            <li class="step s3"><span class="by">Your team</span><h3>Approval</h3><p>Read the resume and choose who is interviewed.</p></li>
+            <li class="step s4">
+              <div><span class="by">Candidate</span><h3>Interview</h3><p>Answers by voice, at a time that suits them.</p></div>
+              <div class="by-ai"><span class="by">AI</span><p>Asks questions that fit the job and the resume. Then gives scores with reasons.</p></div>
+            </li>
+            <li class="step s5"><span class="by">Your team</span><h3>Decision</h3><p>See scores, ranking and recording. Decide who goes on.</p></li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="trust" id="recruiters">
+        <div class="intro">
+          <h2>A good answer earns a harder question</h2>
+          <p class="lead">Every interview starts at basic. Strong answers move up a level, weak answers move down. Harder levels give more points. Open a level to see how one skill, SQL, can sound.</p>
+        </div>
+        <div class="levels">
+          <details name="level" open>
+            <summary><span class="display">Basic</span><span class="worth">up to 1 point</span></summary>
+            <p><q>What does an index do in a database?</q></p>
+          </details>
+          <details name="level">
+            <summary><span class="display">Intermediate</span><span class="worth">up to 2 points</span></summary>
+            <p><q>One page of your site is slow. How do you find the query that causes it?</q></p>
+          </details>
+          <details name="level">
+            <summary><span class="display">Advanced</span><span class="worth">up to 3 points</span></summary>
+            <p><q>You add an index. Reading gets fast, but saving gets slow. What do you do?</q></p>
+          </details>
+          <details name="level">
+            <summary><span class="display">Expert</span><span class="worth">up to 4 points</span></summary>
+            <p><q>The table is very large and the site cannot stop. How do you change it safely?</q></p>
+          </details>
+        </div>
+        <div class="proof">
+          <div class="photo">
+          <picture>
+            <source srcset="/photos/considering.avif" type="image/avif">
+            <img src="/photos/considering.jpg" width="1200" height="1800" alt="A woman sits back in a chair and thinks something over." loading="lazy">
+          </picture>
+          </div>
+          <div class="report">
+            <div class="total">
+              <h3><strong>66</strong> of 100</h3>
+              <p class="quiet">Example result. Level reached: Advanced.<br>6.6 of 10 points.</p>
+            </div>
+            <table>
+              <caption class="sr">Example of scores with reasons</caption>
+              <thead><tr><th scope="col">Skill</th><th scope="col">Level</th><th scope="col">Score</th><th scope="col" class="points">Points</th><th scope="col">Reason</th></tr></thead>
+              <tbody>
+              <tr><th scope="row">SQL</th><td>Basic</td><td class="n">5 of 5</td><td class="points">1</td><td><mark>Explained what an index does</mark> and gave a correct example.</td></tr>
+              <tr><th scope="row">SQL</th><td>Intermediate</td><td class="n">4 of 5</td><td class="points">1.6</td><td><mark>Looked for the slow query first.</mark> Did not say how to check the result.</td></tr>
+              <tr><th scope="row">Testing</th><td>Advanced</td><td class="n">4 of 5</td><td class="points">2.4</td><td><mark>Named three ways a payment can fail</mark> and a test for each.</td></tr>
+              <tr><th scope="row">Testing</th><td>Expert</td><td class="n">2 of 5</td><td class="points">1.6</td><td>Had the right idea, but <mark>no way to test it</mark> on a live site.</td></tr>
+              </tbody>
+            </table>
+            <p class="foot quiet">The AI can be wrong. That is why you see the reason for every score, and the recording.</p>
+          </div>
+          <dl>
+            <div><dt>The same skills for everyone</dt><dd>All candidates for a job are tested on the skills you named. The questions also fit each resume.</dd></div>
+            <div><dt>A ranking to read, not to obey</dt><dd>It shows whom to look at first. Small differences between scores mean little.</dd></div>
+            <div><dt>The recording is there when you doubt</dt><dd>Watch the interview yourself. The score does not use the video.</dd></div>
+          </dl>
+        </div>
+      </section>
+
+      <section class="candidates" id="candidates">
+        <div class="photo">
+          <picture>
+            <source srcset="/photos/laptop-outside.avif" type="image/avif">
+            <img src="/photos/laptop-outside.jpg" width="1500" height="1000" alt="A young woman with headphones sits on a bench with her laptop." loading="lazy">
+          </picture>
+        </div>
+        <div class="words">
+          <h2>Speak the way you speak</h2>
+          <p lang="te">తెలుగు కలిసినా పర్వాలేదు.</p>
+          <p class="quiet">It is fine when some Telugu comes in.</p>
+        </div>
+        <ul>
+          <li><h3>Take it when it suits you</h3><p>After the company approves your interview, you get an email with a link. You choose the time.</p></li>
+          <li><h3>Ask again</h3><p>Did you not understand? Ask the interviewer to repeat the question or to use simpler words.</p></li>
+          <li><h3>Meaning counts</h3><p>What you say is scored. Accent and grammar are not. Your video is not scored.</p></li>
+          <li><h3>You know who is asking</h3><p>The interviewer is an AI, a computer program. It does not talk about your score. People read your result.</p></li>
+        </ul>
+      </section>
+
+      <section class="days dark" id="privacy">
+        <div class="intro">
+          <h2>90 days, then the recording is gone</h2>
+          <p class="lead">We record voice and camera, so that people can check the scores. Each line here is one day.</p>
+        </div>
+        <div class="wave">
+          <svg viewBox="0 0 900 200" preserveAspectRatio="none" aria-hidden="true"><path d="M5 67V133M15 59V141M25 64V136M35 49V151M45 47V153M55 54V146M65 30V170M75 36V164M85 21V179M95 53V147M105 22V178M115 47V153M125 49V151M135 46V154M145 24V176M155 40V160M165 39V161M175 62V138M185 51V149M195 63V137M205 52V148M215 61V139M225 69V131M235 74V126M245 66V134M255 66V134M265 63V137M275 70V130M285 69V131M295 64V136M305 64V136M315 67V133M325 57V143M335 55V145M345 62V138M355 68V132M365 63V137M375 46V154M385 63V137M395 54V146M405 64V136M415 43V157M425 54V146M435 66V134M445 50V150M455 68V132M465 75V125M475 65V135M485 62V138M495 60V140M505 49V151M515 63V137M525 53V147M535 25V175M545 43V157M555 23V177M565 13V187M575 30V170M585 13V187M595 37V163M605 44V156M615 19V181M625 14V186M635 19V181M645 29V171M655 60V140M665 57V143M675 41V159M685 51V149M695 61V139M705 73V127M715 67V133M725 58V142M735 67V133M745 67V133M755 47V153M765 50V150M775 43V157M785 42V158M795 52V148M805 49V151M815 47V153M825 57V143M835 44V156M845 52V148M855 54V146M865 63V137M875 63V137M885 71V129M895 74V126" stroke-width="4"/></svg>
+          <svg viewBox="0 0 900 200" preserveAspectRatio="none" aria-hidden="true"><path d="M5 67V133M15 59V141M25 64V136M35 49V151M45 47V153M55 54V146M65 30V170M75 36V164M85 21V179M95 53V147M105 22V178M115 47V153M125 49V151M135 46V154M145 24V176M155 40V160M165 39V161M175 62V138M185 51V149M195 63V137M205 52V148M215 61V139M225 69V131M235 74V126M245 66V134M255 66V134M265 63V137M275 70V130M285 69V131M295 64V136M305 64V136M315 67V133M325 57V143M335 55V145M345 62V138M355 68V132M365 63V137M375 46V154M385 63V137M395 54V146M405 64V136M415 43V157M425 54V146M435 66V134M445 50V150M455 68V132M465 75V125M475 65V135M485 62V138M495 60V140M505 49V151M515 63V137M525 53V147M535 25V175M545 43V157M555 23V177M565 13V187M575 30V170M585 13V187M595 37V163M605 44V156M615 19V181M625 14V186M635 19V181M645 29V171M655 60V140M665 57V143M675 41V159M685 51V149M695 61V139M705 73V127M715 67V133M725 58V142M735 67V133M745 67V133M755 47V153M765 50V150M775 43V157M785 42V158M795 52V148M805 49V151M815 47V153M825 57V143M835 44V156M845 52V148M855 54V146M865 63V137M875 63V137M885 71V129M895 74V126" stroke-width="4"/></svg>
+        </div>
+        <p class="scale"><span>Interview</span><span>Day 90: deleted</span></p>
+        <ul>
+          <li><h3>Nothing without a yes</h3><p>Candidates read what is recorded and who sees it. The interview starts only if they agree.</p></li>
+          <li><h3>Change your mind</h3><p>Candidates can withdraw. We then delete the recording, the answers and the scores.</p></li>
+          <li><h3>The AI never rejects anyone</h3><p>It asks and it scores. A person sets every status: shortlisted, rejected or hired.</p></li>
+        </ul>
+      </section>
+
+      <section class="questions" id="questions">
+        <h2>Good to know</h2>
+        <div>
+          <details>
+            <summary>What do I need for the interview?</summary>
+            <p>A camera, a microphone, internet and a quiet place with some light on your face. Use headphones if you have them. When the browser asks for the camera and the microphone, choose "Allow".</p>
+          </details>
+          <details>
+            <summary>How long does it take?</summary>
+            <p>That depends on the job and on your answers. An interview has 4 to 12 questions.</p>
+          </details>
+          <details>
+            <summary>What if my internet stops?</summary>
+            <p>Your answers are saved. Connect again within 5 minutes and go on.</p>
+          </details>
+          <details>
+            <summary>Who sees my result?</summary>
+            <p>Recruiters of the company you applied to. They see your answers, your scores and the recording.</p>
+          </details>
+          <details>
+            <summary>What stays after 90 days?</summary>
+            <p>The recording is deleted. Written answers and scores stay until the company deletes the job or you withdraw.</p>
+          </details>
+          <details>
+            <summary>Which resume can I send?</summary>
+            <p>A PDF or DOCX file of up to 5 MB.</p>
+          </details>
+          <details>
+            <summary>How do I apply for a job?</summary>
+            <p>Open the job link that the company sent you. There is no public list of jobs here.</p>
+          </details>
+          <details>
+            <summary>How does my company get an account?</summary>
+            <p>We invite recruiters. Write to us and tell us about your company and the job.</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="contact dark" id="contact">
+        <h2>Which job do you want to fill?</h2>
+        <p class="lead">Tell us about it. Recruiters join NexHire by invitation, so it starts with a message.</p>
+        <a class="mail" href="mailto:info@nexhire.space">info@nexhire.space</a>
+        <p class="phone">Or call <a href="tel:+919701253420">+91 97012 53420</a></p>
+      </section>
     </main>
+    <footer class="foot-page">
+      <div class="rows">
+        <ul>
+          <li><a href="https://interview.nexhire.space/candidate/login">Candidate sign in</a></li>
+          <li><a href="https://interview.nexhire.space/admin/login">Recruiter sign in</a></li>
+        </ul>
+        <ul>
+          <li><a href="/pricing">Prices</a></li>
+          <li><a href="/refunds">Refunds</a></li>
+          <li><a href="/terms">Terms</a></li>
+          <li><a href="/privacy">Privacy</a></li>
+          <li><a href="/contact">Contact</a></li>
+        </ul>
+      </div>
+      <p>NexHire, Hyderabad, India. The people in the photos are not our customers or candidates.</p>
+    </footer>
   </body>
 </html>

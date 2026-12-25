@@ -76,3 +76,15 @@ A push to `main` publishes this folder at https://landing.nexhire.space, which s
 
 This hides **all** pages of the old website, also its administration. Nothing is deleted there: take the line out again
 and the old website is back.
+
+## Pictures and fonts
+
+| File | Source | License |
+|---|---|---|
+| `public/photos/listening*` | [Dushyant patel](https://unsplash.com/photos/a-man-sitting-in-a-chair-with-his-hand-on-his-chin-EoQqxnOpU2k), wall recolored | Unsplash |
+| `public/photos/considering*` | [Dollar Gill](https://unsplash.com/photos/woman-in-white-crew-neck-t-shirt-sitting-on-chair-JTRHm5CFD98) | Unsplash |
+| `public/photos/laptop-outside*` | [Sanket Mishra](https://unsplash.com/photos/a-woman-sitting-on-a-bench-using-a-laptop-computer-y-miw5N0IEQ) | Unsplash |
+| `public/fonts/anek-telugu-*` | Anek Telugu by Ek Type, only the letters for English and Telugu | OFL, beside the fonts |
+| `public/fonts/hanken-grotesk*` | Hanken Grotesk, the font of the app | OFL, beside the fonts |
+
+The header and the footer stand in every HTML file. Change them in all of them.
