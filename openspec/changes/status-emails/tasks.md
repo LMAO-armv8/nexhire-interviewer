@@ -13,7 +13,7 @@
 ## 3. Web
 
 - [x] 3.1 Dialog with the text, and the state of the email. Verify: browser test of confirm, without email, closing, and send again
-- [ ] 3.2 Update README and CLAUDE.md, run all checks. Verify: all pass
+- [x] 3.2 Update README and CLAUDE.md, run all checks. Verify: all pass
 
 ## 4. Live
 

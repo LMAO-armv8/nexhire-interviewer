@@ -41,7 +41,8 @@ transcript and scores. Rules and reasons: `openspec/changes/connect-interview-en
 real LiveKit server and the real worker; Groq and Soniox are replaced by stand-ins. Not yet done: one
 interview by hand with real Groq, Soniox and LiveKit accounts. The interviewer used to
 give up when loading took more than 10 seconds, which explains calls where nobody came; it now has 60.
-The browser tests have fixed waiting times and fail on a slow computer, for example on battery. A run
+The browser tests have fixed waiting times and fail on a slow computer, for example on battery. They also fail when
+Windows goes to sleep in the middle, which it does on battery. A run
 that stops early can leave Python programs that hold ports 4200 and 4201; the log is in `ENGINE_TEST_LOG`.
 
 Done in `engine/` (314 agent tests pass, no real Groq or Soniox account used yet):
