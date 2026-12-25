@@ -6,7 +6,7 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { createServer, request } from 'node:http'
 import { createServer as createNetServer } from 'node:net'
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { networkInterfaces } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
@@ -271,7 +271,9 @@ export async function startStack() {
     LIVEKIT_API_SECRET: livekitSecret,
   }
   const testEnv = { ...env, TEST_ADMIN_DATABASE_URL: `postgres://postgres@127.0.0.1:${PORTS.db}/postgres`, TEST_ENGINE_DATABASE_URL: `postgres://app_engine:${enginePassword}@127.0.0.1:${PORTS.db}/postgres`, TEST_MAIL_URL: `http://127.0.0.1:${PORTS.mail}`, TEST_JWT_PRIVATE_JWK: JSON.stringify(jwk) }
-  writeFileSync(join(STATE, 'env'), Object.entries(testEnv).map(([k, v]) => `${k}='${v}'`).join('\n') + '\n', { mode: 0o600 })
+  // Others wait for this file, so it appears only when it is complete.
+  writeFileSync(join(STATE, 'env.new'), Object.entries(testEnv).map(([k, v]) => `${k}='${v}'`).join('\n') + '\n', { mode: 0o600 })
+  renameSync(join(STATE, 'env.new'), join(STATE, 'env'))
   return testEnv
 }
 
