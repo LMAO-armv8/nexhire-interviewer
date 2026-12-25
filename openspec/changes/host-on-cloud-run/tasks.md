@@ -16,7 +16,7 @@
 
 - [ ] 3.1 Service accounts, secrets, image store and a budget email. Verify: each account can read its own secrets and is refused the others
 - [ ] 3.2 Create the bucket with the rules in README. Verify: an altered link, a link older than 5 minutes and a resume over 5 MB are refused, and all three deletion rules are active
-- [ ] 3.3 Settings and first deployment of the engine. Verify: every address that returns data refuses requests without the secret
+- [x] 3.3 Settings and first deployment of the engine. Verify: every address that returns data refuses requests without the secret
 
 ## 4. Interviewer on LiveKit Cloud
 
