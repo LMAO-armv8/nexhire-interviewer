@@ -48,10 +48,6 @@ export function ConsentForm({ text, organizationName, onAgree, onOutdated }: Pro
           {error && <Alert variant="destructive">{error}</Alert>}
           <p>{text.intro} The hiring organization is <strong className="break-words">{organizationName}</strong>.</p>
           <ul className="grid list-disc gap-2 pl-5">{text.points.map((p) => <li key={p}>{p}</li>)}</ul>
-          <div>
-            <h3 className="font-semibold">{text.providersTitle}</h3>
-            <ul className="mt-2 grid list-disc gap-2 pl-5">{text.providers.map((p) => <li key={p.name}><strong>{p.name}</strong> {p.receives}</li>)}</ul>
-          </div>
           <p>{text.withdraw}</p>
           <label className="flex cursor-pointer items-start gap-3 rounded-md border bg-muted/40 p-4">
             <input type="checkbox" checked={ticked} onChange={(e) => setTicked(e.target.checked)} className="mt-1 size-5 shrink-0 accent-primary" />

@@ -102,7 +102,8 @@ The invitation of the first administrator was accepted by Resend on 2026-12-25.
 - Roles and status come from the database on every request, never from the browser.
 - The ranking orders human review. It must never reject anyone automatically.
 - Recruiters may only see candidates who applied to their organization.
-- Candidate consent must name LiveKit, Groq and Soniox, because interview data goes to them.
+- The consent text names no outside company. The owner decided this on 2026-12-25. Interview data still goes to
+  LiveKit, Groq, Soniox, Google Cloud and Supabase, so a lawyer must review this before real candidates.
 
 ## Tests
 

@@ -74,7 +74,7 @@ Withdrawing consent or the application SHALL end a running call and delete the t
 - **THEN** the engine's data of all its interviews is deleted with it
 
 ### Requirement: The consent text matches
-A new version of the consent text SHALL say that LiveKit runs the interviewer and gets the sound and text of the call, that answers and scores stay until the job is deleted or the candidate withdraws, and that withdrawing deletes them.
+A new version of the consent text SHALL say that answers and scores stay until the job is deleted or the candidate withdraws, and that withdrawing deletes them.
 
 #### Scenario: New candidate
 - **WHEN** a candidate opens the consent page after this change

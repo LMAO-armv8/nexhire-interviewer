@@ -12,9 +12,9 @@ describe('Consent text', () => {
     ['people decide', /People make the hiring decision/], ['deletion after 90 days', /delete the recording after 90 days/],
     ['how to withdraw', /Withdraw consent/],
   ])('says %s', (_, pattern) => expect(all).toMatch(pattern))
-  it('names every provider and what it gets', () => {
-    expect(CURRENT_CONSENT.providers.map((p) => p.name).sort()).toEqual(['Google Cloud', 'Groq', 'LiveKit', 'Soniox', 'Supabase'])
-    for (const p of CURRENT_CONSENT.providers) expect(p.receives).toMatch(/^(gets|carries) /)
+  it('names no outside company, while the versions accepted earlier keep theirs', () => {
+    expect(JSON.stringify(CURRENT_CONSENT)).not.toMatch(/LiveKit|Groq|Soniox|Google|Supabase/)
+    for (const t of CONSENT_TEXTS.slice(0, 2)) expect(t.providers?.map((p) => p.name).sort()).toEqual(['Google Cloud', 'Groq', 'LiveKit', 'Soniox', 'Supabase'])
   })
   it('keeps versions unique, with the newest as the current one', () => {
     expect(new Set(CONSENT_TEXTS.map((t) => t.version)).size).toBe(CONSENT_TEXTS.length)

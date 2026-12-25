@@ -23,7 +23,7 @@ The consent text SHALL be in simple English and SHALL state every point listed i
 #### Scenario: Content of the text
 - **WHEN** the consent page is shown
 - **THEN** it says that the interviewer is an AI, that voice and camera are recorded, that recruiters of the organization can see the recording and scores, that people make the hiring decision, that recordings are deleted after 90 days, and how to withdraw
-- **AND** it names LiveKit, Groq, Soniox, Google Cloud and Supabase and what each one receives
+- **AND** it names no outside company, by decision of the owner
 
 ### Requirement: Consent is an active choice
 The candidate SHALL agree through an unticked checkbox and a button, and leaving the page SHALL NOT count as consent.

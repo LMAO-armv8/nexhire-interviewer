@@ -69,7 +69,7 @@ test('consent first, then recording, and the recruiter can play it', async ({ br
   const id = await interview()
   const page = await candidatePage(browser, id)
   await expect(page.getByRole('heading', { name: /^Interview with Acme/ })).toBeVisible()
-  for (const name of ['LiveKit', 'Groq', 'Soniox', 'Google Cloud', 'Supabase']) await expect(page.getByText(name, { exact: true })).toBeVisible()
+  await expect(page.getByText(/LiveKit|Groq|Soniox|Google Cloud|Supabase/)).toHaveCount(0)
   await expect(page.getByRole('checkbox')).not.toBeChecked()
   await expect(page.getByRole('button', { name: 'I agree, continue' })).toBeDisabled()
   await accessible(page)
