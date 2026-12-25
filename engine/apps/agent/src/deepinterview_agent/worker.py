@@ -1104,6 +1104,9 @@ def main() -> None:
             # mid-write (the live-result POST alone allows 20s). Give shutdown
             # real headroom so a graceful drain finishes persisting.
             shutdown_process_timeout=settings.shutdown_process_timeout_sec,
+            # A slow or just started computer needs more than the SDK's 10 seconds to
+            # load the plugins. It would then stop and start over until nobody waits.
+            initialize_process_timeout=60,
         )
     )
 

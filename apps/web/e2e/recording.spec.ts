@@ -80,7 +80,7 @@ test('consent first, then recording, and the recruiter can play it', async ({ br
   await accessible(page)
   await page.reload()
   await agree(page)
-  await expect(page.getByRole('button', { name: 'Start the interview' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Start the interview' })).toBeVisible({ timeout: 40_000 })
   expect(await captures(page)).toBe(0)
   await accessible(page)
 

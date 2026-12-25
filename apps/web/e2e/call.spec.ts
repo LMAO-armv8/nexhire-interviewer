@@ -108,7 +108,7 @@ test('getting ready: waits for an earlier request, and a failure can be tried ag
   await accessible(page)
   await putBack()
   await page.getByRole('button', { name: 'Try again' }).click()
-  await expect(page.getByRole('button', { name: 'Start the interview' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Start the interview' })).toBeVisible({ timeout: 40_000 })
 })
 
 test('the call server takes the microphone only, and a refused call can be tried later', async ({ browser }) => {
@@ -178,7 +178,7 @@ test('an interviewer that does not come can be called again', async ({ browser }
   test.setTimeout(120_000)
   const { id } = await agreed()
   const page = await open(browser, id)
-  await expect(page.getByRole('button', { name: 'Start the interview' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Start the interview' })).toBeVisible({ timeout: 40_000 })
   await engine.stop()
   await page.getByRole('button', { name: 'Start the interview' }).click()
   await expect(page.getByText('Your interviewer is coming.')).toBeVisible()

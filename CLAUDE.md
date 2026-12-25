@@ -34,9 +34,10 @@ call. The engine keeps its sessions in our database, in the schema `engine` with
 trigger stores the score. A candidate can come back within 5 minutes. A withdrawal also deletes the
 transcript and scores. Rules and reasons: `openspec/changes/connect-interview-engine`. Tested with a
 real LiveKit server and the real worker; Groq and Soniox are replaced by stand-ins. Not yet done: one
-interview by hand with real Groq, Soniox and LiveKit accounts. Two call tests in `e2e/call.spec.ts`
-failed once for an unknown reason (interviewer not there after 15 seconds, answer not saved) and passed
-in all later runs: if it happens again, read the engine's log (`ENGINE_TEST_LOG`).
+interview by hand with real Groq, Soniox and LiveKit accounts. The interviewer used to
+give up when loading took more than 10 seconds, which explains calls where nobody came; it now has 60.
+The browser tests have fixed waiting times and fail on a slow computer, for example on battery. A run
+that stops early can leave Python programs that hold ports 4200 and 4201; the log is in `ENGINE_TEST_LOG`.
 
 Done in `engine/` (309 agent tests pass, no real Groq or Soniox account used yet):
 - Groq voice (Orpheus) in `apps/agent/src/deepinterview_agent/groq_tts.py`. Groq rejects more than
