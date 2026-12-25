@@ -44,7 +44,7 @@ export function ConsentForm({ text, organizationName, onAgree, onOutdated }: Pro
     <Card>
       <CardHeader><CardTitle>{text.title}</CardTitle></CardHeader>
       <CardContent>
-        <form onSubmit={submit} className="grid max-w-2xl gap-5 leading-relaxed">
+        <form onSubmit={submit} className="grid gap-5 leading-relaxed">
           {error && <Alert variant="destructive">{error}</Alert>}
           <p>{text.intro} The hiring organization is <strong className="break-words">{organizationName}</strong>.</p>
           <ul className="grid list-disc gap-2 pl-5">{text.points.map((p) => <li key={p}>{p}</li>)}</ul>
