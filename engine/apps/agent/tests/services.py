@@ -2,7 +2,8 @@
 
 Run it as ``python tests/services.py PORT``. It speaks the OpenAI shape, so the engine
 reaches it through its settings for local providers, and the answers are always the
-same. ``POST /control`` with ``{"broken": true}`` makes the language model fail.
+same. ``POST /control`` with ``{"broken": true}`` makes the language model fail, and with
+``{"limited": 5}`` it refuses the next 5 requests like a limit per minute.
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ from deepinterview_agent.post.verifier import _Verdict
 
 TONE_HZ = 440
 _RATE = 24_000
-_state = {"broken": False, "heard": 0}
+_state = {"broken": False, "limited": 0, "heard": 0}
 
 
 def _structured(system: str, user: str) -> dict:
@@ -53,27 +54,30 @@ def _structured(system: str, user: str) -> dict:
     return build_mock(own.get(title) or getattr(shared_models, title)).model_dump()
 
 
-def _spoken(messages: list[dict]) -> tuple[str, str | None, dict]:
+def _spoken(messages: list[dict], tools: set[str]) -> tuple[str, str | None, dict]:
     """The interviewer's next words, and the tool that it calls."""
     last = messages[-1]
     text = last.get("content") or ""
     if isinstance(text, list):
         text = " ".join(part.get("text", "") for part in text)
     if last["role"] == "tool":
-        if "INTERVIEW_COMPLETE" in text:
-            return "Thank you. Goodbye.", "end_interview", {}
         question = re.search(r"Next question: (.+)", text)
         return (f"Thank you. {question[1]}" if question else "Take your time."), None, {}
     if last["role"] == "user" and "Do not call any tools yet" not in text:
+        if "start_questions" in tools:
+            return "", "start_questions", {}
         return "", "submit_answer", {"judgment": "strong"}
     question = re.search(r"stop: (.+?)\. Do not call", text, re.DOTALL)
-    greeting = "Welcome back." if "is back" in text else "Hello."
+    greeting = "Welcome back." if "is back" in text else "Nice to meet you."
     return f"{greeting} {question[1] if question else ''}", None, {}
 
 
 async def chat(req: web.Request) -> web.StreamResponse:
     if _state["broken"]:
         raise web.HTTPServiceUnavailable()
+    if _state["limited"]:
+        _state["limited"] -= 1
+        raise web.HTTPTooManyRequests()
     body = await req.json()
     base = {"id": "1", "created": 1, "model": body["model"]}
     if not body.get("stream"):
@@ -84,7 +88,7 @@ async def chat(req: web.Request) -> web.StreamResponse:
         return web.json_response(
             {**base, "object": "chat.completion", "choices": [{"index": 0, "finish_reason": "stop", "message": message}]}
         )
-    text, tool, arguments = _spoken(body["messages"])
+    text, tool, arguments = _spoken(body["messages"], {t["function"]["name"] for t in body.get("tools", [])})
     delta: dict = {"role": "assistant", "content": text}
     if tool:
         function = {"name": tool, "arguments": json.dumps(arguments)}

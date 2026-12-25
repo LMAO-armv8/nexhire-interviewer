@@ -4,7 +4,7 @@ import { admin, mailsTo, newCandidate } from '../../api/test/support/helpers.js'
 import { answerCount, startEngine } from '../../api/test/support/engine.js'
 import { newOrganization, newRecruiter, pdf, scoreInterview, setUpStaff } from '../../api/test/support/interviews.js'
 import { deliver, ordered, paidOpen, payAtRazorpay } from '../../api/test/support/open-interviews.js'
-import { accessible, pageFor, shot, speak, steadyCamera } from './support.js'
+import { accessible, introduce, pageFor, shot, speak, startCall, steadyCamera } from './support.js'
 
 type Signed = Awaited<ReturnType<typeof newRecruiter>>
 let recA: Signed, recB: Signed
@@ -87,8 +87,9 @@ test('the whole path: resume, consent, payment, interview, score, Talent', async
   await accessible(page)
   await shot(page, 'open-ready')
 
-  await page.getByRole('button', { name: 'Start the interview' }).click()
+  await startCall(page)
   await expect(page.getByText('Your interviewer is here.')).toBeVisible({ timeout: 40_000 })
+  await introduce(page)
   // Two skills with three questions each. The interviewer speaks first.
   for (let n = 1; n <= 6; n++) {
     await page.waitForTimeout(4000)

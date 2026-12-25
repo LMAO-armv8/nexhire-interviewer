@@ -6,7 +6,7 @@ import ts from 'typescript'
 import { admin, newCandidate } from '../../api/test/support/helpers.js'
 import { startEngine } from '../../api/test/support/engine.js'
 import { applicationOf, approvedInterview, newOrganization, newRecruiter, setUpStaff } from '../../api/test/support/interviews.js'
-import { accessible, finish, pageFor, shot, steadyCamera, WEB } from './support.js'
+import { accessible, finish, pageFor, shot, startCall, steadyCamera, WEB } from './support.js'
 import { PartUploader, UploadRefused } from '../src/lib/recording/uploader.js'
 
 const wait = (seconds: number) => new Promise((r) => setTimeout(r, seconds * 1000))
@@ -38,7 +38,7 @@ async function agree(page: Page) {
 }
 async function record(page: Page) {
   await agree(page)
-  await page.getByRole('button', { name: 'Start the interview' }).click()
+  await startCall(page)
   await expect(page.getByText('Recording is on')).toBeVisible()
 }
 async function openRecording(page: Page): Promise<RecordingSegment[]> {
@@ -67,7 +67,8 @@ test.describe('with the camera of Chrome', () => {
 test.describe.configure({ retries: 1 })
 test('consent first, then recording, and the recruiter can play it', async ({ browser }) => {
   const id = await interview()
-  const page = await candidatePage(browser, id)
+  // The page of the call leads back as long as there is no consent.
+  const page = await pageFor(browser, candidate.client, `/candidate/interviews/${id}/call`)
   await expect(page.getByRole('heading', { name: /^Interview with Acme/ })).toBeVisible()
   await expect(page.getByText(/LiveKit|Groq|Soniox|Google Cloud|Supabase/)).toHaveCount(0)
   await expect(page.getByRole('checkbox')).not.toBeChecked()
@@ -80,6 +81,7 @@ test('consent first, then recording, and the recruiter can play it', async ({ br
   await accessible(page)
   await page.reload()
   await agree(page)
+  await page.getByRole('link', { name: 'Open the interview room' }).click({ timeout: 40_000 })
   await expect(page.getByRole('button', { name: 'Start the interview' })).toBeVisible({ timeout: 40_000 })
   expect(await captures(page)).toBe(0)
   await accessible(page)
@@ -209,7 +211,7 @@ test('a blocked camera stops the start and explains what to do', async () => {
     const id = await interview()
     const page = await candidatePage(blocked, id)
     await agree(page)
-    await page.getByRole('button', { name: 'Start the interview' }).click()
+    await startCall(page)
     await expect(page.getByText('The browser blocked your camera or microphone.')).toBeVisible()
     await accessible(page)
     expect((await admin.query('select 1 from public.interview_recordings where interview_id = $1', [id])).rowCount).toBe(0)

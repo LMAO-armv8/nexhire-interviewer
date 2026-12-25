@@ -39,7 +39,7 @@ from .live.flusher import TranscriptFlusher
 from .live.guard import SessionGuard
 from .live.guard import wrap_up_line as guard_wrap_up_line
 from .live.interviewer import Interviewer
-from .live.leveled_interviewer import WRAP_UP_LINE, LeveledInterviewer
+from .live.leveled_interviewer import WRAP_UP_LINE, first_agent
 from .live.leveling import is_leveled, recover_answers
 from .live.state import InterviewUserdata
 from .shared_models import InterviewContext, RoomMetadata, ScoreRequest
@@ -517,7 +517,7 @@ _EOU_MODEL_LANGS = frozenset(
 )
 
 
-def build_turn_handling(language: str = "en") -> dict:
+def build_turn_handling(language: str = "en", *, leveled: bool = False) -> dict:
     """Turn-handling config shared by the interview and coach sessions.
 
     Defenses on top of the SDK defaults:
@@ -532,8 +532,12 @@ def build_turn_handling(language: str = "en") -> dict:
     * For languages the model can't judge (e.g. Vietnamese): stretch the
       silence endpointing window instead (1.2s min / 4s max) so natural
       pauses don't end the candidate's turn mid-sentence.
+    * A leveled interview asks the model only when the candidate has finished. Asking
+      ahead at every pause multiplies the requests, and Groq limits them per minute.
     """
     handling: dict = {"interruption": {"min_words": 3}}
+    if leveled:
+        handling["preemptive_generation"] = {"enabled": False}
     if language in _EOU_MODEL_LANGS:
         try:
             from livekit.plugins.turn_detector.multilingual import (
@@ -598,7 +602,8 @@ def build_conn_options(settings, *, leveled: bool = False):
 
     A leveled interview treats the first error that remains after the retries as a
     fault: the interviewer leaves and the candidate can connect again. By default it
-    would stay in the call without a word.
+    would stay in the call without a word. It retries for about 20 seconds, so that a
+    limit per minute only makes the candidate wait.
     """
     from livekit.agents import APIConnectOptions
     from livekit.agents.voice.agent_session import SessionConnectOptions
@@ -610,7 +615,9 @@ def build_conn_options(settings, *, leveled: bool = False):
     ):
         return SessionConnectOptions(**limit) if limit else None
 
-    opts = APIConnectOptions(timeout=settings.local_provider_timeout_sec, max_retry=1)
+    opts = APIConnectOptions(
+        timeout=settings.local_provider_timeout_sec, max_retry=10 if leveled else 1
+    )
     log.info(
         "build_conn_options: local provider selected; per-request timeout %.0fs",
         settings.local_provider_timeout_sec,
@@ -770,7 +777,7 @@ def _wire_call_end(ctx: JobContext, session: AgentSession, ud: InterviewUserdata
             ctx.shutdown("fault")
 
 
-def _wire_return(ctx: JobContext, agent: LeveledInterviewer) -> None:
+def _wire_return(ctx: JobContext, session: AgentSession) -> None:
     """Ask the open question again when the candidate comes back."""
     away = False
 
@@ -784,7 +791,7 @@ def _wire_return(ctx: JobContext, agent: LeveledInterviewer) -> None:
         nonlocal away
         if away:
             away = False
-            agent.welcome_back()
+            session.current_agent.welcome_back()
 
 
 # --- entrypoint --------------------------------------------------------------
@@ -848,7 +855,7 @@ async def entrypoint(ctx: JobContext) -> None:
         # Lean live loop: preemptive generation is on by default in 1.5.x;
         # turn_handling adds the noisy-environment defenses (semantic
         # end-of-turn + word-gated interruptions — see build_turn_handling).
-        turn_handling=build_turn_handling(lang_mode.primary),
+        turn_handling=build_turn_handling(lang_mode.primary, leveled=leveled),
     )
 
     # Persisted transcript = real committed turns (STT + agent speech), not
@@ -1054,10 +1061,10 @@ async def entrypoint(ctx: JobContext) -> None:
 
     ctx.add_shutdown_callback(_on_shutdown)
 
-    agent = LeveledInterviewer(userdata) if leveled else Interviewer(userdata)
+    agent = first_agent(userdata) if leveled else Interviewer(userdata)
     if leveled:
         _wire_call_end(ctx, session, userdata)
-        _wire_return(ctx, agent)
+        _wire_return(ctx, session)
 
     room_options = build_room_options(settings, leveled=leveled)
     start_kwargs = {"room_options": room_options} if room_options is not None else {}

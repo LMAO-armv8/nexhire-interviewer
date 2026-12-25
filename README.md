@@ -130,8 +130,11 @@ refused, that a file over 5 MB is refused as a resume, and that all three rules 
    `LIVEKIT_API_SECRET`. If you change `LIVEKIT_AGENT_NAME`, it must be the same on both sides.
 4. For the web app, set `LIVEKIT_ORIGINS=wss://*.livekit.cloud https://*.livekit.cloud` when you build it.
 
-What happens: the page has the questions prepared after consent, records, and joins the call. A
-candidate who leaves can come back within 5 minutes. When the call ends, the engine scores the answers
+What happens: the page has the questions prepared after consent. The call is on a page of its own,
+`/candidate/interviews/:id/call`, which records, joins the call and shows the spoken words as text. Both sides
+introduce themselves before the first question, and that part is not scored. A
+candidate who leaves can come back within 5 minutes. When an interviewer leaves because of a fault, the page calls
+another one by itself, up to 3 times in a row. When the call ends, the engine scores the answers
 and stores them in `engine.sessions`. The database trigger `sessions_result` copies the score to the
 ranking and completes the interview. If scoring fails, recruiters see "Score now".
 
@@ -139,6 +142,10 @@ To try the real accounts on your own computer, without hosting anything, run `np
 The first time it creates `.env.interview`, which git ignores, for your keys. It checks each account
 with a small request, starts the local stack, the engine, the API and the web app, and writes their logs
 to `.stack/logs`. If you moved the engine's packages, add `UV_PROJECT_ENVIRONMENT` to that file.
+
+**Groq's free plan is not enough for real candidates.** On 2026-12-26 it allowed our account 100 requests a day for
+the live model, 100 for the voice, and 8,000 tokens a minute. That is about 3 interviews a day, and a limit reached
+in a call makes the candidate wait or stops the interviewer. The paid plan has no fixed cost.
 
 Before the first real candidate, take one interview by hand with the real accounts, listen to the
 recording and compare the scores with your own judgment. The tests replace Groq and Soniox.
@@ -242,7 +249,7 @@ All paths start with `/api/v1`.
 
 Pages: `/jobs/:id` is the link that recruiters send to candidates. Recruiters use `/admin/dashboard`,
 `/admin/jobs/:id` and `/admin/applications/:id`; candidates use `/candidate/dashboard` and
-`/candidate/interviews/:id`. Interviews without a job add `/candidate/interviews/:id/payment` and, for recruiters,
+`/candidate/interviews/:id` with the call at `/candidate/interviews/:id/call`. Interviews without a job add `/candidate/interviews/:id/payment` and, for recruiters,
 `/admin/talent` and `/admin/talent/:id`. An interview with a job exists once a recruiter approves the application. Results are
 stored by the database trigger `sessions_result`.
 

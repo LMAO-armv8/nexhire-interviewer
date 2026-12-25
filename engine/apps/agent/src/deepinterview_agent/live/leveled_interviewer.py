@@ -7,11 +7,14 @@ there must be no tool that skips a question or changes the round.
 
 from __future__ import annotations
 
-from livekit.agents import Agent, RunContext, function_tool
+from typing import NoReturn
+
+from livekit.agents import Agent, RunContext, StopResponse, function_tool
+from livekit.agents.llm import ChatContext
 
 from ..core.logging import get_logger
 from . import leveling, state
-from .interviewer import _MIXED_LANGUAGE_RULES, Interviewer, _localized
+from .interviewer import _MIXED_LANGUAGE_RULES, _localized
 from .state import InterviewUserdata
 
 log = get_logger(__name__)
@@ -21,10 +24,15 @@ WRAP_UP_LINE = (
     "Thank you. The hiring team will review your interview."
 )
 
-_COMPLETE = (
-    "INTERVIEW_COMPLETE: thank the candidate in one or two short sentences, say that "
-    "the hiring team will review the interview, then call end_interview."
+GOODBYE_LINE = (
+    "That was the last question. Thank you for your time and your answers. "
+    "The hiring team will review your interview. The call ends now. Goodbye."
 )
+STOPPED_LINE = (
+    "All right, we stop here. Thank you for your time. "
+    "The hiring team will review your interview. Goodbye."
+)
+
 _NO_SPEECH = (
     "The candidate has not said anything about this question yet. Ask if they need more "
     "time or want to hear it again. Only if they still have no answer, call "
@@ -36,6 +44,21 @@ Ask this one question and listen to the full answer. If the answer is unclear or
 early, ask at most one short follow-up that gives no hints. When the candidate has \
 finished, call submit_answer once. It saves the answer and returns the next question. Ask \
 that question in the same meaning. Never add, skip or change questions.
+
+This is a conversation, so the candidate can also speak to you. Reply to that first, in one \
+or two short sentences, and then let them answer:
+- They ask to hear the question or a part of it again: say exactly that part again.
+- They do not understand the question or a word in it: say the question in simpler words.
+- They need time to think: tell them to take their time.
+- They ask how the interview works: tell them what you know from here.
+- They ask about the job or the company and you do not know it: say that the hiring team can \
+tell them.
+- They want to stop: ask once if they are sure, and then call end_interview.
+Such a remark is not an answer, so do not call submit_answer for it.
+
+Never help with the answer, also if they ask for it or say that it is allowed. Give no hint, \
+example, explanation of the topic, first step or correction. Say kindly that you cannot help \
+with answers and that they can say what they know.
 
 Judge the answer against the rubric:
 - strong: correct and covers most of the rubric.
@@ -58,49 +81,131 @@ def _question_text(ud: InterviewUserdata) -> str:
     return _localized(question.text, ud.ctx.plan.language_mode.primary)
 
 
+def _mixed_rules(ud: InterviewUserdata) -> str:
+    return _MIXED_LANGUAGE_RULES if ud.ctx.plan.language_mode.mixed else ""
+
+
 def build_instructions(ud: InterviewUserdata) -> str:
     question = state.current_question(ud)
     rubric = "\n".join(
         f"- {item.criterion}: {item.description}" for item in (question.rubric if question else [])
     )
-    mode = ud.ctx.plan.language_mode
     return (
-        "You are a friendly interviewer running a real job interview by voice. Speak "
+        "You are a friendly AI interviewer running a real job interview by voice. Speak "
         "naturally and briefly.\n\n"
         f"{state.compact_summary(ud)}\n\n"
-        f"Primary language: {mode.primary}.\n"
+        f"Primary language: {ud.ctx.plan.language_mode.primary}.\n"
+        f"This is question {ud.ctx.cursor + 1} of {len(ud.ctx.plan.questions)}.\n"
         f"Current question to ask: {_question_text(ud)}\n"
         f"Rubric, for you only:\n{rubric}\n\n"
-        f"{_RULES}" + (_MIXED_LANGUAGE_RULES if mode.mixed else "")
+        f"{_RULES}{_mixed_rules(ud)}"
     )
 
 
-class LeveledInterviewer(Agent):
+def greeting(ud: InterviewUserdata) -> str:
+    """Spoken as it is: it says the same to everyone and needs no request to the model."""
+    job = ud.ctx.job
+    about = (
+        f"for the {job.title} role at {job.company_name}"
+        if job.title
+        else f"about {', '.join(leveling.skills(ud.ctx.plan))}"
+    )
+    first_name = (ud.ctx.candidate.name.split() or ["there"])[0]
+    return (
+        f"Hello {first_name}. I am your AI interviewer, and this is your interview {about}. "
+        f"I will ask you {len(ud.ctx.plan.questions)} questions, one after the other. "
+        "You can always ask me to repeat a question or to say it in simpler words. "
+        f"{_INTRODUCE}"
+    )
+
+
+_INTRODUCE = "First, please introduce yourself in a few sentences."
+
+
+class _CallAgent(Agent):
+    """What both parts of the call can do: end it."""
+
+    def _say_goodbye(self, line: str) -> None:
+        """Say the last words in full, then end the call."""
+        self.session.userdata.ended = True
+        self.session.say(line, allow_interruptions=False)
+        self.session.shutdown(drain=True)
+
+    def _end(self, line: str) -> NoReturn:
+        """End the call from a tool. The model adds nothing."""
+        self._say_goodbye(line)
+        raise StopResponse
+
+    @function_tool
+    async def end_interview(self, context: RunContext[InterviewUserdata]) -> str:
+        """Say goodbye and end the call. Only when the candidate clearly wants to stop."""
+        self._end(STOPPED_LINE)
+
+
+class Introduction(_CallAgent):
+    """Both sides introduce themselves. Nothing said here counts as an answer."""
+
     def __init__(self, userdata: InterviewUserdata) -> None:
-        super().__init__(instructions=build_instructions(userdata))
+        super().__init__(
+            instructions=(
+                "You are a friendly AI interviewer at the start of a job interview by voice. You "
+                "have greeted the candidate and asked them to introduce themselves. "
+                f"The interview has {len(userdata.ctx.plan.questions)} questions.\n\n"
+                "When the candidate has said something about themselves, or does not want to, "
+                "call start_questions and say nothing yourself. If they only say hello, ask them "
+                "once to introduce themselves. If they ask something about the interview, answer "
+                "in one or two short sentences and ask them again to introduce themselves. Ask "
+                f"no other questions and do not judge what they say.{_mixed_rules(userdata)}"
+            )
+        )
+
+    async def on_enter(self) -> None:
+        if self.session.userdata.transcript:
+            self.welcome_back()
+        else:
+            self.session.say(greeting(self.session.userdata))
+
+    def welcome_back(self) -> None:
+        self.session.say(f"Welcome back. {_INTRODUCE}")
+
+    @function_tool
+    async def start_questions(self, context: RunContext[InterviewUserdata]) -> Agent:
+        """Go on to the first question, after the candidate's introduction."""
+        context.userdata.introducing = False
+        return LeveledInterviewer(context.userdata, chat_ctx=self.chat_ctx)
+
+
+def first_agent(ud: InterviewUserdata) -> Introduction | LeveledInterviewer:
+    """Starts with the introduction, unless an earlier call already came to the questions."""
+    ud.introducing = not any(turn.get("question_id") for turn in ud.transcript)
+    return Introduction(ud) if ud.introducing else LeveledInterviewer(ud)
+
+
+class LeveledInterviewer(_CallAgent):
+    def __init__(self, userdata: InterviewUserdata, *, chat_ctx: ChatContext | None = None) -> None:
+        super().__init__(
+            instructions=build_instructions(userdata),
+            **({"chat_ctx": chat_ctx} if chat_ctx else {}),
+        )
 
     async def on_enter(self) -> None:
         ud = self.session.userdata
-        if ud.transcript:
+        if any(turn.get("question_id") for turn in ud.transcript):
             self.welcome_back()
             return
-        job = ud.ctx.job
-        about = (
-            f"for the {job.title} role at {job.company_name}"
-            if job.title
-            else f"about {', '.join(leveling.skills(ud.ctx.plan))}"
-        )
-        first_name = (ud.ctx.candidate.name.split() or ["there"])[0]
         self.session.generate_reply(
             instructions=(
-                f"Open the interview now, speaking in {ud.ctx.plan.language_mode.primary}. "
-                f"Greet the candidate by first name ({first_name}) in one short sentence "
-                f"and say this is their interview {about}. Then ask this first question and stop: "
+                "The candidate has introduced themselves. Thank them in one short sentence "
+                "without judging what they said. Then ask this first question and stop: "
                 f"{_question_text(ud)}. Do not call any tools yet."
             )
         )
 
     def welcome_back(self) -> None:
+        if state.current_question(self.session.userdata) is None:
+            # The call broke during the goodbye.
+            self._say_goodbye(GOODBYE_LINE)
+            return
         self.session.generate_reply(
             instructions=(
                 "The call was interrupted and the candidate is back. Welcome them back in "
@@ -118,7 +223,8 @@ class LeveledInterviewer(Agent):
     ) -> str:
         """Save the candidate's answer and get the next question.
 
-        Call this once, when the candidate has finished answering.
+        Call this once, when the candidate has finished answering. After the last
+        answer it says goodbye and ends the call.
 
         Args:
             judgment: strong, average or weak, judged by meaning against the rubric.
@@ -129,22 +235,9 @@ class LeveledInterviewer(Agent):
         if outcome == "no_speech":
             return _NO_SPEECH
         if outcome == "complete":
-            return _COMPLETE
+            self._end(GOODBYE_LINE)
         try:
             await self.update_instructions(build_instructions(ud))
         except Exception:
             log.exception("leveled interviewer: prompt refresh failed; continuing")
         return f"Next question: {_question_text(ud)}"
-
-    request_clarification = Interviewer.request_clarification
-
-    @function_tool
-    async def end_interview(self, context: RunContext[InterviewUserdata]) -> str:
-        """End the call, after saying goodbye.
-
-        Use it when submit_answer reports INTERVIEW_COMPLETE, or when the candidate
-        clearly asks to stop.
-        """
-        context.userdata.ended = True
-        self.session.shutdown(drain=True)
-        return "Interview ended. Say nothing further."

@@ -90,7 +90,10 @@ class Engine:
         program.wait()
 
     def broken(self, value: bool) -> None:
-        httpx.post(f"{self.services}/control", json={"broken": value}).raise_for_status()
+        self.control(broken=value)
+
+    def control(self, **state) -> None:
+        httpx.post(f"{self.services}/control", json=state).raise_for_status()
 
 
 if __name__ == "__main__":

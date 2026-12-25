@@ -53,7 +53,7 @@ from deepinterview_agent import worker
 from deepinterview_agent.api.session import LiveResultRequest
 from deepinterview_agent.core.deps import build_deps
 from deepinterview_agent.live import leveling, state
-from deepinterview_agent.live.leveled_interviewer import LeveledInterviewer
+from deepinterview_agent.live.leveled_interviewer import Introduction, LeveledInterviewer
 from deepinterview_agent.live.state import InterviewUserdata
 from deepinterview_agent.prep import run_prep
 from deepinterview_agent.shared_models import (
@@ -422,6 +422,7 @@ def _drive_entrypoint(
 
         async def start(self, *args: Any, **kwargs: Any) -> None:
             self.agent = kwargs["agent"]
+            self.current_agent = self.agent
             self.started_with = kwargs
 
     monkeypatch.setattr(worker, "_load_context_via_api", _fake_load)
@@ -511,9 +512,11 @@ def test_leveled_plan_gets_the_leveled_interviewer_and_keeps_a_short_last_answer
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     drive = _drive_entrypoint(monkeypatch, skills=["Python", "SQL"])
-    assert isinstance(drive.agent, LeveledInterviewer)
+    assert isinstance(drive.agent, Introduction)
 
     ud = drive.userdata
+    state.add_turn(ud, "user", "I am Asha and I work with Python.")
+    ud.introducing = False
     state.add_turn(ud, "user", "Lists can change.")
     leveling.submit_answer(ud, "strong")
     state.add_turn(ud, "user", "Join two tables.")
@@ -548,6 +551,7 @@ def test_only_a_leveled_call_that_is_over_is_scored(
 
     drive = _drive_entrypoint(monkeypatch, skills=["Python", "SQL"])
     ud = drive.userdata
+    ud.introducing = False
     state.add_turn(ud, "user", "Lists can change.")
     leveling.submit_answer(ud, "strong")
     state.add_turn(ud, "user", "Join two tables.")
@@ -580,6 +584,17 @@ def test_the_open_question_is_asked_again_when_the_candidate_is_back(
     drive.job.room.emit("participant_disconnected", candidate)
     drive.job.room.emit("participant_connected", candidate)
     assert asked == [True]
+
+
+def test_a_new_call_introduces_itself_only_before_the_first_question(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ud = _drive_entrypoint(monkeypatch, skills=["Python", "SQL"]).userdata
+    ud.transcript = [{"role": "assistant", "text": "Hello.", "question_id": ""}]
+    assert isinstance(worker.first_agent(ud), Introduction)
+    ud.transcript.append({"role": "assistant", "text": "What is SQL?", "question_id": "q1"})
+    assert isinstance(worker.first_agent(ud), LeveledInterviewer)
+    assert ud.introducing is False
 
 
 def test_the_worker_sends_the_secret_and_continues_the_transcript(
@@ -906,6 +921,10 @@ def test_build_conn_options_only_widens_for_local_providers() -> None:
 
     leveled = worker.build_conn_options(_local_settings(), leveled=True)
     assert leveled.max_unrecoverable_errors == 0
+    # A limit per minute only makes the candidate wait.
+    patient = worker.build_conn_options(_local_settings(llm_provider="ollama"), leveled=True)
+    for options in (patient.llm_conn_options, patient.tts_conn_options):
+        assert options.max_retry * options.retry_interval >= 15
 
     opts = worker.build_conn_options(_local_settings(llm_provider="ollama"))
     assert opts is not None

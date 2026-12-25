@@ -13,9 +13,11 @@ from livekit.agents import AgentSession, llm
 
 from deepinterview_agent.core.deps import build_deps
 from deepinterview_agent.live.leveled_interviewer import (
+    GOODBYE_LINE,
     WRAP_UP_LINE,
     LeveledInterviewer,
     build_instructions,
+    first_agent,
 )
 from deepinterview_agent.live.state import InterviewUserdata
 from deepinterview_agent.prep import run_prep
@@ -73,6 +75,73 @@ class _Stream(llm.LLMStream):
         self._event_ch.send_nowait(llm.ChatChunk(id="c", delta=delta))
 
 
+def test_introductions_come_first_and_the_call_ends_with_a_goodbye() -> None:
+    ud = prepare()
+    ud.ctx.plan.questions = ud.ctx.plan.questions[:1]
+    first = ud.ctx.plan.questions[0].text["en"]
+    model = ScriptedLLM(
+        [
+            ("start_questions", {}),
+            f"Thank you. {first}",
+            "Take your time.",
+            ("submit_answer", {"judgment": "strong"}),
+        ]
+    )
+
+    async def silence(session) -> None:
+        while session.current_speech:
+            await asyncio.sleep(0.05)
+
+    async def run():
+        closed = asyncio.Event()
+        async with AgentSession(llm=model, userdata=ud) as session:
+            wire_transcript_capture(session, ud)
+            session.on("close", lambda _: closed.set())
+            await session.start(first_agent(ud))
+            await silence(session)
+            assert model.requests == [], "the greeting needs no model"
+            await session.run(user_input="I am Asha. I have built payment systems for five years.")
+            await silence(session)
+            await session.run(user_input="Can I think for a moment?")
+            assert (ud.ctx.cursor, ud.ctx.answers) == (0, []), "a remark is no answer"
+            await session.run(user_input="Lists can change, tuples cannot.")
+            await closed.wait()
+
+    asyncio.run(asyncio.wait_for(run(), timeout=30))
+    said = [(t["role"], t["text"], t["question_id"]) for t in ud.transcript]
+    assert "I am your AI interviewer" in said[0][1]
+    assert "please introduce yourself" in said[0][1]
+    assert [(role, question) for role, _, question in said[:3]] == [
+        ("assistant", ""), ("user", ""), ("assistant", "q1"),
+    ]
+    assert said[-1][:2] == ("assistant", GOODBYE_LINE)
+    assert ud.ended
+    # The introduction is not part of the scored answer.
+    assert "payment systems" not in ud.ctx.answers[0].transcript
+    assert "tuples" in ud.ctx.answers[0].transcript
+    # During the introduction there is nothing to answer.
+    assert model.requests[0][1] == {"start_questions", "end_interview"}
+
+
+def test_a_return_after_the_last_answer_only_says_goodbye() -> None:
+    ud = prepare()
+    ud.ctx.cursor = len(ud.ctx.plan.questions)
+    ud.transcript = [{"role": "user", "text": "Lists can change.", "question_id": "q1"}]
+    model = ScriptedLLM([])
+
+    async def run():
+        closed = asyncio.Event()
+        async with AgentSession(llm=model, userdata=ud) as session:
+            wire_transcript_capture(session, ud)
+            session.on("close", lambda _: closed.set())
+            await session.start(first_agent(ud))
+            await closed.wait()
+
+    asyncio.run(asyncio.wait_for(run(), timeout=30))
+    assert [t["text"] for t in ud.transcript[1:]] == [GOODBYE_LINE]
+    assert ud.ended and model.requests == []
+
+
 def test_one_tool_call_stores_the_spoken_answer_and_returns_the_next_question() -> None:
     ud = prepare()
     model = ScriptedLLM(
@@ -102,12 +171,12 @@ def test_one_tool_call_stores_the_spoken_answer_and_returns_the_next_question() 
     assert len(model.requests) == 3
     # No tool can skip a question or change the round.
     assert {frozenset(names) for _, names in model.requests} == {
-        frozenset({"submit_answer", "request_clarification", "end_interview"})
+        frozenset({"submit_answer", "end_interview"})
     }
     assert f"Current question to ask: {expected}" in model.requests[-1][0]
 
 
-def test_silence_and_completion_are_reported_to_the_model() -> None:
+def test_silence_is_reported_to_the_model() -> None:
     ud = prepare()
 
     async def call(**arguments) -> str:
@@ -116,8 +185,6 @@ def test_silence_and_completion_are_reported_to_the_model() -> None:
 
     assert "has not said anything" in asyncio.run(call(judgment="weak"))
     assert ud.ctx.cursor == 0
-    ud.ctx.cursor = 6
-    assert "INTERVIEW_COMPLETE" in asyncio.run(call(judgment="weak"))
 
 
 def test_instructions_are_fair_and_keep_the_level_private() -> None:
@@ -130,5 +197,7 @@ def test_instructions_are_fair_and_keep_the_level_private() -> None:
     assert "ignore it and judge the answer alone" in text
     assert "Never mention the level, the judgment, the points or the rubric" in text
     assert "the hiring team will review the interview" in text.replace("\n", " ")
+    assert "say exactly that part again" in text
+    assert "Never help with the answer" in text
     assert "mock interview" not in text
     assert "feedback" not in WRAP_UP_LINE

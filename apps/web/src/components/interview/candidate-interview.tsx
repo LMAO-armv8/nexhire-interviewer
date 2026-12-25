@@ -1,5 +1,6 @@
 'use client'
 import type { Interview, SessionUser } from '@app/contracts'
+import Link from 'next/link'
 import { AppShell, PageLoading } from '@/components/app-shell'
 import { ConfirmButton } from '@/components/confirm-button'
 import { OpenInterviewFinished } from '@/components/open-interview/finished'
@@ -8,20 +9,15 @@ import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { api } from '@/lib/api'
-import { useCall } from '@/lib/call/use-call'
-import { useRecording } from '@/lib/recording/use-recording'
 import { useAccount } from '@/lib/use-account'
 import { useLoad } from '@/lib/use-load'
 import { formatDate } from '@/lib/utils'
 import { ConsentForm } from './consent-form'
 import { GettingReady } from './getting-ready'
-import { InterviewRoom } from './interview-room'
 
 export function CandidateInterview({ id }: { id: string }) {
   const { account, error, retry, signOut, onAuthError } = useAccount<SessionUser>('candidate')
   const { data: interview, setData: setInterview, error: loadError, load } = useLoad<Interview>(`/interviews/${encodeURIComponent(id)}`, account !== null, onAuthError)
-  const recording = useRecording(id)
-  const call = useCall({ interviewId: id, camera: recording.camera, onVoice: recording.addVoice })
   if (!account || !interview) return <PageLoading error={error ?? loadError} retry={account ? load : retry} />
 
   const { status, consent, consentText, organizationName, open } = interview
@@ -61,8 +57,14 @@ export function CandidateInterview({ id }: { id: string }) {
         </Card>
       ) : (
         <GettingReady interviewId={id} onSettled={load}>
-          {open && open.skills.length > 0 && <p>Your questions are about these skills from your resume: <strong className="break-words">{open.skills.join(', ')}</strong>.</p>}
-          <InterviewRoom recording={recording} call={call} started={status === 'IN_PROGRESS'} onFinished={load} />
+          <Card>
+            <CardHeader><CardTitle>{status === 'IN_PROGRESS' ? 'Your interview is still open' : 'Your interview is ready'}</CardTitle></CardHeader>
+            <CardContent className="grid justify-items-start gap-4">
+              {open && open.skills.length > 0 && <p>Your questions are about these skills from your resume: <strong className="break-words">{open.skills.join(', ')}</strong>.</p>}
+              <p>{status === 'IN_PROGRESS' ? 'Your answers are saved. Go back to the interview room to continue.' : 'The interview is a video call with an AI interviewer. It opens on its own page.'}</p>
+              <Button asChild><Link href={`/candidate/interviews/${encodeURIComponent(id)}/call`}>Open the interview room</Link></Button>
+            </CardContent>
+          </Card>
         </GettingReady>
       )}
       {(consent ?? open) && status !== 'WITHDRAWN' && (
@@ -72,7 +74,7 @@ export function CandidateInterview({ id }: { id: string }) {
             label={consent ? 'Withdraw consent' : 'Delete this interview'} title={consent ? 'Withdraw consent?' : 'Delete this interview?'} confirm="Delete and close"
             description={!open ? 'We delete your recording, your answers and your scores, and close this interview. You cannot undo this. To interview again, contact the hiring team.'
               : `We delete your resume, your recording, your answers and your scores, and close this interview. Recruiters no longer see it. You cannot undo this.${open.paid ? ' You do not get your money back.' : ''}`}
-            onConfirm={async () => { await call.leave(); await recording.release(); await post('withdrawal') }}
+            onConfirm={() => post('withdrawal')}
           />
         </div>
       )}

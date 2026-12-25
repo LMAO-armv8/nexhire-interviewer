@@ -146,6 +146,11 @@ class Candidate:
         await asyncio.wait_for(self.spoke.get(), 45)
         assert self.heard
 
+    async def introduced(self) -> None:
+        """Both sides introduce themselves, and the first question is asked."""
+        await self.asked()
+        await self.answer()
+
     async def answer(self) -> None:
         """Answer the question, and wait for the next one."""
         self.speak()
@@ -182,21 +187,26 @@ async def saved(engine: TestedEngine, session_id: str, answers: int) -> dict:
 async def whole_interview(engine: TestedEngine) -> None:
     session_id = await engine.prepare()
     candidate = await Candidate(session_id, wait=20).join()
-    await candidate.asked()
-    for _ in range(3):
+    await candidate.introduced()
+    await candidate.answer()
+    # A limit per minute at the model only makes the candidate wait.
+    engine.control(limited=3)
+    for _ in range(2):
         await candidate.answer()
     candidate.speak()
     assert await candidate.ended() in CLOSED
     view = await status(engine, session_id, "complete")
     result = view["scorecard"]["assessment"]
     assert (result["finished"], len(result["questions"])) == (True, 4)
-    assert [t["role"] for t in view["transcript"]][:2] == ["assistant", "user"]
+    said = [(t["role"], t["question_id"]) for t in view["transcript"]]
+    assert said[:3] == [("assistant", ""), ("user", ""), ("assistant", "q1")]
+    assert "Goodbye" in view["transcript"][-1]["text"]
 
 
 async def return_in_time(engine: TestedEngine) -> None:
     session_id = await engine.prepare()
     candidate = await Candidate(session_id, wait=20).join()
-    await candidate.asked()
+    await candidate.introduced()
     await candidate.answer()
     await candidate.answer()
     before = await saved(engine, session_id, 2)
@@ -216,7 +226,7 @@ async def return_in_time(engine: TestedEngine) -> None:
 async def no_return(engine: TestedEngine) -> None:
     session_id = await engine.prepare()
     candidate = await Candidate(session_id, wait=4).join()
-    await candidate.asked()
+    await candidate.introduced()
     await candidate.answer()
     await saved(engine, session_id, 1)
     await candidate.leave()
@@ -232,7 +242,7 @@ async def no_answer_yet(engine: TestedEngine) -> None:
     await candidate.leave()
     assert (await status(engine, session_id, "no_answers"))["scorecard"] is None
     await candidate.join()
-    await candidate.asked()
+    await candidate.introduced()
     await candidate.answer()
     assert (await saved(engine, session_id, 1))["status"] == "ready"
     await candidate.leave()
@@ -268,7 +278,7 @@ def test_a_fault_leaves_the_room_open_for_a_new_interviewer(engine: TestedEngine
     async def run() -> None:
         session_id = await engine.prepare()
         candidate = await Candidate(session_id, wait=20).join()
-        await candidate.asked()
+        await candidate.introduced()
         await candidate.answer()
         await saved(engine, session_id, 1)
         if fault == "worker stops":

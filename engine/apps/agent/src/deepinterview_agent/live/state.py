@@ -59,6 +59,8 @@ class InterviewUserdata:
     transcript: list[dict] = field(default_factory=list)
     # Leveled interviews: the question whose silence was already questioned once.
     silent_question_id: str = ""
+    # Leveled interviews: before the first question, nothing that is said is an answer.
+    introducing: bool = False
     # The interview was ended on purpose, not by a fault.
     ended: bool = False
 
@@ -140,9 +142,10 @@ def add_turn(ud: InterviewUserdata, role: str, text: str) -> None:
 
     Each turn is tagged with the question active at the time it was spoken so
     :func:`reconstruct_answers` can recover unsaved answers on shutdown. An
-    empty ``question_id`` means the cursor was already past the planned end.
+    empty ``question_id`` means the cursor was already past the planned end, or
+    that the introduction is still going on.
     """
-    q = current_question(ud)
+    q = None if ud.introducing else current_question(ud)
     ud.transcript.append(
         {"role": role, "text": text, "question_id": q.id if q is not None else ""}
     )

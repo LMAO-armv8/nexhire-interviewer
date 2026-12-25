@@ -7,7 +7,7 @@ import { addAnswers, answerCount, change, engine as engineDb, startEngine } from
 import { admin, env, newCandidate } from '../../api/test/support/helpers.js'
 import { approvedInterview, newOrganization, newRecruiter, pdf, setUpStaff, takeAway } from '../../api/test/support/interviews.js'
 import { CURRENT_CONSENT } from '@app/contracts'
-import { accessible, finish, pageFor, shot, speak, steadyCamera } from './support.js'
+import { accessible, finish, introduce, pageFor, shot, speak, startCall, steadyCamera } from './support.js'
 
 // Real calls on LiveKit with the engine's real worker. Only the language model, speech to text and voice are stand-ins.
 let candidate: Awaited<ReturnType<typeof newCandidate>>
@@ -30,8 +30,8 @@ async function agreed(resume?: Buffer<ArrayBuffer>) {
 }
 const open = (browser: Browser, id: string) => pageFor(browser, candidate.client, `/candidate/interviews/${id}`, steadyCamera)
 const here = (page: Page) => expect(page.getByText('Your interviewer is here.')).toBeVisible({ timeout: 40_000 })
-async function talk(page: Page, button = 'Start the interview') {
-  await page.getByRole('button', { name: button }).click()
+async function talk(page: Page, button?: string) {
+  await startCall(page, button)
   await here(page)
 }
 async function answer(page: Page, id: string, count: number) {
@@ -59,7 +59,7 @@ const voices = (page: Page, url: string) => page.evaluate(async (address) => {
 }, url)
 
 test('every segment has both voices, also after a reload and with another camera', async ({ browser }) => {
-  test.setTimeout(150_000)
+  test.setTimeout(180_000)
   const { id } = await agreed()
   const page = await open(browser, id)
   await talk(page)
@@ -68,7 +68,8 @@ test('every segment has both voices, also after a reload and with another camera
   // A reload loses the part of 10 seconds that is not sent yet, so the greeting must be in the first one or two.
   await page.waitForTimeout(16_000)
   await page.reload()
-  await talk(page, 'Continue the interview')
+  await page.getByRole('button', { name: 'Continue the interview' }).click()
+  await here(page)
   await page.waitForTimeout(8000)
   await page.evaluate(() => {
     const [track] = (window as never as { camera: MediaStream }).camera.getVideoTracks()
@@ -77,7 +78,15 @@ test('every segment has both voices, also after a reload and with another camera
   })
   await expect.poll(async () => (await admin.query('select 1 from public.interview_recordings where interview_id = $1', [id])).rowCount).toBe(3)
   // The interviewer hears the new microphone, and the next question is in the new segment.
+  await introduce(page)
   await answer(page, id, 1)
+  // What the candidate said can be read, and the next question replaces both.
+  await expect(page.getByText(/question 1, intermediate\?/)).toBeVisible()
+  await accessible(page)
+  await shot(page, 'call-captions')
+  await page.setViewportSize({ width: 375, height: 700 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
+  await shot(page, 'mobile-call')
   await page.waitForTimeout(4000)
   await finish(page)
   await expect(page.getByRole('heading', { name: 'Thank you' })).toBeVisible()
@@ -108,7 +117,7 @@ test('getting ready: waits for an earlier request, and a failure can be tried ag
   await accessible(page)
   await putBack()
   await page.getByRole('button', { name: 'Try again' }).click()
-  await expect(page.getByRole('button', { name: 'Start the interview' })).toBeVisible({ timeout: 40_000 })
+  await expect(page.getByRole('link', { name: 'Open the interview room' })).toBeVisible({ timeout: 40_000 })
 })
 
 test('the call server takes the microphone only, and a refused call can be tried later', async ({ browser }) => {
@@ -118,7 +127,7 @@ test('the call server takes the microphone only, and a refused call can be tried
     const response = await route.fetch()
     await route.fulfill({ response, json: { ...await response.json(), token: 'not-valid' } })
   })
-  await page.getByRole('button', { name: 'Start the interview' }).click()
+  await startCall(page)
   await expect(page.getByText('We cannot start a call right now. Please come back later.')).toBeVisible()
   await accessible(page)
   await page.unroute('**/call')
@@ -145,11 +154,16 @@ test('the call server takes the microphone only, and a refused call can be tried
 })
 
 test('a lost connection, a second tab and an interviewer that fails can all be continued', async ({ browser }) => {
-  test.setTimeout(150_000)
+  test.setTimeout(240_000)
   const { id } = await agreed()
   const page = await open(browser, id)
   await talk(page)
-  await answer(page, id, 1)
+  await introduce(page)
+  await page.waitForTimeout(4000)
+  await speak(page)
+  // The question stays while the candidate's own words appear.
+  await expect(page.getByText(/First I look at the query plan\.$/)).toBeVisible()
+  await expect.poll(() => answerCount(id), { timeout: 20_000 }).toBe(1)
   await rooms.removeParticipant(`interview-${id}`, 'candidate')
   await expect(page.getByText('The connection was lost.')).toBeVisible()
   await accessible(page)
@@ -166,10 +180,13 @@ test('a lost connection, a second tab and an interviewer that fails can all be c
   await second.waitForTimeout(4000)
   await engine.breakModel(true)
   await speak(second)
-  await expect(second.getByText('Your interviewer had a technical problem.')).toBeVisible({ timeout: 30_000 })
+  // Another interviewer comes without a click.
+  await expect(second.getByText('Your interviewer had a technical problem and is coming back.')).toBeVisible({ timeout: 60_000 })
+  await accessible(second)
+  await shot(second, 'call-returning')
   await engine.breakModel(false)
-  await second.getByRole('button', { name: 'Connect again' }).click()
   await here(second)
+  await expect(second.getByText(/^Welcome back/)).toBeVisible({ timeout: 30_000 })
   expect(await answerCount(id)).toBe(1)
   await answer(second, id, 2)
 })
@@ -178,6 +195,7 @@ test('an interviewer that does not come can be called again', async ({ browser }
   test.setTimeout(120_000)
   const { id } = await agreed()
   const page = await open(browser, id)
+  await page.getByRole('link', { name: 'Open the interview room' }).click({ timeout: 40_000 })
   await expect(page.getByRole('button', { name: 'Start the interview' })).toBeVisible({ timeout: 40_000 })
   await engine.stop()
   await page.getByRole('button', { name: 'Start the interview' }).click()

@@ -16,7 +16,7 @@ Most candidates speak imperfect English with some Telugu.
 ## Status
 
 Done in our app, tested against a real local Supabase Auth and PostgreSQL:
-89 unit, 180 database, API and call, 27 browser tests. Not yet run on a hosted Supabase project.
+100 unit, 219 database, API and call, 31 browser tests. Not yet run on a hosted Supabase project.
 
 Consent and recording are done in our app (`apps/api/src/interviews`, `apps/web/src/lib/recording`),
 tested in real Chrome against a local storage server. Rules and reasons:
@@ -52,7 +52,15 @@ The browser tests have fixed waiting times and fail on a slow computer, for exam
 Windows goes to sleep in the middle, which it does on battery. A run
 that stops early can leave Python programs that hold ports 4200 and 4201; the log is in `ENGINE_TEST_LOG`.
 
-Done in `engine/` (314 agent tests pass, no real Groq or Soniox account used yet):
+The call has a page of its own, `/candidate/interviews/:id/call` (`apps/web/src/components/interview/interview-room.tsx`):
+interviewer and candidate side by side, the last words of the interviewer in large letters below. Both introduce
+themselves first, which is not scored. The candidate can ask back, the interviewer never helps. The greeting and the goodbye
+are fixed texts, not written by the model. Rules and reasons: `openspec/changes/interview-room`. Not yet live, and not yet tried
+with the real Groq model. In the first full real interview on 2026-12-25 the interviewer left after 7 of 10 answers. The likely cause
+is Groq's limit of 8,000 tokens a minute. The free plan also allows only 100 requests a day each for the live model and the voice,
+about 3 interviews. The owner has to move Groq to the paid plan before real candidates.
+
+Done in `engine/` (328 agent tests pass, no real Groq or Soniox account used yet):
 - Groq voice (Orpheus) in `apps/agent/src/deepinterview_agent/groq_tts.py`. Groq rejects more than
   200 characters per request, so long text is split.
 - Soniox speech to text with language hints. `livekit-plugins-soniox` and `-groq` are held below

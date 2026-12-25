@@ -74,6 +74,18 @@ export const speak = (page: Page) => page.evaluate(async (data) => {
   await new Promise((r) => source.addEventListener('ended', r))
 }, speech)
 
+/** Opens the page of the call from the page of the interview, and starts. */
+export async function startCall(page: Page, button = 'Start the interview') {
+  await page.getByRole('link', { name: 'Open the interview room' }).click({ timeout: 40_000 })
+  await page.getByRole('button', { name: button }).click()
+}
+/** Both sides introduce themselves. After that the first question can be read. */
+export async function introduce(page: Page) {
+  await expect(page.getByText(/please introduce yourself in a few sentences\.$/)).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText('Listening to you')).toBeVisible()
+  await speak(page)
+  await expect(page.getByText(/question 1, basic\?/)).toBeVisible({ timeout: 20_000 })
+}
 export async function finish(page: Page) {
   await page.getByRole('button', { name: 'Finish the interview' }).click()
   await page.getByRole('button', { name: 'Finish now' }).click()
