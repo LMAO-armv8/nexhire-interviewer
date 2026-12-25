@@ -79,7 +79,7 @@ interviewer runs on LiveKit Cloud, everything else of ours on Cloud Run. The ima
 locally. Google Cloud project `nexhire-518803` has the service accounts `interview-app` and
 `interview-engine`, the image store `interview` and the bucket `nexhire-518803-interviews`. The Supabase
 project `nexhire` (`nyucrppuydwqprhphpox`, Mumbai) has the tables and both logins; its passwords are in
-`.env.hosting`, which git ignores. Only the engine is deployed. `npm run deploy -- keys` stores the
+`.env.hosting`, which git ignores. The web app, API and engine are deployed, the interviewer is not. `npm run deploy -- keys` stores the
 keys, `npm run deploy` deploys. Emails go through
 Resend, entered in the Supabase dashboard; `supabase config push --remote` sets login rules and email texts.
 No email has been sent yet.
