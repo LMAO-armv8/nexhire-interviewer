@@ -2,15 +2,15 @@
 
 ## 1. Access and accounts
 
-- [ ] 1.1 The owner gives the login access to the Google Cloud project and links billing. Verify: `gcloud projects describe` and the billing check both succeed
+- [x] 1.1 The owner gives the login access to the Google Cloud project and links billing. Verify: `gcloud projects describe` and the billing check both succeed
 - [ ] 1.2 The owner creates a Supabase project in Mumbai and connects a mail sender. Verify: a registration email reaches an address outside the Supabase team
 - [ ] 1.3 Apply the migrations and create the two database logins. Verify: both logins connect through the session pooler with a checked certificate, and the engine's login cannot read `public`
 
 ## 2. Images
 
-- [ ] 2.1 Images for the web app and the API, without development packages and not as root. Verify: both start locally, and a search of files, settings and history finds no key
-- [ ] 2.2 Move the engine's Dockerfile to `engine/`, for the engine's API and the interviewer. Verify: both images build, start, and the engine's tests pass
-- [ ] 2.3 Make the number of database connections of the API a setting. Verify: unit test for the setting, and the integration tests pass
+- [x] 2.1 Images for the web app and the API, without development packages and not as root. Verify: both start locally, and a search of files, settings and history finds no key
+- [x] 2.2 Move the engine's Dockerfile to `engine/`, for the engine's API and the interviewer. Verify: both images build, start, and the engine's tests pass
+- [x] 2.3 Make the number of database connections of the API a setting. Verify: unit test for the setting, and the integration tests pass
 
 ## 3. Google Cloud
 

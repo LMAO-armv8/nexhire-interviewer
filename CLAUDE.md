@@ -73,10 +73,18 @@ idle. Avoid anything with a fixed monthly cost. Settings: `engine/groq.env.examp
 
 ## Build next
 
-**Cloud Run.** Preparing and scoring already run inside a request that stays open, up to 4 minutes.
-Still to decide and build: the images, how the LiveKit worker runs without a fixed monthly cost (it
-must stay connected to receive calls, which a service that scales to zero does not), and the settings
-and secrets of each service.
+**Hosting**, planned in `openspec/changes/host-on-cloud-run`; its `tasks.md` shows what is done. The
+interviewer runs on LiveKit Cloud, everything else of ours on Cloud Run. The images build and start
+locally. Google Cloud project `nexhire-518803` has the service accounts `interview-app` and
+`interview-engine`, the image store `interview` and the bucket `nexhire-518803-interviews`. Nothing is
+deployed. Waiting for a Supabase project and a mail sender.
+
+**Before real candidates**, found in the first real call on 2026-12-25 (Soniox had no credit, so no
+answer was heard):
+- Groq's limit of 8,000 tokens a minute is passed when questions for 2 skills are prepared. The engine
+  then uses general questions. It should wait for the limit instead.
+- A candidate who connects again within 60 seconds after an interviewer failed joins the old call, and
+  no interviewer comes. `CallRooms.closeWithoutInterviewer` should ask LiveKit whether the job has ended.
 
 ## Rules
 

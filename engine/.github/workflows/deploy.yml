@@ -100,7 +100,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: apps/agent/Dockerfile
+          file: Dockerfile
           target: api
           push: true
           cache-from: type=gha
@@ -113,7 +113,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: apps/agent/Dockerfile
+          file: Dockerfile
           target: worker
           push: true
           cache-from: type=gha

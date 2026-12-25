@@ -1,0 +1,15 @@
+# Only what the images of our app need.
+*
+!package.json
+!package-lock.json
+!packages
+!apps
+**/node_modules
+**/dist
+**/.next
+**/*.tsbuildinfo
+**/.env*
+**/test
+**/e2e
+**/test-results
+**/playwright-report

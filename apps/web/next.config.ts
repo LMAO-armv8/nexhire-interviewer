@@ -20,6 +20,8 @@ const csp = [
 ].join('; ')
 
 const config: NextConfig = {
+  // The image gets only the files it needs. `next start` cannot run that kind of build.
+  output: process.env.WEB_OUTPUT === 'standalone' ? 'standalone' : undefined,
   poweredByHeader: false,
   // Preparing and scoring can take minutes. A little longer than the API waits for the engine.
   experimental: { proxyTimeout: 250_000 },

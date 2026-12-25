@@ -13,7 +13,7 @@ export class DatabaseService implements OnApplicationShutdown {
   constructor(@Inject(ENV) env: Env) {
     this.pool = new pg.Pool({
       connectionString: env.DATABASE_URL,
-      max: 10,
+      max: env.DATABASE_POOL_SIZE,
       connectionTimeoutMillis: 5000,
       statement_timeout: 10_000,
       ssl: env.DATABASE_CA_CERT ? { ca: readFileSync(env.DATABASE_CA_CERT, 'utf8'), rejectUnauthorized: true } : undefined,

@@ -13,7 +13,7 @@
 #            docker-compose.yml runs the worker via the `live` profile.
 #
 # BUILD CONTEXT = repo root (matches docker-compose.yml `context: .`):
-#     docker build -f apps/agent/Dockerfile -t deepinterview-agent .
+#     docker build -t deepinterview-agent .
 
 FROM python:3.11-slim AS base
 

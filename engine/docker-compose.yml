@@ -35,7 +35,7 @@ services:
   agent-api:
     build:
       context: .
-      dockerfile: apps/agent/Dockerfile
+      dockerfile: Dockerfile
       target: api
     command:
       - uv
@@ -82,7 +82,7 @@ services:
   agent-worker:
     build:
       context: .
-      dockerfile: apps/agent/Dockerfile
+      dockerfile: Dockerfile
       target: worker
     profiles:
       - live

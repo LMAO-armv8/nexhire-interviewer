@@ -12,6 +12,8 @@ const schema = z.object({
   SUPABASE_JWT_SECRET: optional,
   DATABASE_URL: z.string().startsWith('postgres'),
   DATABASE_CA_CERT: optional,
+  /** Connections of one API process. All processes together must fit the database's limit. */
+  DATABASE_POOL_SIZE: z.coerce.number().int().min(1).max(100).default(10),
   /** Without a bucket the API runs, but recording requests fail with a clear error. */
   STORAGE_BUCKET: optional,
   /** Local storage server for development and tests. Leave empty for Google Cloud. */

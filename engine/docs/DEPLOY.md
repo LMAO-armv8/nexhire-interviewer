@@ -44,7 +44,7 @@ Region is pinned in:
 | **Supabase**     | Managed (`ap-southeast-1`) — Postgres/Auth/Storage | —  | managed    |
 | **R2**           | Cloudflare (global) — CV files + recordings     | —    | managed    |
 
-The agent ships as **one image, two run modes** (`apps/agent/Dockerfile`):
+The agent ships as **one image, two run modes** (`Dockerfile`):
 the default `CMD` runs the **API** (`uvicorn …:8000`); overriding the command to
 `python -m deepinterview_agent.worker` runs the **worker**. The worker imports
 `livekit.agents` at load time, so its image must be built with the `livekit`
@@ -78,7 +78,7 @@ start.
   root** (pnpm + Turborepo monorepo); `@deepinterview/shared` is built first via
   `pnpm build --filter @deepinterview/web...`. The runner is a slim
   `node apps/web/server.js` with no runtime install.
-- **agent** — `apps/agent/Dockerfile`, `python:3.11-slim` + uv. Base
+- **agent** — `Dockerfile`, `python:3.11-slim` + uv. Base
   `uv sync --no-dev` only (no `livekit` / `observability` extras), so the API
   runs on mock providers with zero keys.
 - **lightrag** — `services/lightrag/Dockerfile`, naive RAG by default.
@@ -102,7 +102,7 @@ Jobs:
 
 1. **deploy-web** → Vercel (region from `vercel.json` = `sin1`). Needs
    `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`.
-2. **build-agent-image** → builds `apps/agent/Dockerfile` and pushes to GHCR.
+2. **build-agent-image** → builds `Dockerfile` and pushes to GHCR.
 3. **deploy-agent-worker** → deploys the worker image to **LiveKit Cloud Agents
    (Singapore)** (or Render / Fly `sin`). Needs `LIVEKIT_URL`,
    `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`. Remember the worker variant must be
