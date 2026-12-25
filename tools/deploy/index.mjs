@@ -40,8 +40,12 @@ function apply(folder, file, version, ...flags) {
   inRegion('services', 'replace', join(folder, file), ...flags)
 }
 
-function build(folder, version) {
+function committed() {
   if (run('git', ['status', '--porcelain'])) throw new Error('Commit your changes first: a version is a commit')
+  return run('git', ['rev-parse', '--short=12', 'HEAD'])
+}
+
+function build(folder, version) {
   // The login to the image store lasts an hour and stays out of the owner's Docker settings.
   const store = ['--config', join(folder, 'docker')]
   run('docker', [...store, 'login', '--username=oauth2accesstoken', '--password-stdin', IMAGES.split('/')[0]], { input: gcloud('auth', 'print-access-token'), stdio: ['pipe', 'ignore', 'inherit'] })
@@ -54,7 +58,7 @@ function build(folder, version) {
 
 /** Cloud Run moves visitors only when the new version has started, so a failure leaves them where they are. */
 function deploy(folder, services) {
-  const version = run('git', ['rev-parse', '--short=12', 'HEAD'])
+  const version = committed()
   build(folder, version)
   for (const service of services) {
     console.log(`Deploying ${service}`)
@@ -109,7 +113,7 @@ function keys() {
   }
 }
 
-/** LiveKit builds the image from engine/Dockerfile. The interviewer gets no database login: it talks to the engine. */
+/** Built here, because LiveKit's own build takes the engine for a Node.js project. The interviewer gets no database login: it talks to the engine. */
 function interviewer(folder) {
   const { GROQ_API_KEY, SONIOX_API_KEY, LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET } = parseEnv(readFileSync(join(ROOT, '.env.interview'), 'utf8'))
   const { INTERNAL_API_SECRET } = parseEnv(readFileSync(join(ROOT, '.env.hosting'), 'utf8'))
@@ -125,7 +129,9 @@ function interviewer(folder) {
   const file = join(folder, 'interviewer.env')
   writeFileSync(file, lines.map(([name, value]) => `${name}=${value}\n`).join(''), { mode: 0o600 })
   const command = existsSync(join(ROOT, 'engine/livekit.toml')) ? ['deploy'] : ['create', '--region=ap-south']
-  run('lk', ['agent', ...command, `--secrets-file=${file}`], { cwd: join(ROOT, 'engine'), env: { ...process.env, LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET, LIVEKIT_LEGACY_AUTH: '1' }, stdio: ['ignore', 'inherit', 'inherit'] })
+  const image = `interviewer:${committed()}`
+  run('docker', ['build', '--platform=linux/amd64', '--provenance=false', '--target=worker', '-t', image, 'engine'], { stdio: 'inherit' })
+  run('lk', ['agent', ...command, `--image=${image}`, `--secrets-file=${file}`], { cwd: join(ROOT, 'engine'), env: { ...process.env, LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET, LIVEKIT_LEGACY_AUTH: '1' }, stdio: ['ignore', 'inherit', 'inherit'] })
 }
 
 const folder = mkdtempSync(join(tmpdir(), 'deploy-'))
