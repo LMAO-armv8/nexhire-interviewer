@@ -60,6 +60,12 @@ jobs:
           uv sync --frozen --extra livekit --extra gemini --extra openai --extra supabase --extra postgres --extra tavily
           uv run --no-sync python -m deepinterview_agent.worker download-files
       - run: npm run build
+      # The same PostgreSQL as on Windows. The one on GitHub's computers is older than the live database.
+      - name: Install PostgreSQL
+        run: |
+          version=$(sed -n 's/^PG_VERSION=//p' tools/test-stack/wsl.sh)
+          npm install --no-fund --no-audit --prefix "$RUNNER_TEMP/pg" "@embedded-postgres/linux-x64@$version"
+          echo "PG_BIN=$RUNNER_TEMP/pg/node_modules/@embedded-postgres/linux-x64/native/bin" >> "$GITHUB_ENV"
       - run: mkdir -p "$ENGINE_TEST_LOG"
       - run: ${{ matrix.run }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -103,6 +103,8 @@ async function startLiveKit(secret) {
   const io = process.env.STACK_DEBUG ? 'inherit' : 'ignore'
   children.push(spawn(ensureLiveKit(), ['--config-body', JSON.stringify({
     port: PORTS.livekit, bind_addresses: ['127.0.0.1'], keys: { [LIVEKIT_KEY]: secret },
+    // By default a call gets no interviewer while the computer is more than 70 percent busy, and the browser alone can do that.
+    agents: { target_load: 100 },
     rtc: { node_ip: address, use_external_ip: false, tcp_port: PORTS.livekitTcp, udp_port: PORTS.livekitTcp },
   })], { stdio: ['ignore', io, io] }))
   await waitFor('LiveKit', livekitUp)
