@@ -26,7 +26,7 @@ const ENGINE = 'interview-engine'
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], ...options })
   if (result.status !== 0) throw new Error(`${command} ${args.slice(0, 3).join(' ')} failed`)
-  return result.stdout.trim()
+  return result.stdout?.trim() ?? ''
 }
 // gcloud is a script on Windows, which only a shell can start. No argument here has a space.
 const gcloud = (...args) => run('gcloud', [...args, `--project=${PROJECT}`, '--quiet'], { shell: process.platform === 'win32' })
