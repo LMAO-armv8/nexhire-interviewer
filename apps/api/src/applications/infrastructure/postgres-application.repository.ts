@@ -9,7 +9,7 @@ import { toResult } from './result.js'
 const PAGE_SIZE = 50
 
 interface OwnRow {
-  id: string; job_id: string; job_title: string; organization_name: string; created_at: Date
+  id: string; job_id: string; job_title: string; organization_name: string; created_at: Date; status: ApplicationStatus
   withdrawn_at: Date | null; files_deleted_at: Date | null; interview_id: string | null; interview_status: InterviewStatus | null
 }
 /** The result columns are all empty when there is no result. */
@@ -34,7 +34,7 @@ export class PostgresApplicationRepository implements ApplicationRepository {
 
   async own(actor: Actor): Promise<OwnApplicationRecord[]> {
     return (await this.call<OwnRow>('select * from app_private.list_own_applications($1)', [actor.id])).map((r) => ({
-      id: r.id, jobId: r.job_id, jobTitle: r.job_title, organizationName: r.organization_name, createdAt: r.created_at,
+      id: r.id, jobId: r.job_id, jobTitle: r.job_title, organizationName: r.organization_name, createdAt: r.created_at, status: r.status,
       withdrawnAt: r.withdrawn_at, filesDeletedAt: r.files_deleted_at,
       interview: r.interview_id !== null && r.interview_status !== null ? { id: r.interview_id, status: r.interview_status } : null,
     }))

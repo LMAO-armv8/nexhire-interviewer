@@ -141,7 +141,7 @@ describe('Applying', () => {
     const job = await newJob()
     const r = await applyWith(asha.client, job, file, name)
     expect(r.status).toBe(201)
-    expect(await own(asha, r.body.id)).toMatchObject({ jobId: job, jobTitle: JOB.title, withdrawn: false, interview: null })
+    expect(await own(asha, r.body.id)).toMatchObject({ jobId: job, jobTitle: JOB.title, status: 'NEW', withdrawn: false, interview: null })
     const details = (await recA.client.get(`/applications/${r.body.id}`)).body
     expect(details).toMatchObject({ job: { id: job }, resumeName: saved, status: 'NEW', statusChange: null, progress: 'NOT_APPROVED', interviewId: null, result: null, candidate: { fullName: 'Asha Rao', email: asha.email, phone: null } })
     const { url } = (await recA.client.post(`/applications/${r.body.id}/resume/open`)).body
@@ -239,6 +239,7 @@ describe('Applicants', () => {
     const r = await recA.client.patch(`/applications/${id}/status`, { status: 'REJECTED' })
     expect(r.body).toMatchObject({ status: 'REJECTED', statusChange: { by: 'Ravi Recruiter', at: expect.any(String) }, result: { score: 0 } })
     expect((await recA2.client.patch(`/applications/${id}/status`, { status: 'SHORTLISTED' })).body.status).toBe('SHORTLISTED')
+    expect((await own(asha, id)).status).toBe('SHORTLISTED')
     expect((await audit('application.status_changed', 'applicationId', id)).map((e) => [e.actor_user_id, e.metadata.from, e.metadata.to])).toEqual([[recA.id, 'NEW', 'REJECTED'], [recA2.id, 'REJECTED', 'SHORTLISTED']])
     expect((await recA.client.patch(`/applications/${id}/status`, { status: 'SCORED' })).status).toBe(400)
   })
@@ -405,6 +406,6 @@ describe('Ranking', () => {
     expect(result.questions[0]).toEqual({ id: 'q1', skill: 'SQL', level: 'basic', answered: true, score: 4.5, points: 0.9, evidence: 'why' })
     await recA.client.patch(`/applications/${id}/status`, { status: 'SHORTLISTED' })
     const seen = JSON.stringify([await own(asha, id), (await asha.client.get(`/interviews/${interviewId}`)).body])
-    for (const secret of ['score', 'rank', 'evidence', 'SHORTLISTED', 'skills']) expect(seen).not.toContain(secret)
+    for (const secret of ['score', 'rank', 'evidence', 'skills']) expect(seen).not.toContain(secret)
   })
 })

@@ -16,7 +16,7 @@ Most candidates speak imperfect English with some Telugu.
 ## Status
 
 Done in our app, tested against a real local Supabase Auth and PostgreSQL:
-101 unit, 220 database, API and call, 31 browser tests. Not yet run on a hosted Supabase project.
+101 unit, 220 database, API and call, 32 browser tests. Not yet run on a hosted Supabase project.
 
 Consent and recording are done in our app (`apps/api/src/interviews`, `apps/web/src/lib/recording`),
 tested in real Chrome against a local storage server. Rules and reasons:
@@ -30,13 +30,14 @@ a virus scan of resumes, a lawyer's review of the resume notice.
 
 Emails to candidates are done in our app (`apps/api/src/mail`): every status sends a fixed text after the recruiter
 confirms it, and an approved interview sends a link at once. Rules and reasons: `openspec/changes/status-emails`. Live since 2026-12-26
-with a second Resend key. No email from the live site has been seen in a real mailbox yet.
+with a second Resend key; Resend accepted a rejection email on 2026-12-26, not yet confirmed in the mailbox.
+The candidate's dashboard shows the status of an application as soon as it is set, also without an email.
 
-Paid interviews without a job are built (`apps/api/src/open-interviews`) and switched off on the live site. A candidate
+Paid interviews without a job are built (`apps/api/src/open-interviews`) and on since 2026-12-26 on the live site with Razorpay's
+test keys, so nobody pays real money (`OPEN_INTERVIEWS` in `infra/cloud-run/app.yaml`). A candidate
 uploads a resume, agrees, pays 299 rupees through Razorpay, and is asked about 3 skills of the resume. Recruiters of all
 organizations see the scored result in "Talent" and set their own status. Tested only with a stand-in for Razorpay in
-`tools/test-stack`. Rules, reasons and open tasks: `openspec/changes/paid-open-interviews`. Before selling: the owner's
-Razorpay account, one test payment on the live site, and a lawyer's review of the texts, the refund rule and of charging candidates.
+`tools/test-stack`. Rules, reasons and open tasks: `openspec/changes/paid-open-interviews`. Before selling: one test payment on the live site, live keys, a longer webhook secret, and a lawyer's review of the texts, the refund rule and of charging candidates.
 The payment page has to be loaded fully, never through `<Link>`, because only it may load Razorpay's script.
 
 The live interview is connected (`apps/api/src/live`, `packages/engine-client`,

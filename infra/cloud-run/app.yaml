@@ -39,6 +39,11 @@ spec:
             - { name: INTERNAL_API_SECRET, valueFrom: { secretKeyRef: { name: internal-api-secret, key: latest } } }
             - { name: FORWARDER_KEY, valueFrom: { secretKeyRef: { name: forwarder-key, key: latest } } }
             - { name: RESEND_API_KEY, valueFrom: { secretKeyRef: { name: resend-api-key, key: latest } } }
+            # Test keys: nobody pays real money. 'off' hides interviews without a job, but paid ones still work.
+            - { name: OPEN_INTERVIEWS, value: 'on' }
+            - { name: RAZORPAY_KEY_ID, valueFrom: { secretKeyRef: { name: razorpay-key-id, key: latest } } }
+            - { name: RAZORPAY_KEY_SECRET, valueFrom: { secretKeyRef: { name: razorpay-key-secret, key: latest } } }
+            - { name: RAZORPAY_WEBHOOK_SECRET, valueFrom: { secretKeyRef: { name: razorpay-webhook-secret, key: latest } } }
             - { name: LIVEKIT_URL, valueFrom: { secretKeyRef: { name: livekit-url, key: latest } } }
             - { name: LIVEKIT_API_KEY, valueFrom: { secretKeyRef: { name: livekit-api-key, key: latest } } }
             - { name: LIVEKIT_API_SECRET, valueFrom: { secretKeyRef: { name: livekit-api-secret, key: latest } } }

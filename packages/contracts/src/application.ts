@@ -63,13 +63,14 @@ export interface ApplicationDetails {
   notes: string[]
 }
 
-/** One application, for its candidate. It never says status, score or rank. */
+/** One application, for its candidate. It has the status from the moment it is set, but never a score or rank. */
 export interface OwnApplication {
   id: string
   jobId: string
   jobTitle: string
   organizationName: string
   appliedAt: string
+  status: ApplicationStatus
   withdrawn: boolean
   /** Withdrawn, but storage has not confirmed the deletion yet. */
   deletionPending: boolean

@@ -27,7 +27,7 @@ export function RecruiterApplication({ id }: { id: string }) {
         <p className="mt-1 text-muted-foreground">Applied on {formatDate(data.appliedAt)}. Interview: {PROGRESS[data.progress].toLowerCase()}.</p>
       </div>
       <Profile candidate={data.candidate} resumeName={data.resumeName} notes={data.notes} resumePath={`/applications/${data.id}/resume/open`} onAuthError={onAuthError} />
-      <Decision
+      <Decision visible
         title="Your decision" current={data} to={data.candidate.email} replyTo={account.email} onAuthError={onAuthError}
         textOf={(s) => statusEmailText(s, { candidateName: data.candidate.fullName, jobTitle: data.job.title, organizationName: data.organizationName })}
         onStatus={async (status, email) => setData(await api('PATCH', `/applications/${data.id}/status`, { status, email }))}

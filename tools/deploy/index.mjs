@@ -100,6 +100,9 @@ function keys() {
     'internal-api-secret': [made.INTERNAL_API_SECRET, APP, ENGINE],
     'forwarder-key': [made.FORWARDER_KEY, APP],
     'resend-api-key': [made.RESEND_API_KEY, APP],
+    'razorpay-key-id': [made.RAZORPAY_KEY_ID, APP],
+    'razorpay-key-secret': [made.RAZORPAY_KEY_SECRET, APP],
+    'razorpay-webhook-secret': [made.RAZORPAY_WEBHOOK_SECRET, APP],
     'engine-database-url': [made.ENGINE_DATABASE_URL, ENGINE],
     'groq-api-key': [typed.GROQ_API_KEY, ENGINE],
   }

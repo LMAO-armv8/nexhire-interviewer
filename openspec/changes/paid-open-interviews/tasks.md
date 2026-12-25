@@ -28,6 +28,6 @@
 ## 6. Going live
 
 - [ ] 6.1 Pages for price, refunds, terms and contact as Razorpay demands, reviewed by a lawyer. Verify: Razorpay activates the account
-- [ ] 6.2 Deploy with test keys, switched off for candidates. Verify: one test payment, webhook and interview on the live site
+- [ ] 6.2 Deploy with test keys, switched on (the owner's choice on 2026-12-26). Verify: one test payment, webhook and interview on the live site
 - [x] 6.3 Update README, CLAUDE.md with the new access rule, and run all checks. Verify: all pass
 - [ ] 6.4 Live keys after the owner's yes. Verify: one real payment and its refund

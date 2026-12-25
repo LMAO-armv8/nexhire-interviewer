@@ -15,13 +15,15 @@ interface Props {
   textOf: (status: ApplicationStatus) => EmailText
   to: string
   replyTo: string
+  /** The candidate sees the status on the dashboard, not only in an email. */
+  visible?: boolean
   onStatus: (status: ApplicationStatus, email: boolean) => Promise<void>
   onEmail: (status: ApplicationStatus) => Promise<void>
   onAuthError: (e: unknown) => boolean
   children?: ReactNode
 }
 
-export function Decision({ title, current: { status, statusChange, emails }, textOf, to, replyTo, onStatus, onEmail, onAuthError, children }: Props) {
+export function Decision({ title, current: { status, statusChange, emails }, textOf, to, replyTo, visible = false, onStatus, onEmail, onAuthError, children }: Props) {
   const label = useId()
   const { pending, error, run } = useAction(onAuthError)
   const [asking, setAsking] = useState<ApplicationStatus | null>(null)
@@ -40,11 +42,11 @@ export function Decision({ title, current: { status, statusChange, emails }, tex
               <Button key={s} size="sm" variant={s === status ? 'default' : 'outline'} aria-pressed={s === status} disabled={pending} onClick={() => { if (s !== status) setAsking(s) }}>{APPLICATION_STATUS[s]}</Button>
             ))}
           </div>
-          <p className="text-sm text-muted-foreground">{statusChange ? `Set by ${statusChange.by ?? 'a former recruiter'} on ${formatDate(statusChange.at)}.` : 'Only you and your colleagues change this. The score never does. The candidate learns it only from an email that you confirm.'}</p>
+          <p className="text-sm text-muted-foreground">{statusChange ? `Set by ${statusChange.by ?? 'a former recruiter'} on ${formatDate(statusChange.at)}.` : `Only you and your colleagues change this. The score never does. ${visible ? 'The candidate sees a change at once.' : 'The candidate learns it only from an email that you confirm.'}`}</p>
         </div>
         {statusChange && <EmailState email={emails.find((e) => e.status === status)} pending={pending} onSend={() => setAsking(status)} />}
         {asking && (
-          <StatusEmailDialog text={textOf(asking)} to={to} status={asking} replyTo={replyTo} pending={pending} error={error} onClose={() => setAsking(null)}
+          <StatusEmailDialog text={textOf(asking)} to={to} status={asking} replyTo={replyTo} visible={visible} pending={pending} error={error} onClose={() => setAsking(null)}
             onSend={() => void (asking === status ? send(asking) : change(asking, true))} onWithout={asking === status ? undefined : () => void change(asking, false)} />
         )}
       </CardContent>

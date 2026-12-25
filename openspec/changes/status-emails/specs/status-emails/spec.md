@@ -21,6 +21,17 @@ When a recruiter sets New, Shortlisted, Rejected or Hired and confirms the email
 - **WHEN** the recruiter chooses to change the status without an email
 - **THEN** the status changes and nothing is sent
 
+### Requirement: The candidate sees the status
+The dashboard of the candidate SHALL show the status of an application from the moment a recruiter sets it, also when no email was sent. It SHALL NOT show a score or a rank. The recruiter SHALL be told this before the change.
+
+#### Scenario: Rejected without an email
+- **WHEN** a recruiter rejects a candidate without an email and the candidate opens the dashboard
+- **THEN** it says that the hiring team has decided not to go on, and offers no interview
+
+#### Scenario: Back to New
+- **WHEN** the recruiter sets New again
+- **THEN** the dashboard shows the state of the application or interview as before
+
 ### Requirement: The candidate hears of an assigned interview
 When a recruiter approves an interview, the system SHALL send the candidate one email with a link. The interview SHALL be open also when the email fails, and the page SHALL then offer to send it.
 

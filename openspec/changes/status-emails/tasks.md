@@ -20,6 +20,10 @@
 - [x] 4.1 Email for every status and each change. Verify: API tests for both kinds of interviews
 - [x] 4.2 Email with a link when an interview is approved, and sending it again. Verify: API and browser tests
 
-## 5. Live
+## 5. Status on the dashboard
 
-- [ ] 5.1 The owner creates the second Resend key, then deploy. Verify: a shortlisting email reaches a real mailbox
+- [x] 5.1 The candidate sees the status as soon as it is set. Verify: API test, and browser test of all four statuses
+
+## 6. Live
+
+- [ ] 6.1 The owner creates the second Resend key, then deploy. Verify: a shortlisting email reaches a real mailbox

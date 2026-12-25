@@ -10,9 +10,17 @@ import { api } from '@/lib/api'
 import { useLoad } from '@/lib/use-load'
 import { formatDate } from '@/lib/utils'
 
-function stateOf({ withdrawn, deletionPending, interview }: OwnApplication): string {
+function stateOf({ withdrawn, deletionPending, status, interview }: OwnApplication): string {
   if (deletionPending) return 'You withdrew this application. The hiring team can no longer open it. Deleting your files is still pending. We try again each time this page is opened.'
   if (withdrawn) return 'You withdrew this application. Your files are deleted.'
+  if (status === 'REJECTED') return 'The hiring team has decided not to go on with your application.'
+  if (status === 'HIRED') return 'Good news. The hiring team would like to hire you and will contact you.'
+  const open = interview?.status === 'PENDING' || interview?.status === 'IN_PROGRESS'
+  if (status === 'SHORTLISTED' && !open) return 'You are shortlisted. The hiring team will contact you about the next steps.'
+  return `${status === 'SHORTLISTED' ? 'You are shortlisted. ' : ''}${interviewStateOf(interview)}`
+}
+
+function interviewStateOf(interview: OwnApplication['interview']): string {
   switch (interview?.status) {
     case undefined: return 'The hiring team is reading your application.'
     case 'PENDING': return 'You are invited to an interview.'
@@ -40,7 +48,7 @@ export function ApplicationsCard({ onAuthError }: { onAuthError: (e: unknown) =>
                     <p className="mt-1">{stateOf(a)}</p>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    {!a.withdrawn && (a.interview?.status === 'PENDING' || a.interview?.status === 'IN_PROGRESS') && (
+                    {!a.withdrawn && a.status !== 'REJECTED' && (a.interview?.status === 'PENDING' || a.interview?.status === 'IN_PROGRESS') && (
                       <Button asChild size="sm"><Link href={`/candidate/interviews/${a.interview.id}`}>{a.interview.status === 'PENDING' ? 'Go to the interview' : 'Continue the interview'}</Link></Button>
                     )}
                     {!a.withdrawn && (

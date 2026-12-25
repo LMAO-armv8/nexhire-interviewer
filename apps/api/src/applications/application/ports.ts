@@ -8,6 +8,7 @@ export interface OwnApplicationRecord {
   jobTitle: string
   organizationName: string
   createdAt: Date
+  status: ApplicationStatus
   withdrawnAt: Date | null
   filesDeletedAt: Date | null
   interview: { id: string; status: InterviewStatus } | null

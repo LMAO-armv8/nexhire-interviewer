@@ -26,7 +26,7 @@ export class CandidateApplicationService {
   async own(actor: Actor): Promise<OwnApplication[]> {
     return Promise.all((await this.applications.own(actor)).map(async (a) => ({
       id: a.id, jobId: a.jobId, jobTitle: a.jobTitle, organizationName: a.organizationName,
-      appliedAt: a.createdAt.toISOString(), interview: a.interview,
+      appliedAt: a.createdAt.toISOString(), status: a.status, interview: a.interview,
       withdrawn: a.withdrawnAt !== null, deletionPending: !(await this.deleteFiles(a)),
     })))
   }

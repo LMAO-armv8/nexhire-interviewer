@@ -214,7 +214,8 @@ New features go in `apps/api/src/<feature>/` with four folders. Lint enforces th
 - **Withdrawing** ends the call and deletes recording, transcript, questions and score.
 - **Results** are written once, by the server only. Candidates never receive a score or rank.
 - **Only a recruiter changes the status** of an applicant. No score or rank does.
-- **The candidate learns a status only by email**, after a recruiter has read and confirmed it, and once for each change.
+- **The candidate sees the status of an application at once** on the dashboard, but never a score or rank. An email about it
+  goes out only after a recruiter has read and confirmed it, once for each change. For an interview without a job there is only the email.
   An approved interview sends an email with a link at once.
   The status is kept when Resend refuses the email. Settings: `RESEND_API_KEY` and `MAIL_FROM`.
 
