@@ -29,11 +29,11 @@ the interview. Rules and reasons: `openspec/changes/jobs-applications-ranking`. 
 a virus scan of resumes, a lawyer's review of the resume notice.
 
 Emails to candidates are done in our app (`apps/api/src/mail`): every status sends a fixed text after the recruiter
-confirms it, and an approved interview sends a link at once. Rules and reasons: `openspec/changes/status-emails`. Not yet live: the
-owner must put a second Resend key as `RESEND_API_KEY` into `.env.hosting`, then `npm run deploy -- keys`, apply the
-migration and deploy.
+confirms it, and an approved interview sends a link at once. Rules and reasons: `openspec/changes/status-emails`. Live since 2026-12-26,
+but nothing is sent yet and the page says so: the owner must put a second Resend key as `RESEND_API_KEY` into `.env.hosting`.
+Then `npm run deploy -- keys`, uncomment its line in `infra/cloud-run/app.yaml`, commit and deploy.
 
-Paid interviews without a job are built (`apps/api/src/open-interviews`), switched off by default and not live. A candidate
+Paid interviews without a job are built (`apps/api/src/open-interviews`) and switched off on the live site. A candidate
 uploads a resume, agrees, pays 299 rupees through Razorpay, and is asked about 3 skills of the resume. Recruiters of all
 organizations see the scored result in "Talent" and set their own status. Tested only with a stand-in for Razorpay in
 `tools/test-stack`. Rules, reasons and open tasks: `openspec/changes/paid-open-interviews`. Before selling: the owner's
@@ -55,7 +55,7 @@ that stops early can leave Python programs that hold ports 4200 and 4201; the lo
 The call has a page of its own, `/candidate/interviews/:id/call` (`apps/web/src/components/interview/interview-room.tsx`):
 interviewer and candidate side by side, the last words of the interviewer in large letters below. Both introduce
 themselves first, which is not scored. The candidate can ask back, the interviewer never helps. The greeting and the goodbye
-are fixed texts, not written by the model. Rules and reasons: `openspec/changes/interview-room`. Not yet live, and not yet tried
+are fixed texts, not written by the model. Rules and reasons: `openspec/changes/interview-room`. Live since 2026-12-26, not yet tried
 with the real Groq model. In the first full real interview on 2026-12-25 the interviewer left after 7 of 10 answers. The likely cause
 is Groq's limit of 8,000 tokens a minute. The free plan also allows only 100 requests a day each for the live model and the voice,
 about 3 interviews. The owner has to move Groq to the paid plan before real candidates.
