@@ -3,7 +3,7 @@
 ## 1. Access and accounts
 
 - [x] 1.1 The owner gives the login access to the Google Cloud project and links billing. Verify: `gcloud projects describe` and the billing check both succeed
-- [ ] 1.2 The owner creates a Supabase project in Mumbai and connects a mail sender. Verify: a registration email reaches an address outside the Supabase team
+- [x] 1.2 The owner creates a Supabase project in Mumbai and connects a mail sender. Verify: a registration email reaches an address outside the Supabase team
 - [x] 1.3 Apply the migrations and create the two database logins. Verify: both logins connect through the session pooler with a checked certificate, and the engine's login cannot read `public`
 
 ## 2. Images
@@ -25,12 +25,12 @@
 
 ## 5. Web app and API
 
-- [ ] 5.1 Settings and first deployment of the service with both containers. Verify: the address loads, and login, application and approval work
+- [x] 5.1 Settings and first deployment of the service with both containers. Verify: the address loads, and login, application and approval work
 - [x] 5.2 Check the count per visitor address. Verify: invented X-Forwarded-For values do not avoid the limit
 - [ ] 5.3 `tools/deploy` with deploying, checking and going back. Verify: a version that stops while starting gets no visitors, and going back works
 - [ ] 5.4 Describe setup, deploying, going back and cost in README, and update CLAUDE.md. Verify: the commands in README are the ones that were run
 
-- [ ] 5.5 Own address through Cloudflare. Verify: login, email links and an upload work on it, and invented visitor addresses do not avoid the limit on either address
+- [x] 5.5 Own address through Cloudflare. Verify: login, email links and an upload work on it, and invented visitor addresses do not avoid the limit on either address
 
 ## 6. Whole system
 

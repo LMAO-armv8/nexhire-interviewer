@@ -81,7 +81,8 @@ locally. Google Cloud project `nexhire-518803` has the service accounts `intervi
 project `nexhire` (`nyucrppuydwqprhphpox`, Mumbai) has the tables and both logins; its passwords are in
 `.env.hosting`, which git ignores. The web app, API, engine and interviewer (`npm run deploy -- interviewer`) are deployed. `npm run deploy -- keys` stores the
 keys, `npm run deploy` deploys. The own address `interview.nexhire.space` is a free Cloudflare Worker in
-`infra/cloudflare` that passes requests on to Cloud Run (`npm run deploy -- address`), live since 2026-12-25. Sign-in works only there. Emails go through
+`infra/cloudflare` that passes requests on to Cloud Run (`npm run deploy -- address`), live since 2026-12-25. Sign-in works only there.
+Invitation, registration, application with a resume and approval were tried there by hand. Emails go through
 Resend, entered in the Supabase dashboard; `supabase config push --remote` sets login rules and email texts.
 The invitation of the first administrator was accepted by Resend on 2026-12-25.
 
