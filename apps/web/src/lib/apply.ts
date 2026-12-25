@@ -15,9 +15,9 @@ export function resumeProblem(file: File | undefined): string | null {
 }
 
 /** The file goes straight to storage, not through our servers. */
-export async function applyWithResume(jobId: string, file: File): Promise<void> {
+export async function uploadResume(file: File): Promise<{ uploadId: string; fileName: string }> {
   const { uploadId, upload } = await api<{ uploadId: string; upload: UploadLink }>('POST', '/candidate/resume-uploads', { kind: kindOf(file.name) })
   const stored = await fetch(upload.url, { method: 'PUT', headers: upload.headers, body: file }).then((r) => r.ok, () => false)
   if (!stored) throw new ApiError(0, 'UPLOAD_FAILED', 'We could not upload your file. Check your connection and try again.')
-  await api('POST', `/jobs/${jobId}/applications`, { uploadId, fileName: file.name })
+  return { uploadId, fileName: file.name }
 }

@@ -1,9 +1,10 @@
-import { type ApplicantPage, type ApplicationDetails, type ApplicationStatus, assessmentSchema, type EmailStatus, type InterviewStatus, type Level } from '@app/contracts'
+import { type ApplicantPage, type ApplicationDetails, type ApplicationStatus, type EmailStatus, type InterviewStatus, type Level } from '@app/contracts'
 import type { Actor } from '../../common/actor.js'
 import { type DatabaseService, only } from '../../database/database.service.js'
 import type { ApplicationRepository, OwnApplicationRecord, StatusEmailOrder } from '../application/ports.js'
 import { ApplicationError, type ApplicationErrorCode } from '../domain/errors.js'
 import { progressOf } from '../domain/progress.js'
+import { toResult } from './result.js'
 
 const PAGE_SIZE = 50
 
@@ -97,7 +98,7 @@ export class PostgresApplicationRepository implements ApplicationRepository {
       appliedAt: r.created_at.toISOString(), resumeName: r.resume_name, status: r.status,
       statusChange: r.status_changed_at && { by: r.changed_by, at: r.status_changed_at.toISOString() },
       emails: r.emails.map((e) => ({ status: e.status, sentAt: e.sentAt === null ? null : new Date(e.sentAt).toISOString() })),
-      progress: progress(r), interviewId: r.interview_id, result: resultOf(r),
+      progress: progress(r), interviewId: r.interview_id, result: r.finished === null ? null : toResult(r),
       canScore: r.can_score ?? false, notes: r.notes ?? [],
     }
   }
@@ -130,14 +131,5 @@ export class PostgresApplicationRepository implements ApplicationRepository {
 
   private call<T extends object>(text: string, values: unknown[]): Promise<T[]> {
     return this.db.system<T>(text, values, (code) => new ApplicationError(code as ApplicationErrorCode))
-  }
-}
-
-function resultOf(r: DetailsRow): ApplicationDetails['result'] {
-  if (r.finished === null) return null
-  const a = assessmentSchema.parse({ score: r.score, points: r.points, max_points: r.max_points, level_reached: r.level_reached, finished: r.finished, questions: r.questions })
-  return {
-    score: a.score, points: a.points, maxPoints: a.max_points, levelReached: a.level_reached, finished: a.finished,
-    questions: a.questions.map(({ question_id, ...q }) => ({ id: question_id, ...q })),
   }
 }

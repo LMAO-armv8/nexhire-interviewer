@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { AppShell, PageLoading } from '@/components/app-shell'
 import { SelectField, SubmitButton, TextField } from '@/components/fields'
 import { JobList } from '@/components/recruiter/job-list'
+import { TextLink } from '@/components/text-link'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -41,6 +42,12 @@ function RecruiterHome({ organizations, onAuthError }: { organizations: AdminPro
   return (
     <>
       {organizations.length > 0 && <JobList organizations={organizations} onAuthError={onAuthError} />}
+      {organizations.length > 0 && (
+        <Card>
+          <CardHeader><CardTitle>Talent</CardTitle></CardHeader>
+          <CardContent><p>Some people take a test interview without a job. <TextLink href="/admin/talent">See their results and contact them</TextLink>.</p></CardContent>
+        </Card>
+      )}
       <Card>
         <CardHeader><CardTitle>Your organization</CardTitle></CardHeader>
         <CardContent>

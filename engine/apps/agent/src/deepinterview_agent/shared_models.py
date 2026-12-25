@@ -347,6 +347,8 @@ class PrepRequest(BaseModel):
     # Skills to test for the job, in order. Empty means a practice interview.
     skills: list[str] = Field(default_factory=list)
     questions_per_skill: int = 2
+    # Without a job: test this many skills found in the CV. Then `skills` is empty.
+    skills_from_cv: int = 0
     # The caller's own id for the session. Makes the request safe to repeat.
     session_id: str | None = None
     # Known facts. Without them the model reads them from the CV and the JD.

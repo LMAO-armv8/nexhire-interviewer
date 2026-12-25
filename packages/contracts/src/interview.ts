@@ -5,13 +5,26 @@ export type InterviewStatus = 'PENDING' | 'IN_PROGRESS' | 'COMPLETED' | 'WITHDRA
 export interface Interview {
   id: string
   status: InterviewStatus
-  organizationName: string
+  /** Null for an interview without a job. */
+  organizationName: string | null
+  /** Only for an interview without a job. */
+  open: OpenInterviewState | null
   consent: { version: string; givenAt: string } | null
   /** The current text, while consent is still needed. */
   consentText: ConsentText | null
   withdrawnAt: string | null
   /** Consent was withdrawn, but storage has not confirmed the deletion yet. */
   deletionPending: boolean
+}
+
+export interface OpenInterviewState {
+  resumeName: string
+  paid: boolean
+  refunded: boolean
+  /** What the questions test, once they are prepared. */
+  skills: string[]
+  /** Recruiters see the interview when it is SCORED. FAILED: the candidate can have it scored again. */
+  scoring: 'WAITING' | 'SCORED' | 'NO_ANSWERS' | 'FAILED'
 }
 
 /** Limits that the browser follows and the API enforces. */
@@ -38,8 +51,8 @@ export interface RecordingSegment {
   url: string | null
 }
 
-/** PREPARING: ask again in a few seconds. FAILED: the candidate can try again. */
-export type Preparation = 'READY' | 'PREPARING' | 'FAILED'
+/** PREPARING: ask again in a few seconds. FAILED: the candidate can try again. RESUME_REFUSED: another resume is needed. */
+export type Preparation = 'READY' | 'PREPARING' | 'FAILED' | 'RESUME_REFUSED'
 
 /** Lets the candidate's browser join the call. */
 export interface CallTicket {

@@ -1,21 +1,22 @@
-import type { InterviewStatus } from '@app/contracts'
+import type { InterviewStatus, OpenInterviewState } from '@app/contracts'
 
 /** What the engine needs to prepare the questions. */
 export interface InterviewOrder {
-  applicationId: string
-  jobId: string
   candidateName: string
-  organizationName: string
-  title: string
-  description: string
-  skills: string[]
-  questionsPerSkill: number
+  /** In storage. */
+  resumePath: string
+  /** Without a job the skills come from the resume. */
+  job: { organizationName: string; title: string; description: string; skills: string[]; questionsPerSkill: number } | null
+  /** The engine found nothing to ask about in this resume. */
+  resumeRefused: boolean
 }
 
 export interface InterviewRecord {
   id: string
   status: InterviewStatus
-  organizationName: string
+  /** Null for an interview without a job. */
+  organizationName: string | null
+  open: OpenInterviewState | null
   consent: { version: string; givenAt: Date } | null
   withdrawnAt: Date | null
   filesDeletedAt: Date | null

@@ -162,7 +162,7 @@ test('the whole path: job, application, approval, interview, score, ranking', as
   const seen = await mail.locator('main').innerText()
   // As a number of its own: the random names of the test can contain the same digits.
   expect(seen).not.toMatch(new RegExp(`\\b${score}\\b`))
-  for (const secret of ['Shortlisted', 'Expert', 'core']) expect(seen).not.toContain(secret)
+  for (const secret of ['Shortlisted', 'Expert', 'of 100']) expect(seen).not.toContain(secret)
   await shot(mail, 'candidate-applications')
   await mail.getByRole('button', { name: 'Withdraw application for Data engineer' }).click()
   await accessible(mail)

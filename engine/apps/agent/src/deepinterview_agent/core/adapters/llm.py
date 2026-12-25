@@ -258,7 +258,7 @@ class OllamaLLM(OpenAILLM):
     async def complete_json(self, *, system: str, user: str, schema: type) -> Any:
         try:
             return await super().complete_json(system=system, user=user, schema=schema)
-        except Exception as exc:  # noqa: BLE001 - any parse/validation miss earns one retry
+        except Exception as exc:
             if _is_limit(exc):  # It has waited long enough already.
                 raise
             log.warning("OllamaLLM: unparseable JSON (%s); retrying once.", exc)

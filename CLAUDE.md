@@ -31,7 +31,14 @@ approval emails, a virus scan of resumes, a lawyer's review of the resume notice
 Status emails are done in our app (`apps/api/src/mail`): Shortlisted, Rejected and Hired can send the candidate a
 fixed text after the recruiter confirms it. Rules and reasons: `openspec/changes/status-emails`. Not yet live: the
 owner must put a second Resend key as `RESEND_API_KEY` into `.env.hosting`, then `npm run deploy -- keys`, apply the
-migration and deploy. The next feature, `openspec/changes/paid-open-interviews`, is only planned and not approved.
+migration and deploy.
+
+Paid interviews without a job are built (`apps/api/src/open-interviews`), switched off by default and not live. A candidate
+uploads a resume, agrees, pays 299 rupees through Razorpay, and is asked about 3 skills of the resume. Recruiters of all
+organizations see the scored result in "Talent" and set their own status. Tested only with a stand-in for Razorpay in
+`tools/test-stack`. Rules, reasons and open tasks: `openspec/changes/paid-open-interviews`. Before selling: the owner's
+Razorpay account, one test payment on the live site, and a lawyer's review of the texts, the refund rule and of charging candidates.
+The payment page has to be loaded fully, never through `<Link>`, because only it may load Razorpay's script.
 
 The live interview is connected (`apps/api/src/live`, `packages/engine-client`,
 `apps/web/src/lib/call`). After consent the page has the questions prepared, then joins the LiveKit
@@ -71,6 +78,7 @@ Done in `engine/` (314 agent tests pass, no real Groq or Soniox account used yet
 | Web and APIs | Google Cloud Run, asia-south1, must scale to zero |
 | Database and login | Supabase |
 | Applications | Link per job, no public list. A recruiter approves each interview and sets the status by hand (New, Shortlisted, Rejected, Hired) |
+| Interviews without a job | 299 rupees, Razorpay, one payment is one interview, refunds by hand |
 | Resumes | PDF or DOCX, 5 MB, kept until the job is deleted or the candidate withdraws |
 | Recordings | Voice and camera, required, deleted after 90 days. Candidate's browser records, uploads to Google Cloud Storage |
 
@@ -107,7 +115,8 @@ The invitation of the first administrator was accepted by Resend on 2026-12-25.
 - Never commit keys. Supabase, Groq, Soniox and LiveKit secrets stay on the server.
 - Roles and status come from the database on every request, never from the browser.
 - The ranking orders human review. It must never reject anyone automatically.
-- Recruiters may only see candidates who applied to their organization.
+- Recruiters may only see candidates who applied to their organization. The one exception, which the owner asked for: scored
+  interviews without a job, whose candidate agreed that recruiters of all organizations see them.
 - The consent text names no outside company. The owner decided this on 2026-12-25. Interview data still goes to
   LiveKit, Groq, Soniox, Google Cloud and Supabase, so a lawyer must review this before real candidates.
 

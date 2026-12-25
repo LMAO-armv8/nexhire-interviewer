@@ -1,16 +1,15 @@
 'use client'
 import type { OwnApplication, PublicJob } from '@app/contracts'
 import Link from 'next/link'
-import { type SubmitEvent, useCallback, useEffect, useState } from 'react'
-import { SubmitButton } from '@/components/fields'
+import { useCallback, useEffect, useState } from 'react'
+import { ResumeForm } from '@/components/resume-form'
 import { TextLink } from '@/components/text-link'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api, ApiError, messageOf } from '@/lib/api'
-import { ACCEPTED, applyWithResume, resumeProblem } from '@/lib/apply'
+import { uploadResume } from '@/lib/apply'
 import { BRAND } from '@/lib/brand'
 import { rememberJob } from '@/lib/job-to-apply'
 
@@ -76,40 +75,18 @@ export function JobPage({ id }: { id: string }) {
 }
 
 function ApplyForm({ job, onApplied }: { job: PublicJob; onApplied: () => Promise<void> }) {
-  const [file, setFile] = useState<File>()
-  const [pending, setPending] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  async function submit(event: SubmitEvent) {
-    event.preventDefault()
-    const problem = resumeProblem(file)
-    setError(problem)
-    if (problem || !file) return
-    setPending(true)
+  async function apply(file: File) {
     try {
-      await applyWithResume(job.id, file)
-      await onApplied()
+      await api('POST', `/jobs/${job.id}/applications`, await uploadResume(file))
     } catch (e) {
-      setError(messageOf(e))
-      if (e instanceof ApiError && e.code === 'ALREADY_APPLIED') await onApplied()
-    } finally { setPending(false) }
+      if (!(e instanceof ApiError && e.code === 'ALREADY_APPLIED')) throw e
+    }
+    await onApplied()
   }
   return (
-    <form onSubmit={submit} noValidate className="grid gap-5">
-      <div className="grid gap-2 leading-relaxed">
-        <p>Recruiters of <strong className="break-words">{job.organizationName}</strong> will read your resume, name, email, phone, headline and location. They decide whether to invite you to an AI interview.</p>
-        <p>Google Cloud stores the file. Supabase stores your application. We keep both until the hiring team deletes the job or you withdraw your application. You can withdraw at any time on your dashboard.</p>
-      </div>
-      <div className="grid gap-1.5">
-        <Label htmlFor="resume">Your resume</Label>
-        <input
-          id="resume" type="file" accept=".pdf,.docx" aria-invalid={!!error} aria-describedby={error ? 'resume-e resume-m' : 'resume-m'}
-          onChange={(e) => { setFile(e.target.files?.[0]); setError(null) }}
-          className="w-full min-w-0 cursor-pointer rounded-md border border-input bg-card text-sm outline-none file:mr-4 file:h-11 file:cursor-pointer file:border-0 file:bg-muted file:px-4 file:font-semibold focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive"
-        />
-        <p id="resume-m" className="text-sm text-muted-foreground">{ACCEPTED}</p>
-        {error && <p id="resume-e" role="alert" className="text-sm text-destructive">{error}</p>}
-      </div>
-      <SubmitButton pending={pending} className="justify-self-start">Send application</SubmitButton>
-    </form>
+    <ResumeForm submit="Send application" onFile={apply}>
+      <p>Recruiters of <strong className="break-words">{job.organizationName}</strong> will read your resume, name, email, phone, headline and location. They decide whether to invite you to an AI interview.</p>
+      <p>Google Cloud stores the file. Supabase stores your application. We keep both until the hiring team deletes the job or you withdraw your application. You can withdraw at any time on your dashboard.</p>
+    </ResumeForm>
   )
 }

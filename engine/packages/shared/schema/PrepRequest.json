@@ -54,6 +54,12 @@
       "minimum": -9007199254740991,
       "maximum": 9007199254740991
     },
+    "skills_from_cv": {
+      "default": 0,
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
     "session_id": {
       "type": "string"
     },

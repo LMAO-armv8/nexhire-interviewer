@@ -15,6 +15,8 @@ export const PrepRequestSchema = z.object({
   // Skills to test for the job, in order. Empty means a practice interview.
   skills: z.array(z.string()).default([]),
   questions_per_skill: z.number().int().default(2),
+  // Without a job: test this many skills found in the CV. Then `skills` is empty.
+  skills_from_cv: z.number().int().default(0),
   // The caller's own id for the session. Makes the request safe to repeat.
   session_id: z.string().optional(),
   // Known facts. Without them the model reads them from the CV and the JD.

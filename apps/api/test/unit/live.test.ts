@@ -11,7 +11,7 @@ describe('Without the settings of the engine and LiveKit', () => {
   const report = (message: string, error: unknown) => { log.push(`${message} ${(error as Error).message}`) }
 
   it('names what is missing in the log, not in the answer', async () => {
-    const order = { applicationId: '', jobId: '', candidateName: '', organizationName: '', title: '', description: '', skills: [], questionsPerSkill: 1 }
+    const order = { candidateName: '', resumePath: '', job: null, resumeRefused: false }
     await expect(new InterviewEngine(env, report).prepare('i', order, '')).rejects.toMatchObject({ code: 'ENGINE_NOT_CONFIGURED', message: 'The AI interviewer is not set up on this server.' })
     await expect(new CallRooms(env, report).ticket('i')).rejects.toMatchObject({ code: 'CALLS_NOT_CONFIGURED', message: 'Live calls are not set up on this server.' })
     expect(log).toEqual([

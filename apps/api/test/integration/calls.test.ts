@@ -5,6 +5,7 @@ import { RoomAgentDispatch, RoomServiceClient } from 'livekit-server-sdk'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { addAnswers, change, engine as engineDb, prepared, startEngine } from '../support/engine.js'
 import { admin, type Client, env, newCandidate } from '../support/helpers.js'
+import { paidOpen, uploaded } from '../support/open-interviews.js'
 import { applicationOf, approvedInterview, JOB, newInterview, newOrganization, newRecruiter, otherApi, pdf, setUpStaff, takeAway, through } from '../support/interviews.js'
 
 type Signed = Awaited<ReturnType<typeof newCandidate>>
@@ -205,5 +206,58 @@ describe('Score now', () => {
     await finish(id)
     await change(id, { status: 'error' })
     expect((await score(application)).body).toMatchObject({ progress: 'NO_ANSWERS', canScore: false, result: null })
+  })
+})
+
+describe('Without a job', () => {
+  const session = async (resume: string) => {
+    const who = await newCandidate()
+    const { id } = await paidOpen(who.client, pdf(resume))
+    return { who, id, view: async () => (await who.client.get(`/interviews/${id}`)).body }
+  }
+
+  it('asks about three skills of the resume, and invents no job', async () => {
+    const { who, id, view } = await session('Skills: SQL, Python, Kafka, Go')
+    expect((await prepare(id, who.client)).body).toEqual({ status: 'READY' })
+    const { rows: [{ context }] } = await admin.query('select context from engine.sessions where id = $1', [id])
+    expect(context.job).toMatchObject({ title: '', company_name: '' })
+    expect(context.plan.questions).toHaveLength(6)
+    expect((await view()).open).toMatchObject({ skills: ['SQL', 'Python', 'Kafka'], scoring: 'WAITING' })
+  })
+  it('asks for another resume when there are no skills in it, without a second payment', async () => {
+    const { who, id, view } = await session('I like long walks and good food')
+    expect((await prepare(id, who.client)).body).toEqual({ status: 'RESUME_REFUSED' })
+    expect((await prepare(id, who.client)).body).toEqual({ status: 'RESUME_REFUSED' })
+    expect((await who.client.post(`/open-interviews/${id}/resume`, await uploaded(who.client, pdf('')))).status).toBe(200)
+    expect((await prepare(id, who.client)).body).toEqual({ status: 'RESUME_REFUSED' })
+    expect((await who.client.post(`/open-interviews/${id}/resume`, await uploaded(who.client, pdf('Asha Rao, engineer. Skills: SQL, Python')))).status).toBe(200)
+    expect((await prepare(id, who.client)).body).toEqual({ status: 'READY' })
+    expect((await view()).open).toMatchObject({ paid: true, skills: ['SQL', 'Python'] })
+    expect(result(await who.client.post(`/open-interviews/${id}/resume`, await uploaded(who.client)))).toEqual([409, 'RESUME_IN_USE'])
+  })
+  it('a failure of ours is not blamed on the resume', async () => {
+    const { who, id } = await session('Asha Rao, engineer. Skills: SQL, Python')
+    await engine.breakModel(true)
+    try { expect((await prepare(id, who.client)).body).toEqual({ status: 'FAILED' }) } finally { await engine.breakModel(false) }
+    expect((await prepare(id, who.client)).body).toEqual({ status: 'READY' })
+  })
+  it('lets the candidate repeat a scoring that failed, and shows the result to recruiters only then', async () => {
+    const { who, id, view } = await session('Asha Rao, engineer. Skills: SQL, Python')
+    await prepare(id, who.client)
+    await who.client.post(`/interviews/${id}/recording/segments`, { contentType: 'video/webm' })
+    await addAnswers(id, 1)
+    const scoring = () => who.client.post(`/open-interviews/${id}/score`)
+    expect(result(await scoring())).toEqual([409, 'CANNOT_SCORE'])
+    await finish(id, who.client)
+    await change(id, { status: 'error' })
+    expect((await view()).open.scoring).toBe('FAILED')
+    expect((await recB.client.get(`/talent/${id}`)).status).toBe(404)
+    await engine.breakModel(true)
+    try { expect(result(await scoring())).toEqual([503, 'SCORING_FAILED']) } finally { await engine.breakModel(false) }
+    const { status, body } = await scoring()
+    expect([status, body.open.scoring]).toEqual([200, 'SCORED'])
+    expect(JSON.stringify(body)).not.toContain('"score"')
+    expect((await recB.client.get(`/talent/${id}`)).body.result.questions.filter((q: { answered: boolean }) => q.answered)).toHaveLength(1)
+    expect((await recB.client.post(`/interviews/${id}/recording/open`)).status).toBe(200)
   })
 })

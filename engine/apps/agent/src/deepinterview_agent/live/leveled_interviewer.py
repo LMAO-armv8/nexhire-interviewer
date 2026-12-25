@@ -84,13 +84,18 @@ class LeveledInterviewer(Agent):
         if ud.transcript:
             self.welcome_back()
             return
+        job = ud.ctx.job
+        about = (
+            f"for the {job.title} role at {job.company_name}"
+            if job.title
+            else f"about {', '.join(leveling.skills(ud.ctx.plan))}"
+        )
         first_name = (ud.ctx.candidate.name.split() or ["there"])[0]
         self.session.generate_reply(
             instructions=(
                 f"Open the interview now, speaking in {ud.ctx.plan.language_mode.primary}. "
                 f"Greet the candidate by first name ({first_name}) in one short sentence "
-                f"and say this is their interview for the {ud.ctx.job.title} role at "
-                f"{ud.ctx.job.company_name}. Then ask this first question and stop: "
+                f"and say this is their interview {about}. Then ask this first question and stop: "
                 f"{_question_text(ud)}. Do not call any tools yet."
             )
         )

@@ -35,6 +35,14 @@ const schema = z.object({
   MAIL_FROM: optional,
   /** Another address is only for tests. */
   RESEND_ENDPOINT: z.url().default('https://api.resend.com'),
+  /** Lets candidates start and pay for interviews without a job. Those already paid work either way. */
+  OPEN_INTERVIEWS: z.enum(['on', 'off']).default('off'),
+  /** Without these the API runs, but paying fails with a clear error. */
+  RAZORPAY_KEY_ID: optional,
+  RAZORPAY_KEY_SECRET: optional,
+  RAZORPAY_WEBHOOK_SECRET: optional,
+  /** Another address is only for tests. */
+  RAZORPAY_ENDPOINT: z.url().default('https://api.razorpay.com/v1'),
   /** Shared with the forwarder of our own domain, infra/cloudflare. Without it nobody can name a visitor's address. */
   FORWARDER_KEY: optional,
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(1),
@@ -58,6 +66,9 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   }
   if (result.data.NODE_ENV === 'production' && result.data.RESEND_ENDPOINT !== 'https://api.resend.com') {
     throw new Error('RESEND_ENDPOINT is only for local use')
+  }
+  if (result.data.NODE_ENV === 'production' && result.data.RAZORPAY_ENDPOINT !== 'https://api.razorpay.com/v1') {
+    throw new Error('RAZORPAY_ENDPOINT is only for local use')
   }
   return result.data
 }

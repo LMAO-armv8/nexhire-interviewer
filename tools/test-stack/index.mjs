@@ -7,7 +7,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { createServer, request } from 'node:http'
 import { createServer as createNetServer } from 'node:net'
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto'
 import { networkInterfaces } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -34,10 +34,11 @@ const LIVEKIT_WINDOWS_SHA256 = {
 const LIVEKIT_KEY = 'local'
 const BUCKET = 'recordings-local'
 const RESEND_KEY = 'local'
+const RAZORPAY = { id: 'rzp_test_local', secret: 'local-key-secret', webhookSecret: 'local-webhook-secret' }
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const STATE = join(ROOT, '.stack')
 const CACHE = join(STATE, 'auth')
-const PORTS = { gateway: 54321, db: 54322, mail: 54324, smtp: 54325, storage: 54326, livekit: 54327, livekitTcp: 54328, auth: 54399 }
+const PORTS = { gateway: 54321, db: 54322, mail: 54324, smtp: 54325, storage: 54326, livekit: 54327, livekitTcp: 54328, payments: 54330, auth: 54399 }
 const WEB = 'http://localhost:3000'
 const DATA = `/tmp/interview-platform-pg-${process.pid}`
 const isRoot = process.getuid?.() === 0
@@ -211,6 +212,65 @@ function startMail() {
   }).listen(PORTS.mail, '127.0.0.1')
 }
 
+function startPayments() {
+  // A stand-in for Razorpay with its two order endpoints. Nobody can call back from here to an API on Windows,
+  // so /control/pay and /control/refund answer with the signed webhook, and the test delivers it.
+  const orders = new Map()
+  const payments = []
+  const receipts = new Set()
+  let down = false
+  const sign = (secret, content) => createHmac('sha256', secret).update(content).digest('hex')
+  const event = (name, payment, more) => {
+    const body = JSON.stringify({ entity: 'event', event: name, contains: ['payment', ...Object.keys(more)], payload: { payment: { entity: payment }, ...more }, created_at: 1 })
+    return { body, headers: { 'content-type': 'application/json', 'x-razorpay-signature': sign(RAZORPAY.webhookSecret, body), 'x-razorpay-event-id': randomUUID() } }
+  }
+  const newOrder = ({ amount, currency, receipt, notes }) => {
+    if (!Number.isInteger(amount) || amount < 100 || !receipt || receipt.length > 40 || receipts.has(receipt)) return [400, { error: { code: 'BAD_REQUEST_ERROR' } }]
+    receipts.add(receipt)
+    const order = { id: `order_${randomBytes(7).toString('hex')}`, entity: 'order', amount, amount_paid: 0, amount_due: amount, currency, receipt, notes, status: 'created' }
+    orders.set(order.id, order)
+    return [200, order]
+  }
+  // `amount` and `status` let a test make a payment that must not count.
+  const pay = ({ orderId, amount, status = 'captured' }) => {
+    const order = orders.get(orderId)
+    if (!order) return [404, {}]
+    const payment = {
+      id: `pay_${randomBytes(7).toString('hex')}`, entity: 'payment', order_id: orderId, amount: amount ?? order.amount, currency: order.currency, status,
+      captured: status === 'captured', amount_refunded: 0, refund_status: null, method: 'card', card: { last4: '1111', name: 'Secret Cardholder' }, email: 'payer@example.test', contact: '+919999999999',
+    }
+    payments.push(payment)
+    if (payment.captured) Object.assign(order, { status: 'paid', amount_paid: payment.amount, amount_due: 0 })
+    return [200, { paymentId: payment.id, signature: sign(RAZORPAY.secret, `${orderId}|${payment.id}`), event: event('order.paid', payment, { order: { entity: order } }) }]
+  }
+  const refund = ({ paymentId, amount }) => {
+    const payment = payments.find((p) => p.id === paymentId)
+    if (!payment) return [404, {}]
+    const full = (amount ?? payment.amount) === payment.amount
+    Object.assign(payment, { amount_refunded: amount ?? payment.amount, refund_status: full ? 'full' : 'partial', status: full ? 'refunded' : 'captured' })
+    return [200, { event: event('refund.processed', payment, { refund: { entity: { id: `rfnd_${randomBytes(7).toString('hex')}`, payment_id: paymentId, amount: payment.amount_refunded, status: 'processed' } } }) }]
+  }
+  const answer = async (req) => {
+    const chunks = []
+    for await (const c of req) chunks.push(c)
+    const body = chunks.length ? JSON.parse(Buffer.concat(chunks)) : {}
+    if (req.url === '/control/pay') return pay(body)
+    if (req.url === '/control/refund') return refund(body)
+    if (req.url === '/control/down') return [200, { down: (down = body.down) }]
+    if (req.url === '/control/orders') return [200, [...orders.values()]]
+    if (req.headers.authorization !== `Basic ${Buffer.from(`${RAZORPAY.id}:${RAZORPAY.secret}`).toString('base64')}`) return [401, {}]
+    if (down) return [502, {}]
+    if (req.method === 'POST' && req.url === '/v1/orders') return newOrder(body)
+    const id = req.url.match(/^\/v1\/orders\/(\w+)\/payments$/)?.[1]
+    const items = payments.filter((p) => p.order_id === id)
+    return orders.has(id) ? [200, { entity: 'collection', count: items.length, items }] : [400, {}]
+  }
+  createServer(async (req, res) => {
+    const [status, body] = await answer(req)
+    res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
+  }).listen(PORTS.payments, '127.0.0.1')
+}
+
 function startGateway() {
   createServer((req, res) => {
     const tpl = req.url.match(/^\/templates\/(\w+)\.html$/)?.[1]
@@ -270,6 +330,7 @@ export async function startStack() {
 
   const apiPassword = await startPostgres(randomBytes(16).toString('hex'))
   startMail()
+  startPayments()
   startGateway()
   const livekitSecret = process.env.STACK_LIVEKIT_SECRET ?? randomBytes(32).toString('hex')
   await Promise.all([startAuth(jwk), startStorage(), process.env.STACK_LIVEKIT_SECRET ? null : startLiveKit(livekitSecret)])
@@ -294,8 +355,13 @@ export async function startStack() {
     RESEND_API_KEY: RESEND_KEY,
     MAIL_FROM: 'NexHire <no-reply@example.test>',
     RESEND_ENDPOINT: `http://127.0.0.1:${PORTS.mail}/resend`,
+    OPEN_INTERVIEWS: 'on',
+    RAZORPAY_KEY_ID: RAZORPAY.id,
+    RAZORPAY_KEY_SECRET: RAZORPAY.secret,
+    RAZORPAY_WEBHOOK_SECRET: RAZORPAY.webhookSecret,
+    RAZORPAY_ENDPOINT: `http://127.0.0.1:${PORTS.payments}/v1`,
   }
-  const testEnv = { ...env, TEST_ADMIN_DATABASE_URL: `postgres://postgres@127.0.0.1:${PORTS.db}/postgres`, TEST_ENGINE_DATABASE_URL: `postgres://app_engine:${enginePassword}@127.0.0.1:${PORTS.db}/postgres`, TEST_MAIL_URL: `http://127.0.0.1:${PORTS.mail}`, TEST_JWT_PRIVATE_JWK: JSON.stringify(jwk) }
+  const testEnv = { ...env, TEST_ADMIN_DATABASE_URL: `postgres://postgres@127.0.0.1:${PORTS.db}/postgres`, TEST_ENGINE_DATABASE_URL: `postgres://app_engine:${enginePassword}@127.0.0.1:${PORTS.db}/postgres`, TEST_MAIL_URL: `http://127.0.0.1:${PORTS.mail}`, TEST_PAYMENTS_URL: `http://127.0.0.1:${PORTS.payments}`, TEST_JWT_PRIVATE_JWK: JSON.stringify(jwk) }
   // Others wait for this file, so it appears only when it is complete.
   writeFileSync(join(STATE, 'env.new'), Object.entries(testEnv).map(([k, v]) => `${k}='${v}'`).join('\n') + '\n', { mode: 0o600 })
   renameSync(join(STATE, 'env.new'), join(STATE, 'env'))

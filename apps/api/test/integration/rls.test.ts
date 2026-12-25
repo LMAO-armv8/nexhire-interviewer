@@ -34,6 +34,8 @@ async function as(name: string | null, text: string, values: unknown[] = []) {
 const ids = async (name: string, table: string, col = 'id') => (await as(name, `select ${col} as v from public.${table}`)).rows.map((r) => r.v)
 
 beforeAll(async () => {
+  // Finished interviews without a job are visible to all recruiters, so none may be left from other tests.
+  await admin.query('delete from public.users; delete from public.organizations;')
   for (const [n, r, s] of [['alice', 'CANDIDATE'], ['bob', 'CANDIDATE'], ['gone', 'CANDIDATE', 'DISABLED'], ['recA', 'RECRUITER'], ['recA2', 'RECRUITER'], ['recB', 'RECRUITER'], ['recOff', 'RECRUITER', 'DISABLED'], ['recS', 'RECRUITER'], ['root', 'PLATFORM_ADMIN']] as const) await person(n, r, s)
   for (const [n, status, members] of [['A', 'ACTIVE', ['recA', 'recA2', 'recOff']], ['B', 'ACTIVE', ['recB']], ['S', 'SUSPENDED', ['recS']]] as const) {
     const { rows } = await admin.query('insert into public.organizations (name, status) values ($1, $2) returning id', [`Org ${n} ${randomUUID()}`, status])
@@ -261,5 +263,74 @@ describe('Privileged database functions', () => {
   it('check constraints reject unknown roles and statuses', async () => {
     await expect(admin.query(`update public.users set role = 'SUPERUSER' where id = $1`, [people.bob!.id])).rejects.toThrow('users_role_check')
     await expect(admin.query(`update public.users set status = 'WHATEVER' where id = $1`, [people.bob!.id])).rejects.toThrow('users_status_check')
+  })
+})
+
+describe('RLS: interviews without a job', () => {
+  const open = async (who: string, state: { paid?: boolean; scored?: boolean; withdrawn?: boolean } = {}): Promise<string> => {
+    const id = randomUUID()
+    await admin.query(`select app_private.start_open_interview($1, $2, gen_random_uuid(), 'cv.pdf')`, [people[who]!.id, id])
+    await admin.query(`select app_private.give_interview_consent($1, $2, 'open-1')`, [people[who]!.id, id])
+    await admin.query(`select app_private.save_payment_order($1, $2, 29900, 'INR')`, [id, `order_${id}`])
+    if (state.paid) await admin.query(`select app_private.mark_order_paid($1, 'pay_1', 29900, 'INR')`, [`order_${id}`])
+    if (state.scored) await scoreInterview(id, assessment)
+    if (state.withdrawn) await admin.query('select app_private.withdraw_interview_consent($1, $2)', [people[who]!.id, id])
+    return id
+  }
+  const tables = [['interviews', 'id'], ['open_interviews', 'id'], ['interview_results', 'interview_id'], ['interview_recordings', 'interview_id'], ['interview_payments', 'interview_id'], ['open_interview_statuses', 'interview_id'], ['status_emails', 'interview_id']] as const
+  const sees = async (name: string, id: string) => (await Promise.all(tables.map(async ([t, c]) => (await as(name, `select 1 from public.${t} where ${c} = $1`, [id])).rowCount ? [t] : []))).flat()
+  const made: string[] = []
+
+  it('recruiters of all organizations see it once it is scored, each with their own status', async () => {
+    const id = await open('bob', { paid: true, scored: true })
+    made.push(id)
+    await admin.query(`insert into public.interview_recordings (interview_id, segment, content_type) values ($1, 1, 'video/webm')`, [id])
+    await admin.query(`select app_private.set_open_interview_status($1, $2, $3, 'SHORTLISTED', null)`, [people.recA!.id, id, orgs.A])
+    await admin.query(`select * from app_private.take_open_status_email($1, $2, $3, 'SHORTLISTED')`, [people.recA!.id, id, orgs.A])
+    expect(await sees('recA', id)).toEqual(['interviews', 'open_interviews', 'interview_results', 'interview_recordings', 'open_interview_statuses', 'status_emails'])
+    expect(await sees('recB', id)).toEqual(['interviews', 'open_interviews', 'interview_results', 'interview_recordings'])
+    expect(await sees('bob', id)).toEqual(['interviews', 'open_interviews', 'interview_payments'])
+    for (const name of ['alice', 'root', 'gone', 'recOff', 'recS', 'unknown']) expect(await sees(name, id)).toEqual([])
+    // The person is visible, their interview with a job is not.
+    expect((await as('recA', 'select 1 from public.users where id = $1', [people.bob!.id])).rowCount).toBe(1)
+    expect(await sees('recA', interviews.bobB!)).toEqual([])
+    expect((await as('recA', 'select 1 from public.applications where id = $1', [applications.bobB])).rowCount).toBe(0)
+  })
+  it('recruiters see nothing before that, or after a withdrawal', async () => {
+    const states = [{}, { paid: true }, { paid: true, scored: true, withdrawn: true }]
+    for (const state of states) {
+      const id = await open('alice', state)
+      for (const name of ['recA', 'recB', 'recOff', 'recS']) expect(await sees(name, id)).toEqual([])
+      if (!('withdrawn' in state)) await admin.query('select app_private.withdraw_interview_consent($1, $2)', [people.alice!.id, id])
+    }
+  })
+  it('nobody can write to the new tables, or read the ids of a payment', async () => {
+    for (const name of ['bob', 'recA', 'root']) {
+      for (const t of ['open_interviews', 'interview_payments', 'open_interview_statuses']) {
+        for (const sql of [`insert into public.${t} default values`, `delete from public.${t}`]) await expect(as(name, sql)).rejects.toThrow('permission denied')
+      }
+      await expect(as(name, 'update public.interview_payments set paid_at = now()')).rejects.toThrow('permission denied')
+      await expect(as(name, 'select payment_id from public.interview_payments')).rejects.toThrow('permission denied')
+      await expect(as(name, 'select * from app_private.payment_events')).rejects.toThrow('permission denied')
+      await expect(as(name, `select app_private.mark_order_paid('order_${made[0]}', 'x', 29900, 'INR')`)).rejects.toThrow('permission denied')
+    }
+  })
+  it('an interview belongs to an application or to nobody\'s job, never to both or none', async () => {
+    const { rows: [bob] } = await admin.query('select id from public.candidates where user_id = $1', [people.bob!.id])
+    await expect(admin.query('insert into public.interviews (candidate_id) values ($1)', [bob.id])).rejects.toThrow('interviews_one_owner')
+    await expect(admin.query('update public.interviews set application_id = null where id = $1', [interviews.bobB])).rejects.toThrow('interviews_one_owner')
+    await expect(admin.query('update public.interviews set open_interview_id = null where id = $1', [made[0]])).rejects.toThrow('interviews_one_owner')
+  })
+  it('the engine cannot store an interview that is not paid', async () => {
+    const id = await open('alice')
+    await expect(admin.query('insert into engine.sessions (id) values ($1)', [id])).rejects.toThrow('INTERVIEW_CLOSED')
+    await admin.query(`select app_private.mark_order_paid($1, 'pay_2', 29900, 'INR')`, [`order_${id}`])
+    await admin.query('insert into engine.sessions (id) values ($1)', [id])
+  })
+  it('a payment stays when the account is deleted', async () => {
+    const { rows } = await admin.query('select p.order_id from public.interview_payments p join public.open_interviews o on o.id = p.interview_id join public.candidates c on c.id = o.candidate_id where c.user_id = $1', [people.alice!.id])
+    expect(rows).toHaveLength(4)
+    await admin.query('delete from public.users where id = $1', [people.alice!.id])
+    expect((await admin.query('select 1 from public.interview_payments where interview_id is null and order_id = any($1)', [rows.map((r) => r.order_id)])).rowCount).toBe(4)
   })
 })

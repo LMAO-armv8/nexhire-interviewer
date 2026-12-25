@@ -38,6 +38,13 @@ def _structured(system: str, user: str) -> dict:
 
         levels = ("basic", "intermediate", "advanced", "expert")
         return {"questions": [{lv: version(n, lv) for lv in levels} for n in range(1, 13)]}
+    if title == "CandidateProfile":
+        # The resumes of the tests name their skills like this: "Skills: SQL, Python".
+        listed = re.search(r"Skills: ([^\n]+)", user)
+        skills = [s.strip() for s in listed[1].split(",")] if listed else []
+        return {**build_mock(shared_models.CandidateProfile).model_dump(), "skills": skills}
+    if title == "_PickedSkills":
+        return {"skills": re.findall(r"^- (.+)$", user.split("\n\nRESUME:")[0], re.MULTILINE)}
     if title == "CompetencyScore":
         return {"competency": "x", "score": 4.0, "evidence": "Explains it.", "level": "strong"}
     if title == "_Verdict":

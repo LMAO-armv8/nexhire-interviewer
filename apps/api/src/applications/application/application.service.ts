@@ -1,47 +1,25 @@
 import { randomUUID } from 'node:crypto'
-import { type ApplicantPage, type ApplicationDetails, type ApplicationStatus, type EmailStatus, type OwnApplication, RESUME, type ResumeKind, statusEmailText, type UploadLink } from '@app/contracts'
+import { type ApplicantPage, type ApplicationDetails, type ApplicationStatus, type EmailStatus, type OwnApplication, statusEmailText } from '@app/contracts'
 import type { Actor, Report } from '../../common/actor.js'
 import type { LiveCalls } from '../../interviews/application/ports.js'
 import { interviewFolder } from '../../interviews/domain/recording.js'
 import { needsFileDeletion } from '../../storage/files.js'
 import { ApplicationError } from '../domain/errors.js'
-import { resumeKind, resumeName, resumePath, uploadPath } from '../domain/resume.js'
+import { resumePath } from '../domain/resume.js'
 import type { AnswerScorer, ApplicationRepository, EmailSender, OwnApplicationRecord, ResumeStorage } from './ports.js'
+import type { ResumeIntake, ResumeUpload } from './resume-intake.js'
 
 /** What candidates do: apply, follow and withdraw their applications. */
 export class CandidateApplicationService {
   constructor(
-    private readonly applications: ApplicationRepository, private readonly storage: ResumeStorage,
+    private readonly applications: ApplicationRepository, private readonly storage: ResumeStorage, private readonly resumes: ResumeIntake,
     private readonly calls: Pick<LiveCalls, 'end'>, private readonly report: Report,
   ) {}
 
-  async uploadLink(actor: Actor, kind: ResumeKind): Promise<{ uploadId: string; upload: UploadLink }> {
-    const uploadId = randomUUID()
-    return { uploadId, upload: await this.storage.uploadLink(uploadPath(actor.id, uploadId), RESUME.types[kind]) }
-  }
-
-  /** The upload link can still be used later, so the checked file is copied to where no link reaches. */
-  async apply(actor: Actor, jobId: string, { uploadId, fileName }: { uploadId: string; fileName: string }): Promise<{ id: string }> {
-    const upload = uploadPath(actor.id, uploadId)
-    const file = await this.storage.open(upload)
-    if (!file) throw new ApplicationError('RESUME_MISSING')
-    try {
-      const kind = resumeKind(file)
-      if (!kind) throw new ApplicationError('RESUME_NOT_ACCEPTED')
-      const id = randomUUID()
-      const name = resumeName(fileName, kind)
-      const resume = resumePath(jobId, id)
-      await file.copyTo(resume, { kind, name })
-      try {
-        await this.applications.add(actor, jobId, id, name)
-      } catch (error) {
-        await this.discard(resume)
-        throw error
-      }
-      return { id }
-    } finally {
-      await this.discard(upload)
-    }
+  async apply(actor: Actor, jobId: string, upload: ResumeUpload): Promise<{ id: string }> {
+    const id = randomUUID()
+    await this.resumes.take(actor, upload, resumePath(jobId, id), (name) => this.applications.add(actor, jobId, id, name))
+    return { id }
   }
 
   /** Also finishes file deletions that failed before. */
@@ -74,11 +52,6 @@ export class CandidateApplicationService {
       this.report(`Could not delete the files of withdrawn application ${a.id}`, error)
       return false
     }
-  }
-
-  /** A file that stays goes with the folder it is in: after a day, or with the job. */
-  private async discard(path: string): Promise<void> {
-    await this.storage.remove([path]).catch((e: unknown) => this.report(`Could not delete ${path}`, e))
   }
 }
 

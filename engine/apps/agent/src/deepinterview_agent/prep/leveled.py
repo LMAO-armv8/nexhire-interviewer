@@ -1,17 +1,20 @@
-"""Question plan for a job: fixed skills, every question ready at four levels.
+"""Question plan with fixed skills, every question ready at four levels.
 
-The model writes only the wording and the rubrics. Skills, order, count, ids and
-levels are set here, so they depend on the request and never on the resume.
+The model writes only the wording and the rubrics. Order, count, ids and levels are
+set here. The skills come from the request. Only an interview without a job takes
+them from the CV, see ``with_skills_from_cv``.
 """
 
 from __future__ import annotations
 
 import asyncio
+import math
 from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, ConfigDict, model_validator
 
 from ..core.logging import get_logger
+from ..core.validation import MAX_SKILL_LEN, MIN_QUESTIONS
 from ..shared_models import (
     LEVELS,
     LocalizedText,
@@ -20,7 +23,7 @@ from ..shared_models import (
     QuestionPlan,
     RubricItem,
 )
-from .prompts import leveled_questions_prompts
+from .prompts import leveled_questions_prompts, pick_skills_prompts
 
 if TYPE_CHECKING:
     from ..core.deps import Deps
@@ -140,6 +143,38 @@ async def _skill_versions(
             [QuestionLevel(level=level, text=v.text, rubric=v.rubric) for level, v in versions]
         )
     return result
+
+
+class NoSkillsError(Exception):
+    """The CV has no skill that an interview could test."""
+
+
+class _PickedSkills(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    skills: list[str]
+
+
+async def with_skills_from_cv(
+    req: PrepRequest, candidate: CandidateProfile, cv_text: str, deps: Deps
+) -> PrepRequest:
+    """The same request with skills from the CV. Fewer skills get more questions each."""
+    known = {}
+    for skill in candidate.skills:
+        name = " ".join(skill.split())
+        if 0 < len(name) <= MAX_SKILL_LEN:
+            known.setdefault(name.casefold(), name)
+    if not known:
+        raise NoSkillsError
+    system, user = pick_skills_prompts(req.skills_from_cv, list(known.values()), cv_text)
+    reply = await deps.llm.complete_json(system=system, user=user, schema=_PickedSkills)
+    # Only names from the list, so the model cannot bring in a skill of its own.
+    picked = dict.fromkeys(" ".join(skill.split()).casefold() for skill in reply.skills)
+    skills = [known[name] for name in picked if name in known][: req.skills_from_cv]
+    if not skills:
+        raise NoSkillsError
+    total = req.skills_from_cv * req.questions_per_skill
+    count = max(total // len(skills), math.ceil(MIN_QUESTIONS / len(skills)))
+    return req.model_copy(update={"skills": skills, "questions_per_skill": count})
 
 
 async def plan_leveled(

@@ -19,6 +19,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Literal
 
+from ..core.role import role_text
 from ..shared_models import AnswerRecord
 
 if TYPE_CHECKING:
@@ -344,7 +345,7 @@ def compact_summary(ud: InterviewUserdata) -> str:
     """
     cand = ud.ctx.candidate
     job = ud.ctx.job
-    role = f"{job.title} ({job.seniority}) at {job.company_name}"
+    role = role_text(job)
     return (
         f"Candidate: {cand.name}, {cand.headline}. "
         f"Interviewing for: {role}. "

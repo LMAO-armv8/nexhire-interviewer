@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ApiError, messageOf } from '@/lib/api'
 
-interface Props { text: ConsentText; organizationName: string; onAgree: (version: string) => Promise<Interview>; onOutdated: () => Promise<void> }
+interface Props { text: ConsentText; /** Null without a job. */ organizationName: string | null; onAgree: (version: string) => Promise<Interview>; onOutdated: () => Promise<void> }
 
 export function ConsentForm({ text, organizationName, onAgree, onOutdated }: Props) {
   const [ticked, setTicked] = useState(false)
@@ -34,7 +34,9 @@ export function ConsentForm({ text, organizationName, onAgree, onOutdated }: Pro
       <Card>
         <CardHeader><CardTitle>The interview has not started</CardTitle></CardHeader>
         <CardContent className="grid justify-items-start gap-4">
-          <p>You did not agree, so nothing was recorded. Please contact the hiring team at {organizationName}. Ask them for another way to do the interview.</p>
+          {organizationName === null
+            ? <p>You did not agree, so nothing was recorded and you have paid nothing. You can delete your resume below.</p>
+            : <p>You did not agree, so nothing was recorded. Please contact the hiring team at {organizationName}. Ask them for another way to do the interview.</p>}
           <Button variant="outline" onClick={() => setDeclined(false)}>Read the text again</Button>
         </CardContent>
       </Card>
@@ -46,7 +48,7 @@ export function ConsentForm({ text, organizationName, onAgree, onOutdated }: Pro
       <CardContent>
         <form onSubmit={submit} className="grid gap-5 leading-relaxed">
           {error && <Alert variant="destructive">{error}</Alert>}
-          <p>{text.intro} The hiring organization is <strong className="break-words">{organizationName}</strong>.</p>
+          <p>{text.intro}{organizationName !== null && <> The hiring organization is <strong className="break-words">{organizationName}</strong>.</>}</p>
           <ul className="grid list-disc gap-2 pl-5">{text.points.map((p) => <li key={p}>{p}</li>)}</ul>
           <p>{text.withdraw}</p>
           <label className="flex cursor-pointer items-start gap-3 rounded-md border bg-muted/40 p-4">

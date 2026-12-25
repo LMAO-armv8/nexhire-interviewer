@@ -8,6 +8,7 @@ const RESPONSES: Record<InterviewErrorCode, [number, string]> = {
   INTERVIEW_CLOSED: [409, 'This interview is closed.'],
   CONSENT_REQUIRED: [409, 'Your consent is needed first.'],
   CONSENT_OUTDATED: [409, 'This text has changed. Please read the new version.'],
+  PAYMENT_REQUIRED: [409, 'This interview is not paid yet.'],
   SEGMENT_NOT_FOUND: [404, 'This recording does not exist.'],
   SEGMENT_CLOSED: [409, 'This recording is already finished.'],
   SEGMENT_LIMIT: [409, 'The recording was restarted too many times. Please contact the hiring team.'],

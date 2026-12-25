@@ -6,10 +6,12 @@ export const prepareRequest = z.strictObject({
   cv_url: z.url(),
   candidate_name: z.string(),
   company: z.string(),
-  job_title: z.string(),
+  job_title: z.string().optional(),
   jd_text: z.string(),
   language_mode: z.strictObject({ primary: z.literal('en'), mixed: z.boolean() }),
-  skills: z.array(z.string()).min(1),
+  /** Either these, or skills that the engine finds in the resume. */
+  skills: z.array(z.string()),
+  skills_from_cv: z.number().int().optional(),
   questions_per_skill: z.number().int(),
 })
 /** `prep`: another request is still preparing this session. */

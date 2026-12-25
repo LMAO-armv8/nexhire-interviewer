@@ -1,10 +1,13 @@
-import { CURRENT_CONSENT, type Interview } from '@app/contracts'
+import { type ConsentText, CURRENT_CONSENT, CURRENT_OPEN_CONSENT, type Interview } from '@app/contracts'
+import { openResumeFolder } from '../../applications/domain/resume.js'
 import type { Actor, Report } from '../../common/actor.js'
 import { needsFileDeletion } from '../../storage/files.js'
 import { InterviewError } from '../domain/errors.js'
 import type { InterviewRecord } from '../domain/interview.js'
 import { interviewFolder } from '../domain/recording.js'
 import type { InterviewRepository, LiveCalls, RecordingStorage } from './ports.js'
+
+const consentFor = ({ open }: InterviewRecord): ConsentText => open ? CURRENT_OPEN_CONSENT : CURRENT_CONSENT
 
 /** Reading an interview, and giving and withdrawing consent. */
 export class InterviewService {
@@ -22,7 +25,7 @@ export class InterviewService {
       await this.deleteFiles(id)
       return { ...interview, filesDeletedAt: new Date() }
     } catch (error) {
-      this.report(`Could not delete the recordings of withdrawn interview ${id}`, error)
+      this.report(`Could not delete the files of withdrawn interview ${id}`, error)
       return interview
     }
   }
@@ -31,16 +34,16 @@ export class InterviewService {
     const i = await this.load(actor, id)
     const open = i.status === 'PENDING' || i.status === 'IN_PROGRESS'
     return {
-      id: i.id, status: i.status, organizationName: i.organizationName,
+      id: i.id, status: i.status, organizationName: i.organizationName, open: i.open,
       consent: i.consent && { version: i.consent.version, givenAt: i.consent.givenAt.toISOString() },
-      consentText: open && !i.consent ? CURRENT_CONSENT : null,
+      consentText: open && !i.consent ? consentFor(i) : null,
       withdrawnAt: i.withdrawnAt?.toISOString() ?? null,
       deletionPending: i.withdrawnAt !== null && i.filesDeletedAt === null,
     }
   }
 
   async giveConsent(actor: Actor, id: string, version: string): Promise<Interview> {
-    if (version !== CURRENT_CONSENT.version) throw new InterviewError('CONSENT_OUTDATED')
+    if (version !== consentFor(await this.load(actor, id)).version) throw new InterviewError('CONSENT_OUTDATED')
     await this.interviews.giveConsent(actor, id, version)
     return this.get(actor, id)
   }
@@ -53,7 +56,8 @@ export class InterviewService {
   }
 
   async deleteFiles(id: string): Promise<void> {
-    const files = await this.storage.list(interviewFolder(id))
+    // The resume of an interview with a job belongs to the application.
+    const files = (await Promise.all([interviewFolder(id), openResumeFolder(id)].map((folder) => this.storage.list(folder)))).flat()
     await this.storage.remove(files.map((f) => f.path))
     await this.interviews.markFilesDeleted(id)
   }

@@ -7,6 +7,7 @@ import { type AuthUser, callerOf, CurrentUser } from '../../common/request.js'
 import { ZodPipe } from '../../common/zod.pipe.js'
 import { RateLimit, Roles } from '../../security/decorators.js'
 import { ApplicantService, CandidateApplicationService } from '../application/application.service.js'
+import { ResumeIntake } from '../application/resume-intake.js'
 import { ApplicationError } from '../domain/errors.js'
 import { ApplicationErrorFilter } from './application-error.filter.js'
 
@@ -14,7 +15,8 @@ const applicationId = new IdPipe(() => new ApplicationError('APPLICATION_NOT_FOU
 const jobId = new IdPipe(() => new ApplicationError('JOB_NOT_FOUND'))
 const openJobId = new IdPipe(() => new ApplicationError('JOB_NOT_OPEN'))
 const uploadSchema = z.strictObject({ kind: z.enum(Object.keys(RESUME.types) as [ResumeKind, ...ResumeKind[]]) })
-const applySchema = z.strictObject({ uploadId: z.guid().transform((v) => v.toLowerCase()), fileName: z.string().min(1).max(255) })
+/** A resume that the browser has uploaded. */
+export const resumeUploadSchema = z.strictObject({ uploadId: z.guid().transform((v) => v.toLowerCase()), fileName: z.string().min(1).max(255) })
 const statusSchema = z.strictObject({ status: z.enum(APPLICATION_STATUSES), email: z.boolean().default(false) })
 const emailSchema = z.strictObject({ status: z.enum(EMAIL_STATUSES) })
 const page = new ZodPipe(z.coerce.number().int().min(1).max(10_000).catch(1))
@@ -23,7 +25,7 @@ const page = new ZodPipe(z.coerce.number().int().min(1).max(10_000).catch(1))
 @UseFilters(ApplicationErrorFilter)
 @Controller()
 export class CandidateApplicationsController {
-  constructor(private readonly applications: CandidateApplicationService) {}
+  constructor(private readonly applications: CandidateApplicationService, private readonly resumes: ResumeIntake) {}
 
   @Get('candidate/applications')
   own(@CurrentUser() user: AuthUser) {
@@ -34,11 +36,11 @@ export class CandidateApplicationsController {
   @RateLimit({ name: 'resume-upload', windowSeconds: 3600, perIp: 300 })
   @Post('candidate/resume-uploads')
   uploadLink(@CurrentUser() user: AuthUser, @Body(new ZodPipe(uploadSchema)) body: z.output<typeof uploadSchema>) {
-    return this.applications.uploadLink(user, body.kind)
+    return this.resumes.uploadLink(user, body.kind)
   }
 
   @Post('jobs/:id/applications')
-  apply(@CurrentUser() user: AuthUser, @Param('id', openJobId) id: string, @Body(new ZodPipe(applySchema)) body: z.output<typeof applySchema>) {
+  apply(@CurrentUser() user: AuthUser, @Param('id', openJobId) id: string, @Body(new ZodPipe(resumeUploadSchema)) body: z.output<typeof resumeUploadSchema>) {
     return this.applications.apply(user, id, body)
   }
 

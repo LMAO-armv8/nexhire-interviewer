@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from ..core.role import role_text
 from ..shared_models import LEVELS
 
 if TYPE_CHECKING:
@@ -211,7 +212,7 @@ def report_summary_prompts(
         "Respond ONLY with the requested schema."
     )
     user = (
-        f"ROLE: {ctx.job.title} ({ctx.job.seniority}) at {ctx.job.company_name}\n"
+        f"ROLE: {role_text(ctx.job)}\n"
         f"CANDIDATE: {ctx.candidate.headline}\n"
         f"OVERALL SCORE: {overall_score:.2f} / 5\n\n"
         f"PER-COMPETENCY SCORES:\n{competency_lines}"

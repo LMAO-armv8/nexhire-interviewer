@@ -1,8 +1,8 @@
 # AI interview platform
 
 One repository for the hiring app and the interview engine. Login, roles, jobs,
-applications, ranking, consent, recording, the live interview and its scores are built. Hosting on
-Google Cloud Run comes next.
+applications, ranking, consent, recording, the live interview and its scores are built, and paid
+interviews without a job, which are switched off until `OPEN_INTERVIEWS=on`.
 
     apps/api            NestJS API. The only part that holds Supabase keys.
     apps/web            Next.js, Tailwind and shadcn-style components.
@@ -11,7 +11,7 @@ Google Cloud Run comes next.
     packages/config     Shared TypeScript and lint rules.
     engine              DeepInterview (Apache 2.0): planning, live voice, scoring. Own tooling.
     supabase            Migrations, RLS policies, email templates, local config.
-    tools/test-stack    Real Supabase Auth, PostgreSQL, LiveKit and a local storage server without Docker.
+    tools/test-stack    Real Supabase Auth, PostgreSQL, LiveKit and a local storage server without Docker, and stand-ins for Resend and Razorpay.
     infra/storage       Settings for the Google Cloud bucket that holds recordings and resumes.
     openspec            Specs and planned changes.
 
@@ -143,6 +143,19 @@ to `.stack/logs`. If you moved the engine's packages, add `UV_PROJECT_ENVIRONMEN
 Before the first real candidate, take one interview by hand with the real accounts, listen to the
 recording and compare the scores with your own judgment. The tests replace Groq and Soniox.
 
+## Set up paid interviews without a job
+
+Rules and reasons: `openspec/changes/paid-open-interviews`. Without these settings everything else runs.
+
+1. Open a Razorpay account. Start in test mode, where no real money moves.
+2. For the API, set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`.
+3. In Razorpay's dashboard add a webhook with the address `https://YOUR-WEB-ADDRESS/api/v1/payments/webhook` and the
+   events `order.paid` and `refund.processed`. Set its secret as `RAZORPAY_WEBHOOK_SECRET`.
+4. Set `OPEN_INTERVIEWS=on` to let candidates start and pay. With `off`, interviews that are already paid still work.
+
+Refunds are made by hand in Razorpay's dashboard. A full refund closes an interview that has not started. When a
+payment does not fit its order, or its interview was closed meanwhile, the API logs "Check payment ... by hand".
+
 ## Checks
 
     npm run typecheck
@@ -150,7 +163,7 @@ recording and compare the scores with your own judgment. The tests replace Groq 
     npm run test:unit
     npm run test:engine
     npm run test:integration    # database policies, the running API and engine, real calls on LiveKit
-    npm run test:e2e            # real browser and real calls, about 9 minutes, uses installed Chrome; run `npm run build` first
+    npm run test:e2e            # real browser and real calls, about 14 minutes, uses installed Chrome; run `npm run build` first
     npm run spec                # validates openspec/
 
 The integration and browser tests start their own stack on the same ports, so stop `npm run stack`
@@ -184,6 +197,10 @@ New features go in `apps/api/src/<feature>/` with four folders. Lint enforces th
 - **Consent** is stored once per interview and cannot be changed. Without it nothing is recorded.
 - **Applicants:** recruiters see a candidate's profile and resume only while that candidate has an
   application to their organization. Withdrawing ends it at once. Every opened resume is in the audit log.
+- **Interviews without a job** are the exception: recruiters of all organizations see them once they are completed and
+  scored, because the candidate agreed to a consent text that says so. Each organization sees only its own status.
+- **A payment counts** only after a check of Razorpay's signature or a question to Razorpay. The webhook is the only
+  address that accepts writes without our origin. No card, bank or UPI details are stored or logged.
 - **The engine** has its own database login, which reaches prepared questions, transcripts and
   scorecards only. Its addresses need the internal secret, and the browser never learns them.
 - **Joining a call** needs a permission from the API: one interview, 10 minutes, microphone only.
@@ -214,14 +231,19 @@ All paths start with `/api/v1`.
 | GET /applications/:id, PATCH /applications/:id/status, POST /applications/:id/approval, .../resume/open, .../score, .../status-email | Recruiters of its organization |
 | POST /candidate/resume-uploads, /jobs/:id/applications, GET /candidate/applications | Candidate |
 | POST /applications/:id/withdrawal | Its candidate |
+| GET, POST /candidate/open-interviews | Candidate |
+| POST /open-interviews/:id/resume, .../checkout, .../payment, .../score | Its candidate |
+| POST /payments/webhook | Razorpay, by signature |
+| GET /talent?skill=&page=, GET /talent/:id, PATCH /talent/:id/status, POST /talent/:id/status-email, .../resume/open | Recruiters of any active organization |
 | GET /interviews/:id | Its candidate, recruiters of its organization |
 | POST /interviews/:id/consent, .../withdrawal, .../prepare, .../call | Its candidate |
 | POST /interviews/:id/recording/segments, .../segments/:segment/parts/:part, .../finish | Its candidate |
-| POST /interviews/:id/recording/open | Recruiters of its organization |
+| POST /interviews/:id/recording/open | Recruiters of its organization, or all recruiters without a job |
 
 Pages: `/jobs/:id` is the link that recruiters send to candidates. Recruiters use `/admin/dashboard`,
 `/admin/jobs/:id` and `/admin/applications/:id`; candidates use `/candidate/dashboard` and
-`/candidate/interviews/:id`. An interview exists once a recruiter approves the application. Results are
+`/candidate/interviews/:id`. Interviews without a job add `/candidate/interviews/:id/payment` and, for recruiters,
+`/admin/talent` and `/admin/talent/:id`. An interview with a job exists once a recruiter approves the application. Results are
 stored by the database trigger `sessions_result`.
 
 ## Going live

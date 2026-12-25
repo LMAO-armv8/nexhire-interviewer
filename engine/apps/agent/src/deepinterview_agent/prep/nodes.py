@@ -29,7 +29,7 @@ from ..shared_models import (
     QuestionPlan,
 )
 from .cv_extract import CvUnavailableError, extract_cv_text
-from .leveled import plan_leveled
+from .leveled import plan_leveled, with_skills_from_cv
 from .prompts import (
     company_research_prompts,
     cv_analysis_prompts,
@@ -129,7 +129,10 @@ async def cv_analysis(state: PrepState, deps: Deps) -> PrepState:
         candidate = await deps.llm.complete_json(
             system=system, user=user, schema=CandidateProfile
         )
-    except Exception as exc:  # noqa: BLE001 - resilient: degrade, don't crash prep
+    except Exception as exc:
+        if req.skills_from_cv:
+            # A made-up profile would give the wrong skills. The caller can try again.
+            raise
         log.warning("cv_analysis failed, using minimal profile (%s)", exc)
         candidate = (
             _unknown_candidate(req.candidate_name) if req.skills else build_mock(CandidateProfile)
@@ -145,6 +148,9 @@ async def cv_analysis(state: PrepState, deps: Deps) -> PrepState:
 async def jd_analysis(state: PrepState, deps: Deps) -> PrepState:
     """Extract a ``JobSpec`` from the job description text."""
     req = state["req"]
+    if req.skills_from_cv:
+        await _mark(state, deps, "jd_analysis")
+        return {"job": _no_job()}
     system, user = jd_analysis_prompts(req.jd_text, req.company)
     try:
         job = await deps.llm.complete_json(system=system, user=user, schema=JobSpec)
@@ -158,6 +164,31 @@ async def jd_analysis(state: PrepState, deps: Deps) -> PrepState:
         job = job.model_copy(update={"title": req.job_title, "company_name": req.company})
     await _mark(state, deps, "jd_analysis")
     return {"job": job}
+
+
+def _no_job() -> JobSpec:
+    """An interview about the CV has no job, no title and no company."""
+    return JobSpec(
+        title="",
+        company_name="",
+        seniority="mid",
+        must_have=[],
+        nice_to_have=[],
+        responsibilities=[],
+        tech_stack=[],
+        raw_text="",
+    )
+
+
+def _no_gap() -> GapAnalysis:
+    return GapAnalysis(
+        strengths=[],
+        gaps=[],
+        probe_targets=[],
+        matched_skills=[],
+        missing_skills=[],
+        summary="",
+    )
 
 
 def _empty_company_intel(name: str) -> CompanyIntel:
@@ -228,6 +259,9 @@ async def company_research(state: PrepState, deps: Deps) -> PrepState:
 @traced("prep.gap_matching")
 async def gap_matching(state: PrepState, deps: Deps) -> PrepState:
     """Compare candidate vs job into a ``GapAnalysis`` (join of cv + jd)."""
+    if state["req"].skills_from_cv:
+        await _mark(state, deps, "gap_matching")
+        return {"gap": _no_gap()}
     system, user = gap_matching_prompts(state["candidate"], state["job"])
     try:
         gap = await deps.llm.complete_json(
@@ -302,6 +336,8 @@ def _skill_library_hint(
 async def question_planner(state: PrepState, deps: Deps) -> PrepState:
     """Keystone: synthesize the full ``QuestionPlan`` from all upstream state."""
     req = state["req"]
+    if req.skills_from_cv:
+        req = await with_skills_from_cv(req, state["candidate"], state["cv_text"], deps)
     if req.skills:
         plan, warnings = await plan_leveled(
             req, state["candidate"], state["job"], deps

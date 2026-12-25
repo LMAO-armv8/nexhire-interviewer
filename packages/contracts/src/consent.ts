@@ -77,3 +77,26 @@ export const CONSENT_TEXTS: readonly [ConsentText, ...ConsentText[]] = [
 ]
 
 export const CURRENT_CONSENT: ConsentText = CONSENT_TEXTS[CONSENT_TEXTS.length - 1] ?? CONSENT_TEXTS[0]
+
+/**
+ * For interviews without a job, with the same rules. The database tells the two
+ * kinds apart by the start of the version.
+ */
+export const OPEN_CONSENT_TEXTS: readonly [ConsentText, ...ConsentText[]] = [
+  {
+    version: 'open-2026-12-29',
+    title: 'Before your test interview',
+    intro: 'Please read this page. The interview starts only if you agree.',
+    points: [
+      'This is a test interview without a job. It is no application, and nobody promises you a job.',
+      'The interviewer is an AI. It is a computer program, not a person.',
+      'We record your voice and your camera during the interview. The recording also has the voice of the AI.',
+      'Recruiters of all organizations on this platform can see your name, email address, phone number, headline, location, resume, answers, scores and recording. They can contact you.',
+      'The AI gives scores to your answers. It does not use your video, your accent or your grammar. People decide whether to contact you, not the AI.',
+      'We delete the recording after 90 days. Your resume, written answers and scores stay until you withdraw.',
+    ],
+    withdraw: 'You can change your mind at any time. Open this page again and choose "Withdraw consent". Recruiters then no longer see you here, and we delete your resume, recording, answers and scores. We keep a record of the payment. Withdrawing does not give you the money back.',
+    agreement: 'I have read this. I agree to the AI interview, to the recording of my voice and camera, and that recruiters of all organizations on this platform can see them.',
+  },
+]
+export const CURRENT_OPEN_CONSENT: ConsentText = OPEN_CONSENT_TEXTS[OPEN_CONSENT_TEXTS.length - 1] ?? OPEN_CONSENT_TEXTS[0]

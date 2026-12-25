@@ -22,6 +22,7 @@ from ..core.validation import MIN_LEN_CV, assess_text, validate_prep_inputs
 from ..shared_models import InterviewContext
 from .cv_extract import UNREADABLE_WARNING
 from .graph import build_prep_graph
+from .leveled import NoSkillsError
 from .nodes import fetch_cv
 
 if TYPE_CHECKING:
@@ -121,7 +122,11 @@ async def run_prep_for_session(
             cv_text = fetched.get("cv_text", req.cv_url)
 
             ok, warnings = validate_prep_inputs(req, cv_text=cv_text)
-            if req.skills:
+            if req.skills_from_cv:
+                # There is no job. Without a readable CV there is nothing to ask about.
+                ok = assess_text(cv_text, kind="cv", min_len=MIN_LEN_CV)[0]
+                warnings = [] if ok else [UNREADABLE_WARNING]
+            elif req.skills:
                 # The job's skills are enough for an interview.
                 ok, warnings = True, []
                 if not assess_text(cv_text, kind="cv", min_len=MIN_LEN_CV)[0]:
@@ -137,7 +142,7 @@ async def run_prep_for_session(
 
             # A junk company is a warning (not a rejection); signal the graph to skip
             # company research so we don't fabricate intel or waste calls.
-            company_ok = not any("company name" in w for w in warnings)
+            company_ok = bool(req.company) and not any("company name" in w for w in warnings)
 
             graph = build_prep_graph(deps)
             result = await graph.ainvoke(
@@ -170,6 +175,9 @@ async def run_prep_for_session(
             # ground answers in the candidate's CV/JD/company intel. Keyed by
             # session_id — the same key search() uses. Best-effort: never fail prep.
             await _ingest_prep_materials(session_id, req, cv_text, ctx, deps)
+        except NoSkillsError:
+            await deps.repo.add_warnings(session_id, ["No skill to test was found in the CV."])
+            await deps.repo.update_status(session_id, "rejected")
         except Exception:
             log.exception("run_prep_for_session(%s) failed", session_id)
             try:

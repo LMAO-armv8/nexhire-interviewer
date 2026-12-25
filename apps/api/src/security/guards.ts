@@ -6,7 +6,7 @@ import { type AppRequest, callerOf, type Role } from '../common/request.js'
 import { ENV, type Env } from '../config/env.js'
 import { DatabaseService, only } from '../database/database.service.js'
 import { SessionCookies } from './cookies.js'
-import { PUBLIC, RATE_LIMIT, type RateLimitRule, ROLES_KEY } from './decorators.js'
+import { ANY_ORIGIN, PUBLIC, RATE_LIMIT, type RateLimitRule, ROLES_KEY } from './decorators.js'
 import { TokenService } from './token.service.js'
 
 const requestOf = (ctx: ExecutionContext) => ctx.switchToHttp().getRequest<AppRequest>()
@@ -14,11 +14,12 @@ const requestOf = (ctx: ExecutionContext) => ctx.switchToHttp().getRequest<AppRe
 /** CSRF protection: state-changing requests must come from our own web origin. */
 @Injectable()
 export class OriginGuard implements CanActivate {
-  constructor(@Inject(ENV) private readonly env: Env) {}
+  constructor(private readonly reflector: Reflector, @Inject(ENV) private readonly env: Env) {}
 
   canActivate(ctx: ExecutionContext): boolean {
     const req = requestOf(ctx)
     if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return true
+    if (this.reflector.get<boolean | undefined>(ANY_ORIGIN, ctx.getHandler())) return true
     if (req.headers.origin !== this.env.WEB_ORIGIN) throw new AppError(403, 'INVALID_ORIGIN', 'Request origin not allowed.')
     return true
   }

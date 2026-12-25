@@ -16,7 +16,15 @@ Facts from Razorpay's pages, read on 2026-12-25:
 | Refund | Razorpay keeps its fee. The money arrives after several working days |
 | Fee | 2 percent plus GST on the fee |
 
-Not confirmed on the pages read: the names of the refund events, all domains the checkout loads from, and the website texts that Razorpay demands. Tasks 3.1 and 6.1 settle them.
+| Create an order | `POST /v1/orders` at `https://api.razorpay.com`, Basic login with key id and key secret. `receipt` has at most 40 characters and must be new each time |
+| Ask for payments | `GET /v1/orders/{id}/payments`. A payment that counts has the status `captured`. New accounts capture by themselves |
+| Paid event | `order.paid`, with the payment in `payload.payment.entity` |
+| Refund events | `refund.created`, `refund.processed`, `refund.failed`, `refund.speed_changed`. The payment in the event has `refund_status` `partial` or `full` |
+| Checkout | `https://checkout.razorpay.com/v1/checkout.js`. It answers with payment id, order id and signature |
+
+Not confirmed on the pages read: all domains the checkout loads from, and the website texts that Razorpay demands. The payment page allows `https://*.razorpay.com`. Tasks 3.1 and 6.1 settle both.
+
+The code was built and tested against a stand-in for Razorpay in `tools/test-stack`, made from these facts. No request has gone to Razorpay yet.
 
 ## Goals / Non-Goals
 
@@ -36,7 +44,7 @@ Not chosen: the original practice interview without levels. Its result has no po
 
 **4. One function marks an order as paid,** and three ways lead to it: the signed answer of the checkout, the webhook, and a question to Razorpay when the candidate opens an unpaid page. Each checks order, amount and currency. The function can run many times and has an effect once. The browser's word alone never opens an interview.
 
-**5. The webhook is stored, checked and answered in one step.** Its signature is checked over the raw body before anything is read. It has its own size limit, no login and no origin check. Event ids are stored for 30 days to ignore repeats. It only acts on `order.paid` and on refunds.
+**5. The webhook is stored, checked and answered in one step.** Its signature is checked over the raw body before anything is read. Its address is `/api/v1/payments/webhook`. It has its own size limit, no login and no origin check. Event ids are stored for 30 days to ignore repeats. It only acts on `order.paid` and on refunds.
 
 **6. The price is fixed on the server** and stored with the order. The browser never sends an amount.
 
@@ -62,4 +70,4 @@ Not chosen: the original practice interview without levels. Its result has no po
 
 ## Migration Plan
 
-Add tables, then deploy with test keys and the feature switched off for candidates. Try it on the live site in test mode, then change to live keys. Going back hides the pages; paid interviews stay in the database.
+Add tables, then deploy the engine, the interviewer, the API and the web app with test keys and the feature switched off for candidates (`OPEN_INTERVIEWS=off`, the default). Try it on the live site in test mode, then change to live keys. Going back hides the pages; paid interviews stay in the database.

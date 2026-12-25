@@ -2,8 +2,10 @@
 import type { Interview, SessionUser } from '@app/contracts'
 import { AppShell, PageLoading } from '@/components/app-shell'
 import { ConfirmButton } from '@/components/confirm-button'
+import { OpenInterviewFinished } from '@/components/open-interview/finished'
 import { TextLink } from '@/components/text-link'
 import { Alert } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { api } from '@/lib/api'
 import { useCall } from '@/lib/call/use-call'
@@ -22,7 +24,8 @@ export function CandidateInterview({ id }: { id: string }) {
   const call = useCall({ interviewId: id, camera: recording.camera, onVoice: recording.addVoice })
   if (!account || !interview) return <PageLoading error={error ?? loadError} retry={account ? load : retry} />
 
-  const { status, consent, consentText, organizationName } = interview
+  const { status, consent, consentText, organizationName, open } = interview
+  const paymentPage = `/candidate/interviews/${encodeURIComponent(id)}/payment`
   const post = async (path: string, body?: unknown) => {
     const next = await api<Interview>('POST', `/interviews/${id}/${path}`, body)
     setInterview(next)
@@ -32,27 +35,43 @@ export function CandidateInterview({ id }: { id: string }) {
     <AppShell area="Candidate" onSignOut={signOut}>
       <div>
         <p className="mb-3 text-sm"><TextLink href="/candidate/dashboard">Your dashboard</TextLink></p>
-        <h1 className="text-2xl font-semibold break-words sm:text-3xl">Interview with {organizationName}</h1>
+        <h1 className="text-2xl font-semibold break-words sm:text-3xl">{open ? 'Test interview' : `Interview with ${organizationName}`}</h1>
       </div>
       {status === 'WITHDRAWN' ? (
         <Alert>{interview.deletionPending
-          ? 'You withdrew your consent. Nobody can open your recording, your answers or your score any more. Deleting the files is still pending. We try again each time this page is opened.'
-          : 'You withdrew your consent. Your recording, answers and scores are deleted and this interview is closed.'}</Alert>
+          ? 'This interview is closed. Nobody can open your recording, your answers or your score any more. Deleting the files is still pending. We try again each time this page is opened.'
+          : open?.refunded ? 'You got your money back, so this interview is closed. Your files are deleted.'
+          : `${consent ? 'You withdrew your consent' : 'You deleted this interview'}. Your ${open ? 'resume, ' : ''}recording, answers and scores are deleted and this interview is closed.`}</Alert>
       ) : consentText ? (
-        <ConsentForm text={consentText} organizationName={organizationName} onAgree={(version) => post('consent', { version })} onOutdated={load} />
-      ) : status === 'COMPLETED' ? (
+        <ConsentForm text={consentText} organizationName={organizationName} onOutdated={load} onAgree={async (version) => {
+          const next = await post('consent', { version })
+          if (next.open && !next.open.paid) window.location.assign(paymentPage)
+          return next
+        }} />
+      ) : status === 'COMPLETED' ? open ? <OpenInterviewFinished id={id} scoring={open.scoring} onChange={setInterview} onAuthError={onAuthError} /> : (
         <Card><CardHeader><CardTitle>Thank you</CardTitle></CardHeader><CardContent><p>Your interview is finished. The hiring team will look at it and contact you.</p></CardContent></Card>
+      ) : open && !open.paid ? (
+        <Card>
+          <CardHeader><CardTitle>Payment</CardTitle></CardHeader>
+          <CardContent className="grid justify-items-start gap-4">
+            <p>You agreed to the interview. The next step is the payment.</p>
+            {/* A full page load, see PaymentPage. */}
+            <Button asChild><a href={paymentPage}>Go to the payment</a></Button>
+          </CardContent>
+        </Card>
       ) : (
-        <GettingReady interviewId={id} onClosed={load}>
+        <GettingReady interviewId={id} onSettled={load}>
+          {open && open.skills.length > 0 && <p>Your questions are about these skills from your resume: <strong className="break-words">{open.skills.join(', ')}</strong>.</p>}
           <InterviewRoom recording={recording} call={call} started={status === 'IN_PROGRESS'} onFinished={load} />
         </GettingReady>
       )}
-      {consent && status !== 'WITHDRAWN' && (
+      {(consent ?? open) && status !== 'WITHDRAWN' && (
         <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
-          <p>You agreed to the interview and the recording on {formatDate(consent.givenAt)}.</p>
+          <p>{consent ? `You agreed to the interview and the recording on ${formatDate(consent.givenAt)}.` : `Your resume: ${open?.resumeName}`}</p>
           <ConfirmButton
-            label="Withdraw consent" title="Withdraw consent?" confirm="Delete and close"
-            description="We delete your recording, your answers and your scores, and close this interview. You cannot undo this. To interview again, contact the hiring team."
+            label={consent ? 'Withdraw consent' : 'Delete this interview'} title={consent ? 'Withdraw consent?' : 'Delete this interview?'} confirm="Delete and close"
+            description={!open ? 'We delete your recording, your answers and your scores, and close this interview. You cannot undo this. To interview again, contact the hiring team.'
+              : `We delete your resume, your recording, your answers and your scores, and close this interview. Recruiters no longer see it. You cannot undo this.${open.paid ? ' You do not get your money back.' : ''}`}
             onConfirm={async () => { await call.leave(); await recording.release(); await post('withdrawal') }}
           />
         </div>

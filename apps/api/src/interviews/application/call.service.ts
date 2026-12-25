@@ -1,5 +1,4 @@
 import type { CallTicket, Preparation } from '@app/contracts'
-import { resumePath } from '../../applications/domain/resume.js'
 import type { Actor } from '../../common/actor.js'
 import { InterviewError } from '../domain/errors.js'
 import type { InterviewRepository, LiveCalls, QuestionEngine, RecordingStorage } from './ports.js'
@@ -14,7 +13,8 @@ export class CallService {
   /** Safe to repeat: the engine prepares every interview once. */
   async prepare(actor: Actor, id: string): Promise<{ status: Preparation }> {
     const order = await this.interviews.order(actor, id)
-    const status = await this.engine.prepare(id, order, await this.storage.readLink(resumePath(order.jobId, order.applicationId)))
+    if (order.resumeRefused) return { status: 'RESUME_REFUSED' }
+    const status = await this.engine.prepare(id, order, await this.storage.readLink(order.resumePath))
     if (!status) throw new InterviewError('INTERVIEW_CLOSED')
     return { status }
   }

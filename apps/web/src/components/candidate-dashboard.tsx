@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { AppShell, PageLoading } from '@/components/app-shell'
 import { ApplicationsCard } from '@/components/candidate/applications-card'
+import { OpenInterviewsCard } from '@/components/open-interview/open-interviews-card'
 import { SubmitButton, TextField } from '@/components/fields'
 import { Alert } from '@/components/ui/alert'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -22,6 +23,7 @@ export function CandidateDashboard() {
         <p className="mt-1 text-muted-foreground">Signed in as <span className="break-all">{account.email}</span></p>
       </div>
       <ApplicationsCard onAuthError={onAuthError} />
+      <OpenInterviewsCard onAuthError={onAuthError} />
       <ProfileCard profile={account} onSaved={setAccount} onAuthError={onAuthError} />
     </AppShell>
   )

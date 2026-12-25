@@ -407,3 +407,83 @@ def test_the_internal_secret_is_needed_to_prepare_store_and_score(monkeypatch) -
         assert client.post(path, json=body).status_code == 401, path
     assert len(rows) == before
     assert rows[ud.session_id].status == "ready"
+
+
+# --- skills from the CV -------------------------------------------------------
+
+
+class CvLLM(PlannerLLM):
+    """Finds the given skills in the CV and picks the given ones. ``None`` means a failure."""
+
+    def __init__(self, found: list[str] | None, picked: list[str] | None = None) -> None:
+        super().__init__()
+        self.found = found
+        self.picked = picked
+        self.schemas: list[str] = []
+
+    async def complete_json(self, *, system, user, schema):
+        self.schemas.append(schema.__name__)
+        if schema.__name__ == "CandidateProfile":
+            if self.found is None:
+                raise RuntimeError("provider exploded")
+            profile = await super().complete_json(system=system, user=user, schema=schema)
+            return profile.model_copy(update={"skills": self.found})
+        if schema.__name__ == "_PickedSkills":
+            return schema(skills=self.picked if self.picked is not None else self.found)
+        return await super().complete_json(system=system, user=user, schema=schema)
+
+
+FROM_CV = {"skills": [], "skills_from_cv": 3, "company": "", "jd_text": ""}
+
+
+def test_without_a_job_three_skills_of_the_cv_are_tested() -> None:
+    llm = CvLLM(["SQL", "Go", "Python", "Kafka"], ["python", " Kafka ", "Rust", "PYTHON", "SQL", "Go"])
+    _, ud = prepare(llm, **FROM_CV)
+    # Known names only, each once, and not more than asked for.
+    assert leveling.skills(ud.ctx.plan) == ["Python", "Kafka", "SQL"]
+    assert len(ud.ctx.plan.questions) == 6
+    assert leveling.is_leveled(ud.ctx.plan)
+    # No model invents a job or a company.
+    assert set(llm.schemas) == {"CandidateProfile", "_PickedSkills", "_SkillQuestions"}
+    assert (ud.ctx.job.title, ud.ctx.job.company_name) == ("", "")
+    assert "no job" in state.compact_summary(ud)
+
+
+@pytest.mark.parametrize(("found", "each"), [(["SQL", "Go"], 3), (["SQL"], 6)])
+def test_fewer_skills_get_more_questions_each(found, each) -> None:
+    _, ud = prepare(PlentyLLM(found), **FROM_CV)
+    skills = [q.target_competency for q in ud.ctx.plan.questions]
+    assert {skill: skills.count(skill) for skill in skills} == dict.fromkeys(found, each)
+
+
+class PlentyLLM(CvLLM):
+    """Always writes enough questions."""
+
+    async def complete_json(self, *, system, user, schema):
+        reply = await super().complete_json(system=system, user=user, schema=schema)
+        if schema.__name__ == "_SkillQuestions":
+            return schema(questions=list(reply.questions) * 6)
+        return reply
+
+
+@pytest.mark.parametrize(
+    ("llm", "changes", "status"),
+    [
+        (CvLLM([]), {}, "rejected"),
+        (CvLLM(["Teamwork"], []), {}, "rejected"),
+        (CvLLM(["SQL"]), {"cv_url": "x"}, "rejected"),
+        # The service failed, not the CV.
+        (CvLLM(None), {}, "error"),
+    ],
+)
+def test_a_cv_without_skills_is_rejected(llm, changes, status) -> None:
+    deps = replace(build_deps(), llm=llm)
+    session_id = asyncio.run(run_prep(request(**{**FROM_CV, **changes}), deps))
+    view = asyncio.run(deps.repo.get_session_view(session_id))
+    assert (view.status, view.context) == (status, None)
+
+
+@pytest.mark.parametrize("changes", [{"skills": ["SQL"]}, {"skills_from_cv": 13}, {"skills_from_cv": -1}, {"skills_from_cv": 1, "questions_per_skill": 3}])
+def test_a_request_for_skills_from_the_cv_is_checked(changes) -> None:
+    body = request(**{**FROM_CV, **changes}).model_dump(mode="json")
+    assert TestClient(create_app()).post("/api/prep", json=body).status_code == 422

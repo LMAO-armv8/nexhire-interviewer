@@ -24,6 +24,11 @@ def is_leveled(plan: QuestionPlan) -> bool:
     return bool(plan.questions) and all(q.levels for q in plan.questions)
 
 
+def skills(plan: QuestionPlan) -> list[str]:
+    """What the plan tests, in order."""
+    return list(dict.fromkeys(q.target_competency for q in plan.questions))
+
+
 def next_difficulty(current: int, judgment: str | None) -> int:
     """Move at most one level. An unknown judgment keeps the level."""
     return max(1, min(len(LEVELS), current + _STEP.get(judgment or "", 0)))

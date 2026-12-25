@@ -1,7 +1,7 @@
 import 'reflect-metadata'
 import { NestFactory } from '@nestjs/core'
 import type { NestExpressApplication } from '@nestjs/platform-express'
-import type { NextFunction, Request, Response } from 'express'
+import { type NextFunction, raw, type Request, type Response } from 'express'
 import helmet from 'helmet'
 import { AppModule } from './app.module.js'
 import { ENV, type Env } from './config/env.js'
@@ -18,6 +18,8 @@ app.use((_req: Request, res: Response, next: NextFunction) => {
   res.setHeader('Cache-Control', 'no-store')
   next()
 })
+// The signature of a payment event is made over the body exactly as it was sent.
+app.use('/api/v1/payments/webhook', raw({ type: () => true, limit: '256kb' }))
 app.useBodyParser('json', { limit: '32kb' })
 app.setGlobalPrefix('api/v1')
 app.enableShutdownHooks()

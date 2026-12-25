@@ -4,6 +4,9 @@ import { RESUME, type ResumeKind } from '@app/contracts'
 export const uploadPath = (userId: string, uploadId: string) => `resume-uploads/${userId}/${uploadId}`
 export const jobResumeFolder = (jobId: string) => `resumes/${jobId}/`
 export const resumePath = (jobId: string, applicationId: string) => `${jobResumeFolder(jobId)}${applicationId}`
+/** The resume of an interview without a job. */
+export const openResumeFolder = (interviewId: string) => `resumes/open/${interviewId}/`
+export const openResumePath = (interviewId: string, resumeId: string) => `${openResumeFolder(interviewId)}${resumeId}`
 
 export interface UploadedFile {
   size: number

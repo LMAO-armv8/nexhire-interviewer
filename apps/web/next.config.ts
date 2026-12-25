@@ -7,15 +7,19 @@ const storage = process.env.STORAGE_ORIGIN ?? 'http://127.0.0.1:54326'
 const calls = process.env.LIVEKIT_ORIGINS ?? 'ws://127.0.0.1:54327 http://127.0.0.1:54327'
 const dev = process.env.NODE_ENV === 'development'
 
-const csp = [
+// The payment window. Razorpay does not publish a list of its addresses.
+const RAZORPAY = 'https://*.razorpay.com'
+
+const csp = (payment = '') => [
   "default-src 'self'",
   // Next.js inlines its bootstrap scripts; development also needs eval.
-  `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ''}`,
+  `script-src 'self' 'unsafe-inline' ${payment}${dev ? " 'unsafe-eval'" : ''}`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data:",
+  `img-src 'self' data: ${payment}`,
   "font-src 'self'",
   `media-src 'self' ${storage}`,
-  `connect-src 'self' ${storage} ${calls}${dev ? ' ws:' : ''}`,
+  `connect-src 'self' ${storage} ${calls} ${payment}${dev ? ' ws:' : ''}`,
+  ...(payment ? [`frame-src ${payment}`] : []),
   "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'",
 ].join('; ')
 
@@ -30,13 +34,16 @@ const config: NextConfig = {
   headers: () => Promise.resolve([{
     source: '/:path*',
     headers: [
-      { key: 'Content-Security-Policy', value: csp },
+      { key: 'Content-Security-Policy', value: csp() },
       { key: 'X-Content-Type-Options', value: 'nosniff' },
       // Reset and invite links carry one-time tokens in the URL.
       { key: 'Referrer-Policy', value: 'no-referrer' },
       { key: 'Permissions-Policy', value: 'camera=(self), microphone=(self), geolocation=()' },
       { key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' },
     ],
+  }, {
+    // A later rule wins. The permission belongs to the loaded document, so links to and from this page load it fully.
+    source: '/candidate/interviews/:id/payment', headers: [{ key: 'Content-Security-Policy', value: csp(RAZORPAY) }],
   }]),
 }
 export default config
