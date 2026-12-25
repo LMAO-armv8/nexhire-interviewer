@@ -16,7 +16,7 @@ export function readStackEnv(): Record<string, string> {
 }
 
 async function waitFor(ok: () => Promise<boolean> | boolean, label: string, child?: ChildProcess) {
-  for (let i = 0; i < 400; i++) {
+  for (let i = 0; i < 1200; i++) {
     if (child && child.exitCode !== null) throw new Error(`${label} exited with code ${child.exitCode}`)
     try { if (await ok()) return } catch { /* not up yet */ }
     await new Promise((r) => setTimeout(r, 150))

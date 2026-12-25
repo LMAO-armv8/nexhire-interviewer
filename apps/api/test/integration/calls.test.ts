@@ -1,7 +1,7 @@
 import { CURRENT_CONSENT } from '@app/contracts'
 import { EngineClient } from '@app/engine-client'
 import { decodeJwt } from 'jose'
-import { RoomServiceClient } from 'livekit-server-sdk'
+import { RoomAgentDispatch, RoomServiceClient } from 'livekit-server-sdk'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { addAnswers, change, engine as engineDb, prepared, startEngine } from '../support/engine.js'
 import { admin, type Client, env, newCandidate } from '../support/helpers.js'
@@ -129,6 +129,21 @@ describe('Joining', () => {
     await call(id)
     expect(await roomOf(id)).toBe(0)
   })
+  it('replaces a room at once when its interviewer has failed, but not when none was free yet', async () => {
+    const [failed, waiting] = [await recording(), await recording()]
+    const open = (id: string, agentName: string) => rooms.createRoom({ name: `interview-${id}`, departureTimeout: 300, agents: [new RoomAgentDispatch({ agentName, metadata: JSON.stringify({ session_id: id }) })] })
+    await Promise.all([open(failed, 'deepinterview-interviewer'), open(waiting, 'nobody')])
+    // The real interviewer cannot read the questions of this interview. It tries for a minute, then it leaves.
+    const people = async () => (await rooms.listParticipants(`interview-${failed}`)).length
+    await expect.poll(people, { timeout: 90_000, interval: 250 }).toBe(1)
+    await expect.poll(people, { timeout: 90_000, interval: 250 }).toBe(0)
+    expect(await roomOf(failed)).toBe(1)
+    await otherApi(4110, { INTERVIEWER_WAIT_SECONDS: '600' }, async (base) => {
+      const client = through(asha.client, base)
+      await Promise.all([call(failed, client), call(waiting, client)])
+    })
+    expect([await roomOf(failed), await roomOf(waiting)]).toEqual([0, 1])
+  }, 240_000)
 })
 
 describe('Ending', () => {

@@ -1,5 +1,5 @@
 import type { CallTicket } from '@app/contracts'
-import { AccessToken, RoomAgentDispatch, RoomConfiguration, RoomServiceClient, TrackSource } from 'livekit-server-sdk'
+import { AccessToken, AgentDispatchClient, RoomAgentDispatch, RoomConfiguration, RoomServiceClient, TrackSource } from 'livekit-server-sdk'
 import type { Report } from '../common/actor.js'
 import { missingSettings } from './settings.js'
 
@@ -19,11 +19,14 @@ const roomName = (interviewId: string) => `interview-${interviewId}`
 /** The calls on LiveKit. Without its settings the API runs, and joining fails with a clear error. */
 export class CallRooms {
   private readonly rooms: RoomServiceClient | null
+  private readonly dispatches: AgentDispatchClient | null
 
   constructor(private readonly settings: Settings, private readonly report: Report) {
     const { LIVEKIT_URL: url, LIVEKIT_API_KEY: key, LIVEKIT_API_SECRET: secret } = settings
-    this.rooms = url !== undefined && key !== undefined && secret !== undefined
-      ? new RoomServiceClient(url.replace(/^ws/, 'http'), key, secret, { requestTimeout: 5 }) : null
+    const ready = url !== undefined && key !== undefined && secret !== undefined
+    const address = url?.replace(/^ws/, 'http') ?? ''
+    this.rooms = ready ? new RoomServiceClient(address, key, secret, { requestTimeout: 5 }) : null
+    this.dispatches = ready ? new AgentDispatchClient(address, key, secret, { requestTimeout: 5 }) : null
   }
 
   /**
@@ -62,9 +65,19 @@ export class CallRooms {
    */
   private async closeWithoutInterviewer(rooms: RoomServiceClient, interviewId: string): Promise<void> {
     const [room] = await rooms.listRooms([roomName(interviewId)])
-    if (!room || Date.now() - Number(room.creationTimeMs) < this.settings.INTERVIEWER_WAIT_SECONDS * 1000) return
+    if (!room) return
+    // Asked before the people, so that an interviewer who joins in between is not taken for one who left.
+    const came = await this.interviewerCame(room.name)
     const people = await rooms.listParticipants(room.name)
-    if (!people.some((p) => p.identity !== CANDIDATE)) await this.close(rooms, interviewId)
+    if (people.some((p) => p.identity !== CANDIDATE)) return
+    const mayStillCome = !came && Date.now() - Number(room.creationTimeMs) < this.settings.INTERVIEWER_WAIT_SECONDS * 1000
+    if (!mayStillCome) await this.close(rooms, interviewId)
+  }
+
+  /** LiveKit lists the job of an interviewer who joined, and never marks it as ended. */
+  private async interviewerCame(room: string): Promise<boolean> {
+    const dispatches = await this.dispatches?.listDispatch(room) ?? []
+    return dispatches.some((dispatch) => (dispatch.state?.jobs.length ?? 0) > 0)
   }
 
   private async close(rooms: RoomServiceClient, interviewId: string): Promise<void> {

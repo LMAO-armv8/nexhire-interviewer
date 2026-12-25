@@ -24,6 +24,23 @@ log = get_logger(__name__)
 # Per-call ceiling so a stalled provider call can never hang a pipeline forever
 # (the prep graph's per-node try/except only fires once the call RETURNS).
 _DEFAULT_TIMEOUT_SEC = 90.0
+# How long one call may keep waiting for the provider's limit per minute.
+_DEFAULT_LIMIT_WAIT_SEC = 100.0
+
+
+def _is_limit(exc: Exception) -> bool:
+    return getattr(exc, "status_code", None) == 429
+
+
+def _limit_wait(exc: Exception) -> float | None:
+    """Seconds until the provider accepts requests again, or None if it does not say."""
+    if not _is_limit(exc):
+        return None
+    try:
+        # A little longer, so that the call is not refused again by a rounding.
+        return max(0.0, float(exc.response.headers["retry-after"])) + 0.5  # type: ignore[attr-defined]
+    except (KeyError, ValueError):
+        return None
 
 
 def _schema_prompt(system: str, schema: type) -> str:
@@ -156,6 +173,7 @@ class OpenAILLM:
         model: str,
         timeout_sec: float = _DEFAULT_TIMEOUT_SEC,
         base_url: str | None = None,
+        limit_wait_sec: float = _DEFAULT_LIMIT_WAIT_SEC,
     ) -> None:
         # No default model — see GeminiLLM.__init__; Settings.openai_model is
         # the single source of truth.
@@ -163,6 +181,7 @@ class OpenAILLM:
         self._model = model
         self._timeout = timeout_sec
         self._base_url = base_url
+        self._limit_wait = limit_wait_sec
 
     def _client(self) -> Any:
         try:
@@ -173,19 +192,34 @@ class OpenAILLM:
             ) from exc
         return AsyncOpenAI(api_key=self._api_key, base_url=self._base_url)
 
-    async def complete_text(self, *, system: str, user: str) -> str:
+    async def _ask(self, system: str, user: str, **options: Any) -> str:
+        """One reply. A call over the limit per minute waits as long as the provider says."""
         client = self._client()
-        resp = await asyncio.wait_for(
-            client.chat.completions.create(
-                model=self._model,
-                messages=[
-                    {"role": "system", "content": system},
-                    {"role": "user", "content": user},
-                ],
-            ),
-            timeout=self._timeout,
-        )
-        return resp.choices[0].message.content or ""
+        loop = asyncio.get_running_loop()
+        give_up = loop.time() + self._limit_wait
+        while True:
+            try:
+                resp = await asyncio.wait_for(
+                    client.chat.completions.create(
+                        model=self._model,
+                        messages=[
+                            {"role": "system", "content": system},
+                            {"role": "user", "content": user},
+                        ],
+                        **options,
+                    ),
+                    timeout=self._timeout,
+                )
+                return resp.choices[0].message.content or ""
+            except Exception as exc:
+                wait = _limit_wait(exc)
+                if wait is None or loop.time() + wait > give_up:
+                    raise
+                log.info("LLM limit reached; waiting %.1f seconds.", wait)
+                await asyncio.sleep(wait)
+
+    async def complete_text(self, *, system: str, user: str) -> str:
+        return await self._ask(system, user)
 
     async def complete_json(self, *, system: str, user: str, schema: type) -> Any:
         # JSON mode + schema-in-prompt, NOT strict structured outputs: OpenAI's
@@ -193,19 +227,10 @@ class OpenAILLM:
         # ``LocalizedText = dict[str, str]``, which would silently break the
         # question planner (every plan falling back to mock). Same pattern as
         # the Gemini adapter; Pydantic validates the result either way.
-        client = self._client()
-        resp = await asyncio.wait_for(
-            client.chat.completions.create(
-                model=self._model,
-                messages=[
-                    {"role": "system", "content": _schema_prompt(system, schema)},
-                    {"role": "user", "content": user},
-                ],
-                response_format={"type": "json_object"},
-            ),
-            timeout=self._timeout,
+        reply = await self._ask(
+            _schema_prompt(system, schema), user, response_format={"type": "json_object"}
         )
-        return schema.model_validate(_loads_json(resp.choices[0].message.content or "{}"))
+        return schema.model_validate(_loads_json(reply or "{}"))
 
 
 class OllamaLLM(OpenAILLM):
@@ -234,6 +259,8 @@ class OllamaLLM(OpenAILLM):
         try:
             return await super().complete_json(system=system, user=user, schema=schema)
         except Exception as exc:  # noqa: BLE001 - any parse/validation miss earns one retry
+            if _is_limit(exc):  # It has waited long enough already.
+                raise
             log.warning("OllamaLLM: unparseable JSON (%s); retrying once.", exc)
             return await super().complete_json(
                 system=f"{system}\n\n{self._RETRY_NUDGE}", user=user, schema=schema

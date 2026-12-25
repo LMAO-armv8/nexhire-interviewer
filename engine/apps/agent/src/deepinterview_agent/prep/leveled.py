@@ -7,9 +7,9 @@ levels are set here, so they depend on the request and never on the resume.
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, model_validator
 
 from ..core.logging import get_logger
 from ..shared_models import (
@@ -48,6 +48,12 @@ class _Question(BaseModel):
 class _SkillQuestions(BaseModel):
     model_config = ConfigDict(extra="forbid")
     questions: list[_Question]
+
+    @model_validator(mode="before")
+    @classmethod
+    def _accept_the_list_alone(cls, value: Any) -> Any:
+        """Some replies leave out the object around the list."""
+        return {"questions": value} if isinstance(value, list) else value
 
 
 # One part of a skill per question, so generic questions never repeat. There is

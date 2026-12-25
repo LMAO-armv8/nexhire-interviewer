@@ -16,7 +16,7 @@ Most candidates speak imperfect English with some Telugu.
 ## Status
 
 Done in our app, tested against a real local Supabase Auth and PostgreSQL:
-74 unit, 173 database, API and call, 26 browser tests. Not yet run on a hosted Supabase project.
+78 unit, 174 database, API and call, 26 browser tests. Not yet run on a hosted Supabase project.
 
 Consent and recording are done in our app (`apps/api/src/interviews`, `apps/web/src/lib/recording`),
 tested in real Chrome against a local storage server. Rules and reasons:
@@ -39,7 +39,7 @@ give up when loading took more than 10 seconds, which explains calls where nobod
 The browser tests have fixed waiting times and fail on a slow computer, for example on battery. A run
 that stops early can leave Python programs that hold ports 4200 and 4201; the log is in `ENGINE_TEST_LOG`.
 
-Done in `engine/` (309 agent tests pass, no real Groq or Soniox account used yet):
+Done in `engine/` (314 agent tests pass, no real Groq or Soniox account used yet):
 - Groq voice (Orpheus) in `apps/agent/src/deepinterview_agent/groq_tts.py`. Groq rejects more than
   200 characters per request, so long text is split.
 - Soniox speech to text with language hints. `livekit-plugins-soniox` and `-groq` are held below
@@ -84,12 +84,13 @@ keys, `npm run deploy` deploys. Emails go through
 Resend, entered in the Supabase dashboard; `supabase config push --remote` sets login rules and email texts.
 The invitation of the first administrator was accepted by Resend on 2026-12-25.
 
-**Before real candidates**, found in the first real call on 2026-12-25 (Soniox had no credit, so no
-answer was heard):
-- Groq's limit of 8,000 tokens a minute is passed when questions for 2 skills are prepared. The engine
-  then uses general questions. It should wait for the limit instead.
-- A candidate who connects again within 60 seconds after an interviewer failed joins the old call, and
-  no interviewer comes. `CallRooms.closeWithoutInterviewer` should ask LiveKit whether the job has ended.
+**Before real candidates**: Soniox needs credit, then hold one real interview. The first real call on
+2026-12-25 heard no answer without it. Two problems from that call are fixed and tested here, but not
+yet deployed:
+- The engine waits up to 100 seconds per request when Groq's limit of 8,000 tokens a minute is reached.
+- A candidate who connects again after an interviewer left gets a new call at once. LiveKit lists the job
+  of an interviewer who joined and never marks it as ended. This was seen on the local server: check it
+  on LiveKit Cloud too.
 
 ## Rules
 

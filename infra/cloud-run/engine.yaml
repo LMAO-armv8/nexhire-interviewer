@@ -26,6 +26,8 @@ spec:
             - { name: LLM_PROVIDER, value: ollama }
             - { name: OLLAMA_BASE_URL, value: 'https://api.groq.com/openai/v1' }
             - { name: OLLAMA_MODEL, value: openai/gpt-oss-120b }
+            # Three stages one after another, within the 4 minutes that our API waits.
+            - { name: SCORE_STAGE_TIMEOUT_SEC, value: '75' }
             - { name: CV_ORIGINS, value: 'https://storage.googleapis.com' }
             - { name: LOCAL_API_KEY, valueFrom: { secretKeyRef: { name: groq-api-key, key: latest } } }
             - { name: INTERNAL_API_SECRET, valueFrom: { secretKeyRef: { name: internal-api-secret, key: latest } } }
