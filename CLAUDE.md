@@ -80,8 +80,9 @@ locally. Google Cloud project `nexhire-518803` has the service accounts `intervi
 `interview-engine`, the image store `interview` and the bucket `nexhire-518803-interviews`. The Supabase
 project `nexhire` (`nyucrppuydwqprhphpox`, Mumbai) has the tables and both logins; its passwords are in
 `.env.hosting`, which git ignores. Only the engine is deployed. `npm run deploy -- keys` stores the
-keys, `npm run deploy` deploys. Login rules and email texts wait for a mail sender: the free plan refuses
-`supabase config push` without one. Resend is chosen, its domain is still open.
+keys, `npm run deploy` deploys. Emails go through
+Resend, entered in the Supabase dashboard; `supabase config push --remote` sets login rules and email texts.
+No email has been sent yet.
 
 **Before real candidates**, found in the first real call on 2026-12-25 (Soniox had no credit, so no
 answer was heard):
