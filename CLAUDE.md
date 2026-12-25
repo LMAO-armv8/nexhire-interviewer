@@ -85,12 +85,11 @@ Resend, entered in the Supabase dashboard; `supabase config push --remote` sets 
 The invitation of the first administrator was accepted by Resend on 2026-12-25.
 
 **Before real candidates**: Soniox needs credit, then hold one real interview. The first real call on
-2026-12-25 heard no answer without it. Two problems from that call are fixed and tested here, but not
-yet deployed:
+2026-12-25 heard no answer without it. Two problems from that call are fixed:
 - The engine waits up to 100 seconds per request when Groq's limit of 8,000 tokens a minute is reached.
-- A candidate who connects again after an interviewer left gets a new call at once. LiveKit lists the job
-  of an interviewer who joined and never marks it as ended. This was seen on the local server: check it
-  on LiveKit Cloud too.
+- A candidate who connects again after an interviewer left gets a new call at once. An interviewer counts as
+  gone when it started more than 15 seconds ago and is not in the room. LiveKit Cloud reports the end of a
+  job, the local LiveKit server never does, so the end is not used.
 
 ## Rules
 

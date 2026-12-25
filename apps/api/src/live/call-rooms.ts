@@ -6,6 +6,8 @@ import { missingSettings } from './settings.js'
 /** How long the room waits for a candidate who left. */
 const RETURN_SECONDS = 5 * 60
 const TOKEN_SECONDS = 10 * 60
+/** An interviewer who started joins well within this time. On LiveKit Cloud it took up to 6 seconds. */
+const JOIN_SECONDS = 15
 /** Everyone else in a room is an interviewer. */
 const CANDIDATE = 'candidate'
 
@@ -66,18 +68,21 @@ export class CallRooms {
   private async closeWithoutInterviewer(rooms: RoomServiceClient, interviewId: string): Promise<void> {
     const [room] = await rooms.listRooms([roomName(interviewId)])
     if (!room) return
-    // Asked before the people, so that an interviewer who joins in between is not taken for one who left.
-    const came = await this.interviewerCame(room.name)
     const people = await rooms.listParticipants(room.name)
     if (people.some((p) => p.identity !== CANDIDATE)) return
-    const mayStillCome = !came && Date.now() - Number(room.creationTimeMs) < this.settings.INTERVIEWER_WAIT_SECONDS * 1000
-    if (!mayStillCome) await this.close(rooms, interviewId)
+    const mayStillCome = Date.now() - Number(room.creationTimeMs) < this.settings.INTERVIEWER_WAIT_SECONDS * 1000
+    if (mayStillCome && !(await this.interviewerShouldBeHere(room.name))) return
+    await this.close(rooms, interviewId)
   }
 
-  /** LiveKit lists the job of an interviewer who joined, and never marks it as ended. */
-  private async interviewerCame(room: string): Promise<boolean> {
+  /**
+   * True when an interviewer started long enough ago to have joined. One who is missing then has left.
+   * The end of a job is no sign: LiveKit Cloud reports it, but a LiveKit server of one's own does not.
+   */
+  private async interviewerShouldBeHere(room: string): Promise<boolean> {
     const dispatches = await this.dispatches?.listDispatch(room) ?? []
-    return dispatches.some((dispatch) => (dispatch.state?.jobs.length ?? 0) > 0)
+    const started = dispatches.flatMap((dispatch) => dispatch.state?.jobs ?? []).map((job) => Number(job.state?.startedAt ?? 0n) / 1e6)
+    return started.some((time) => time > 0 && Date.now() - time > JOIN_SECONDS * 1000)
   }
 
   private async close(rooms: RoomServiceClient, interviewId: string): Promise<void> {
