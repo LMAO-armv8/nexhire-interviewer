@@ -4,6 +4,7 @@
 !package-lock.json
 !packages
 !apps
+apps/landing
 !engine/supabase-ca.crt
 **/node_modules
 **/dist

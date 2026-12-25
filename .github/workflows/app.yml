@@ -1,0 +1,100 @@
+# Checks each change of the app. After a push to main that passes, deploys everything that changed.
+name: App
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: &not-the-app ['apps/landing/**', '.github/workflows/landing.yml', 'openspec/**', '**.md']
+  pull_request:
+    paths-ignore: *not-the-app
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A deploy is never cut off. Of several waiting pushes only the newest runs.
+concurrency:
+  group: app-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  code:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run test:unit
+      - run: npm run spec
+
+  # Real database, login server, engine, calls and browser. Each part has a computer of its own, because they use the same ports.
+  system:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: engine, run: npm run test:engine }
+          - { name: integration, run: npm run test:integration }
+          - { name: browser-jobs, run: npm run test:e2e -- jobs open-interviews }
+          - { name: browser-calls, run: npm run test:e2e -- auth call recording }
+    name: ${{ matrix.name }}
+    env:
+      ENGINE_TEST_LOG: ${{ github.workspace }}/.stack/logs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22, cache: npm }
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with: { enable-cache: true, cache-dependency-glob: engine/apps/agent/uv.lock }
+      - run: npm ci --no-audit --no-fund
+      - name: Install the engine and its speech model
+        working-directory: engine/apps/agent
+        run: |
+          uv sync --frozen --extra livekit --extra gemini --extra openai --extra supabase --extra postgres --extra tavily
+          uv run --no-sync python -m deepinterview_agent.worker download-files
+      - run: npm run build
+      - run: mkdir -p "$ENGINE_TEST_LOG"
+      - run: ${{ matrix.run }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: logs-${{ matrix.name }}
+          path: |
+            .stack/logs
+            .stack/api.log
+            apps/web/test-results
+          include-hidden-files: true
+          retention-days: 5
+
+  deploy:
+    needs: [code, system]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions: { contents: read, id-token: write }
+    steps:
+      # The whole history, to compare with the live version.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22 }
+      - name: Install the LiveKit CLI
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/lk.tar.gz" https://github.com/livekit/livekit-cli/releases/download/v3.0.2/lk_3.0.2_linux_amd64.tar.gz
+          echo "dd942cea1be7a9bd7731cb571da8b0b803100885428b1828c172181d4183f76f  $RUNNER_TEMP/lk.tar.gz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/lk"
+          tar xzf "$RUNNER_TEMP/lk.tar.gz" -C "$RUNNER_TEMP/lk"
+          echo "$RUNNER_TEMP/lk" >> "$GITHUB_PATH"
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: projects/226213254557/locations/global/workloadIdentityPools/github/providers/github
+          service_account: deployer@nexhire-518803.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      - run: npm run deploy -- all

@@ -8,6 +8,8 @@ Most candidates speak imperfect English with some Telugu.
 
 - `apps/`, `packages/`, `supabase/` - our app: NestJS API, Next.js web, shared packages, migrations.
   Everything up to the live interview and its scores is done. Read `README.md` first.
+- `apps/landing` - the public website, a static starter that someone else finishes. Its README is the brief. It is published at
+  `landing.nexhire.space`, never at `nexhire.space` without the owner's yes: an old WordPress website is there.
 - `engine/` - interview engine, Apache 2.0, copied from github.com/ngoanpv/DeepInterview at
   commit bd6d136 with our changes already applied. Keep its LICENSE and NOTICE. Its web app, CLI,
   LightRAG service and ee package are left out. It has its own tooling; our lint does not cover it.
@@ -38,7 +40,7 @@ test keys, so nobody pays real money (`OPEN_INTERVIEWS` in `infra/cloud-run/app.
 uploads a resume, agrees, pays 299 rupees through Razorpay, and is asked about 3 skills of the resume. Recruiters of all
 organizations see the scored result in "Talent" and set their own status. Tested only with a stand-in for Razorpay in
 `tools/test-stack`. Rules, reasons and open tasks: `openspec/changes/paid-open-interviews`. A test payment on the live site worked on 2026-12-26, but Razorpay's
-messages were refused (401): the webhook secret there must match `.env.hosting`. Before selling: that fix, live keys, and a lawyer's review of the texts, the refund rule and of charging candidates.
+messages were refused (401). The owner replaced the webhook secret and it is live since then; no message has arrived with it yet. Before selling: check that, live keys, and a lawyer's review of the texts, the refund rule and of charging candidates.
 The payment page has to be loaded fully, never through `<Link>`, because only it may load Razorpay's script.
 
 The live interview is connected (`apps/api/src/live`, `packages/engine-client`,
@@ -121,6 +123,7 @@ The invitation of the first administrator was accepted by Resend on 2026-12-25.
 - Minimal, targeted changes. One clean solution instead of stacked patches.
 - Plain ASCII in prose and code comments.
 - Real tests, no mock authentication. Do not say something works until it has been run.
+- After the setup in "Deploy" of `README.md`, a push to `main` deploys to real users. Push only when the owner asks.
 - Never commit keys. Supabase, Groq, Soniox and LiveKit secrets stay on the server.
 - Roles and status come from the database on every request, never from the browser.
 - The ranking orders human review. It must never reject anyone automatically.

@@ -6,6 +6,7 @@ interviews without a job, which are switched off until `OPEN_INTERVIEWS=on`.
 
     apps/api            NestJS API. The only part that holds Supabase keys.
     apps/web            Next.js, Tailwind and shadcn-style components.
+    apps/landing        The public website. Stands alone; its README is the brief for whoever builds it.
     packages/contracts  Types shared by the API and the web app.
     packages/engine-client  Calls the engine from the API.
     packages/config     Shared TypeScript and lint rules.
@@ -254,6 +255,24 @@ Pages: `/jobs/:id` is the link that recruiters send to candidates. Recruiters us
 `/candidate/interviews/:id` with the call at `/candidate/interviews/:id/call`. Interviews without a job add `/candidate/interviews/:id/payment` and, for recruiters,
 `/admin/talent` and `/admin/talent/:id`. An interview with a job exists once a recruiter approves the application. Results are
 stored by the database trigger `sessions_result`.
+
+## Deploy
+
+GitHub runs the checks for each push and pull request (`.github/workflows`). After a push to `main` that passes, it
+deploys: the landing page when only `apps/landing` changed, otherwise the database, the engine, the interviewer, the API
+and the web app, as far as they changed. **So a push to `main` reaches real users.** Texts and `openspec/` alone deploy nothing.
+
+GitHub stores no key. Google gives it a login for an hour, only for this repository and `main`, and the deploy reads the
+keys from Google Secret Manager. To set this up once, or after a key changed:
+
+1. In Cloudflare, create an API token from the template "Edit Cloudflare Workers", only for the account and the zone of
+   the website. Put it into `.env.hosting` as `CLOUDFLARE_API_TOKEN`.
+2. `npm run deploy -- github` lets the repository deploy. Only needed once.
+3. `npm run deploy -- keys` stores the keys of `.env.hosting` and `.env.interview`.
+
+By hand: `npm run deploy -- all` does the same as GitHub, `npm run deploy -- landing` publishes the landing page, and
+`npm run deploy -- back` goes back to the version before. `tools/deploy/index.mjs` lists all commands. Login rules and
+email texts of Supabase are only set by hand: `npx supabase config push --remote`.
 
 ## Going live
 

@@ -4,8 +4,11 @@
 //   npm run deploy -- check   shows whether Google accepts the settings, and changes nothing
 //   npm run deploy -- back    the version before, for both services
 //   npm run deploy -- interviewer  the interviewer on LiveKit Cloud, with its keys. Needs the LiveKit CLI (lk)
-//   npm run deploy -- address  our own web address on Cloudflare, with its key. Needs a login: npx wrangler login
+//   npm run deploy -- address  our own web address on Cloudflare, with its key
+//   npm run deploy -- landing  the landing page on Cloudflare
+//   npm run deploy -- all     everything of the app that changed since the live version, database first. GitHub runs this
 //   npm run deploy -- keys    puts the keys of .env.interview and .env.hosting into Google Secret Manager
+//   npm run deploy -- github  lets our GitHub repository deploy. Once, before keys
 import { spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { appendFileSync, cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -22,9 +25,14 @@ const ROOT = resolve(import.meta.dirname, '../..')
 const SERVICES = { 'interview-engine': 'engine.yaml', 'interview-platform': 'app.yaml' }
 
 const WRANGLER = 'wrangler@4.177.0'
+const SUPABASE_CLI = 'supabase@3.8.0'
 const SUPABASE = 'nyucrppuydwqprhphpox'
 const APP = 'interview-app'
 const ENGINE = 'interview-engine'
+const DEPLOYER = 'deployer'
+/** The owner's number stays the same when someone else takes the name. */
+const GITHUB = { repository: 'LMAO-armv8/nexhire-interviewer', owner: '82850873' }
+const member = (account) => `serviceAccount:${account}@${PROJECT}.iam.gserviceaccount.com`
 
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], ...options })
@@ -33,6 +41,7 @@ function run(command, args, options = {}) {
 }
 // gcloud is a script on Windows, which only a shell can start. No argument here has a space.
 const gcloud = (...args) => run('gcloud', [...args, `--project=${PROJECT}`, '--quiet'], { shell: process.platform === 'win32' })
+const secret = (name) => gcloud('secrets', 'versions', 'access', 'latest', `--secret=${name}`)
 const inRegion = (...args) => gcloud('run', ...args, `--region=${REGION}`)
 
 function apply(folder, file, version, ...flags) {
@@ -89,31 +98,36 @@ function keys() {
   const file = join(ROOT, '.env.hosting')
   for (const name of ['INTERNAL_API_SECRET', 'FORWARDER_KEY']) if (!parseEnv(readFileSync(file, 'utf8'))[name]) appendFileSync(file, `${name}=${randomBytes(32).toString('hex')}\n`)
   const made = parseEnv(readFileSync(file, 'utf8'))
+  // The API's address of the database, with the login that may change tables.
+  const migrations = Object.assign(new URL(made.API_DATABASE_URL), { username: `postgres.${SUPABASE}`, password: encodeURIComponent(made.SUPABASE_DB_PASSWORD), port: '5432' }).href
   const { keys: supabase } = JSON.parse(run('npx', ['supabase', 'projects', 'api-keys', `--remote=${SUPABASE}`, '--reveal', '--output-format=json'], { shell: process.platform === 'win32' }))
   const secrets = {
     'supabase-url': [`https://${SUPABASE}.supabase.co`, APP],
     'supabase-secret-key': [supabase.find((k) => k.type === 'secret')?.api_key, APP],
     'api-database-url': [made.API_DATABASE_URL, APP],
-    'livekit-url': [typed.LIVEKIT_URL, APP],
-    'livekit-api-key': [typed.LIVEKIT_API_KEY, APP],
-    'livekit-api-secret': [typed.LIVEKIT_API_SECRET, APP],
-    'internal-api-secret': [made.INTERNAL_API_SECRET, APP, ENGINE],
-    'forwarder-key': [made.FORWARDER_KEY, APP],
+    'livekit-url': [typed.LIVEKIT_URL, APP, DEPLOYER],
+    'livekit-api-key': [typed.LIVEKIT_API_KEY, APP, DEPLOYER],
+    'livekit-api-secret': [typed.LIVEKIT_API_SECRET, APP, DEPLOYER],
+    'internal-api-secret': [made.INTERNAL_API_SECRET, APP, ENGINE, DEPLOYER],
+    'forwarder-key': [made.FORWARDER_KEY, APP, DEPLOYER],
     'resend-api-key': [made.RESEND_API_KEY, APP],
     'razorpay-key-id': [made.RAZORPAY_KEY_ID, APP],
     'razorpay-key-secret': [made.RAZORPAY_KEY_SECRET, APP],
     'razorpay-webhook-secret': [made.RAZORPAY_WEBHOOK_SECRET, APP],
     'engine-database-url': [made.ENGINE_DATABASE_URL, ENGINE],
-    'groq-api-key': [typed.GROQ_API_KEY, ENGINE],
+    'groq-api-key': [typed.GROQ_API_KEY, ENGINE, DEPLOYER],
+    'soniox-api-key': [typed.SONIOX_API_KEY, DEPLOYER],
+    'migration-database-url': [migrations, DEPLOYER],
+    'cloudflare-api-token': [made.CLOUDFLARE_API_TOKEN, DEPLOYER],
   }
   const missing = Object.keys(secrets).filter((name) => !secrets[name][0])
   if (missing.length) throw new Error(`No value for ${missing.join(', ')}`)
   const existing = JSON.parse(gcloud('secrets', 'list', '--format=json')).map((s) => s.name.split('/').at(-1))
   for (const [name, [value, ...accounts]] of Object.entries(secrets)) {
     if (!existing.includes(name)) gcloud('secrets', 'create', name, '--replication-policy=user-managed', `--locations=${REGION}`)
-    for (const account of accounts) gcloud('secrets', 'add-iam-policy-binding', name, `--member=serviceAccount:${account}@${PROJECT}.iam.gserviceaccount.com`, '--role=roles/secretmanager.secretAccessor', '--format=none')
+    for (const account of accounts) gcloud('secrets', 'add-iam-policy-binding', name, `--member=${member(account)}`, '--role=roles/secretmanager.secretAccessor', '--format=none')
     // Google charges for every version that stays, so an unchanged value is not stored again.
-    const stored = gcloud('secrets', 'versions', 'list', name, '--filter=state:enabled', '--format=value(name)') && gcloud('secrets', 'versions', 'access', 'latest', `--secret=${name}`)
+    const stored = gcloud('secrets', 'versions', 'list', name, '--filter=state:enabled', '--format=value(name)') && secret(name)
     if (stored === value) { console.log(`${name}: unchanged`); continue }
     run('gcloud', ['secrets', 'versions', 'add', name, '--data-file=-', `--project=${PROJECT}`, '--quiet'], { shell: process.platform === 'win32', input: value, stdio: ['pipe', 'pipe', 'inherit'] })
     console.log(`${name}: stored for ${accounts.join(' and ')}`)
@@ -125,11 +139,10 @@ function keys() {
  * only the files the image needs, with the Python project at the top. The interviewer gets no database login: it talks to the engine.
  */
 function interviewer(folder) {
-  const { GROQ_API_KEY, SONIOX_API_KEY, LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET } = parseEnv(readFileSync(join(ROOT, '.env.interview'), 'utf8'))
-  const { INTERNAL_API_SECRET } = parseEnv(readFileSync(join(ROOT, '.env.hosting'), 'utf8'))
+  const [LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET, GROQ_API_KEY] = ['livekit-url', 'livekit-api-key', 'livekit-api-secret', 'groq-api-key'].map(secret)
   const settings = {
     ...parseEnv(readFileSync(join(ROOT, 'engine/groq.env.example'), 'utf8')),
-    GROQ_API_KEY, SONIOX_API_KEY, INTERNAL_API_SECRET, LOCAL_API_KEY: GROQ_API_KEY,
+    GROQ_API_KEY, SONIOX_API_KEY: secret('soniox-api-key'), INTERNAL_API_SECRET: secret('internal-api-secret'), LOCAL_API_KEY: GROQ_API_KEY,
     AGENT_API_URL: `https://interview-engine-${NUMBER}.${REGION}.run.app`,
   }
   // LiveKit sets its own three.
@@ -156,12 +169,67 @@ function interviewer(folder) {
 
 /** The key goes in first: without it the API counts all visitors as one. */
 function address() {
-  const { FORWARDER_KEY } = parseEnv(readFileSync(join(ROOT, '.env.hosting'), 'utf8'))
-  if (!FORWARDER_KEY) throw new Error('No value for FORWARDER_KEY. Run npm run deploy -- keys first')
-  const wrangler = (input, ...args) => run('npx', ['--yes', WRANGLER, ...args, '--config=infra/cloudflare/wrangler.json'], { shell: process.platform === 'win32', input, stdio: ['pipe', 'inherit', 'inherit'] })
   committed()
-  wrangler(FORWARDER_KEY, 'secret', 'put', 'FORWARDER_KEY')
-  wrangler('', 'deploy')
+  wrangler('infra/cloudflare/wrangler.json', secret('forwarder-key'), 'secret', 'put', 'FORWARDER_KEY')
+  wrangler('infra/cloudflare/wrangler.json', '', 'deploy')
+}
+
+function wrangler(config, input, ...args) {
+  const env = { ...process.env, CLOUDFLARE_API_TOKEN: secret('cloudflare-api-token'), WRANGLER_SEND_METRICS: 'false' }
+  run('npx', ['--yes', WRANGLER, ...args, `--config=${config}`], { shell: process.platform === 'win32', env, input, stdio: ['pipe', 'inherit', 'inherit'] })
+}
+
+function landing() {
+  committed()
+  run('npm', ['run', 'check', '-w', '@app/landing'], { shell: process.platform === 'win32', stdio: 'inherit' })
+  wrangler('apps/landing/wrangler.json', '', 'deploy')
+}
+
+/**
+ * The live version is the baseline, not the last push: what a failed run left out comes with the next one.
+ * The interviewer goes before the services, because they set the live version.
+ */
+function all(folder) {
+  const { spec } = JSON.parse(inRegion('services', 'describe', 'interview-engine', '--format=json'))
+  const live = spec.template.spec.containers[0].image.split(':').at(-1)
+  // An unknown version also counts as changed.
+  const changed = (path) => spawnSync('git', ['diff', '--quiet', live, 'HEAD', '--', path], { cwd: ROOT }).status !== 0
+  committed()
+  console.log(`Live version: ${live}`)
+  run('npx', ['--yes', SUPABASE_CLI, 'db', 'push', '--yes', `--remote=${secret('migration-database-url')}`], { shell: process.platform === 'win32', stdio: ['ignore', 'inherit', 'inherit'] })
+  if (changed('engine')) interviewer(folder)
+  if (changed('infra/cloudflare')) address()
+  deploy(folder, Object.keys(SERVICES))
+}
+
+/** GitHub proves who it is and gets a login for an hour. No key is made. Safe to run again. */
+function github(folder) {
+  const pool = ['--location=global', '--workload-identity-pool=github']
+  gcloud('services', 'enable', 'iamcredentials.googleapis.com', 'sts.googleapis.com')
+  const has = (name, ...list) => JSON.parse(gcloud(...list, '--format=json')).some((x) => (x.email ?? x.name).split('/').at(-1).split('@')[0] === name)
+  if (!has(DEPLOYER, 'iam', 'service-accounts', 'list')) gcloud('iam', 'service-accounts', 'create', DEPLOYER)
+  if (!has('github', 'iam', 'workload-identity-pools', 'list', '--location=global')) gcloud('iam', 'workload-identity-pools', 'create', 'github', '--location=global')
+  // In a file, because a shell would read the signs of the condition.
+  const file = join(folder, 'provider.json')
+  writeFileSync(file, JSON.stringify({
+    '--issuer-uri': 'https://token.actions.githubusercontent.com',
+    '--attribute-mapping': 'google.subject=assertion.sub,attribute.repository=assertion.repository',
+    '--attribute-condition': condition(),
+  }))
+  const exists = has('github', 'iam', 'workload-identity-pools', 'providers', 'list', ...pool)
+  gcloud('iam', 'workload-identity-pools', 'providers', exists ? 'update-oidc' : 'create-oidc', 'github', ...pool, `--flags-file=${file}`)
+  const us = `principalSet://iam.googleapis.com/projects/${NUMBER}/locations/global/workloadIdentityPools/github/attribute.repository/${GITHUB.repository}`
+  const allow = (who, role, ...where) => gcloud(...where, `--member=${who}`, `--role=${role}`, '--format=none')
+  const account = (name) => ['iam', 'service-accounts', 'add-iam-policy-binding', `${name}@${PROJECT}.iam.gserviceaccount.com`]
+  allow(us, 'roles/iam.workloadIdentityUser', ...account(DEPLOYER))
+  for (const name of [APP, ENGINE]) allow(member(DEPLOYER), 'roles/iam.serviceAccountUser', ...account(name))
+  allow(member(DEPLOYER), 'roles/artifactregistry.writer', 'artifacts', 'repositories', 'add-iam-policy-binding', 'interview', `--location=${REGION}`)
+  gcloud('projects', 'add-iam-policy-binding', PROJECT, `--member=${member(DEPLOYER)}`, '--role=roles/run.admin', '--condition=None', '--format=none')
+}
+
+/** Only this repository of this owner, only main, and never a pull request. */
+function condition() {
+  return `assertion.repository=='${GITHUB.repository}' && assertion.repository_owner_id=='${GITHUB.owner}' && assertion.ref=='refs/heads/main' && assertion.event_name in ['push','workflow_dispatch']`
 }
 
 const folder = mkdtempSync(join(tmpdir(), 'deploy-'))
@@ -174,7 +242,10 @@ try {
   else if (command === 'keys') keys()
   else if (command === 'address') address()
   else if (command === 'interviewer') interviewer(folder)
-  else throw new Error('Use: npm run deploy, npm run deploy -- engine, npm run deploy -- check, npm run deploy -- back, npm run deploy -- interviewer, npm run deploy -- address or npm run deploy -- keys')
+  else if (command === 'landing') landing()
+  else if (command === 'all') all(folder)
+  else if (command === 'github') github(folder)
+  else throw new Error('Use: npm run deploy, or npm run deploy -- followed by engine, check, back, interviewer, address, landing, all, keys or github')
 } catch (error) {
   console.error(error.message)
   process.exitCode = 1
