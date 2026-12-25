@@ -41,7 +41,7 @@ Price: both grow together. That is fine at this size, and splitting them later c
 
 **6. Limits.** At most 2 containers for each service. Request time limit 300 seconds, because preparing and scoring take up to 4 minutes. CPU only while a request is open.
 
-**7. Settings as files, one small deploy tool.** `infra/cloud-run/*.yaml` hold everything but secrets. `tools/deploy` builds with Cloud Build, applies the files, checks the new version, then moves visitors to it. The interviewer is deployed with LiveKit's own tool.
+**7. Settings as files, one small deploy tool.** `infra/cloud-run/*.yaml` hold everything but secrets. `tools/deploy` builds the images with Docker on the owner's computer, stores them in Google's image store and applies the files. Cloud Run moves visitors to a new version only after it has started. The interviewer is deployed with LiveKit's own tool.
 Not chosen: Terraform. It adds a state file and a tool for two services and one bucket. It can be added later.
 
 **8. The address is known before the first deployment** (`SERVICE-PROJECTNUMBER.asia-south1.run.app`), so `WEB_ORIGIN`, the bucket's CORS rule and Supabase's redirect addresses can be set once.

@@ -1,0 +1,32 @@
+# The engine's API: prepares questions and scores answers. Every address that returns data needs the
+# internal secret, because the interviewer on LiveKit Cloud must be able to reach it.
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: interview-engine
+  labels: { cloud.googleapis.com/location: asia-south1 }
+  annotations: { run.googleapis.com/invoker-iam-disabled: 'true' }
+spec:
+  template:
+    metadata:
+      annotations:
+        autoscaling.knative.dev/maxScale: '2'
+        run.googleapis.com/startup-cpu-boost: 'true'
+    spec:
+      serviceAccountName: interview-engine@PROJECT.iam.gserviceaccount.com
+      timeoutSeconds: 300
+      containerConcurrency: 20
+      containers:
+        - name: engine
+          image: IMAGES/engine:VERSION
+          ports: [{ containerPort: 8000 }]
+          resources: { limits: { cpu: '1', memory: 1Gi } }
+          startupProbe: { httpGet: { path: /health, port: 8000 }, periodSeconds: 3, failureThreshold: 40 }
+          env:
+            - { name: LLM_PROVIDER, value: ollama }
+            - { name: OLLAMA_BASE_URL, value: 'https://api.groq.com/openai/v1' }
+            - { name: OLLAMA_MODEL, value: openai/gpt-oss-120b }
+            - { name: CV_ORIGINS, value: 'https://storage.googleapis.com' }
+            - { name: LOCAL_API_KEY, valueFrom: { secretKeyRef: { name: groq-api-key, key: latest } } }
+            - { name: INTERNAL_API_SECRET, valueFrom: { secretKeyRef: { name: internal-api-secret, key: latest } } }
+            - { name: ENGINE_DATABASE_URL, valueFrom: { secretKeyRef: { name: engine-database-url, key: latest } } }

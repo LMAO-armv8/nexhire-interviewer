@@ -18,6 +18,7 @@
     "dev:api": "npm run dev:local -w @app/api",
     "dev:web": "npm run dev -w @app/web",
     "interview:real": "npm start -w @app/real-interview",
+    "deploy": "npm start -w @app/deploy --",
     "test:unit": "npm run test:unit --workspaces --if-present",
     "test:integration": "npm run test:integration -w @app/api",
     "test:e2e": "npm run test:e2e -w @app/web",
