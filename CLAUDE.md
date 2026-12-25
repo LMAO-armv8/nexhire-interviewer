@@ -16,7 +16,7 @@ Most candidates speak imperfect English with some Telugu.
 ## Status
 
 Done in our app, tested against a real local Supabase Auth and PostgreSQL:
-87 unit, 174 database, API and call, 26 browser tests. Not yet run on a hosted Supabase project.
+89 unit, 180 database, API and call, 27 browser tests. Not yet run on a hosted Supabase project.
 
 Consent and recording are done in our app (`apps/api/src/interviews`, `apps/web/src/lib/recording`),
 tested in real Chrome against a local storage server. Rules and reasons:
@@ -27,6 +27,11 @@ Jobs, applications and ranking are done in our app (`apps/api/src/jobs`, `apps/a
 A recruiter creates a job and sends its link, the candidate applies with a resume, a recruiter approves
 the interview. Rules and reasons: `openspec/changes/jobs-applications-ranking`. Not yet done:
 approval emails, a virus scan of resumes, a lawyer's review of the resume notice.
+
+Status emails are done in our app (`apps/api/src/mail`): Shortlisted, Rejected and Hired can send the candidate a
+fixed text after the recruiter confirms it. Rules and reasons: `openspec/changes/status-emails`. Not yet live: the
+owner must put a second Resend key as `RESEND_API_KEY` into `.env.hosting`, then `npm run deploy -- keys`, apply the
+migration and deploy. The next feature, `openspec/changes/paid-open-interviews`, is only planned and not approved.
 
 The live interview is connected (`apps/api/src/live`, `packages/engine-client`,
 `apps/web/src/lib/call`). After consent the page has the questions prepared, then joins the LiveKit

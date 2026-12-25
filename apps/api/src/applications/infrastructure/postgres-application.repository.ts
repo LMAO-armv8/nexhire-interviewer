@@ -1,7 +1,7 @@
-import { type ApplicantPage, type ApplicationDetails, type ApplicationStatus, assessmentSchema, type InterviewStatus, type Level } from '@app/contracts'
+import { type ApplicantPage, type ApplicationDetails, type ApplicationStatus, assessmentSchema, type EmailStatus, type InterviewStatus, type Level } from '@app/contracts'
 import type { Actor } from '../../common/actor.js'
 import { type DatabaseService, only } from '../../database/database.service.js'
-import type { ApplicationRepository, OwnApplicationRecord } from '../application/ports.js'
+import type { ApplicationRepository, OwnApplicationRecord, StatusEmailOrder } from '../application/ports.js'
 import { ApplicationError, type ApplicationErrorCode } from '../domain/errors.js'
 import { progressOf } from '../domain/progress.js'
 
@@ -15,8 +15,9 @@ interface OwnRow {
 interface ResultRow { interview_status: InterviewStatus | null; no_answers: boolean | null; score: number | null; level_reached: Level | null; finished: boolean | null }
 interface ApplicantRow extends ResultRow { id: string; rank: string | null; full_name: string; created_at: Date; status: ApplicationStatus }
 interface DetailsRow extends ResultRow {
-  id: string; job_id: string; title: string; full_name: string; email: string; phone: string | null
+  id: string; job_id: string; title: string; organization_name: string; full_name: string; email: string; phone: string | null
   profile_data: { headline?: string; location?: string }; created_at: Date; resume_name: string; status: ApplicationStatus
+  emails: { status: EmailStatus; sentAt: number | null }[]
   changed_by: string | null; status_changed_at: Date | null; interview_id: string | null
   points: number | null; max_points: number | null; questions: unknown; can_score: boolean | null; notes: string[] | null
 }
@@ -75,11 +76,13 @@ export class PostgresApplicationRepository implements ApplicationRepository {
 
   async find(actor: Actor, applicationId: string): Promise<ApplicationDetails | null> {
     const [r] = await this.db.asUser(actor, (query) => query<DetailsRow>(
-      `select a.id, a.job_id, j.title, u.full_name, u.email, c.phone, c.profile_data, a.created_at, a.resume_name, a.status,
+      `select a.id, a.job_id, j.title, o.name as organization_name, u.full_name, u.email, c.phone, c.profile_data, a.created_at, a.resume_name, a.status,
          s.full_name as changed_by, a.status_changed_at, i.id as interview_id, i.status as interview_status,
-         r.score, r.points, r.max_points, r.level_reached, r.finished, r.questions, p.no_answers, p.can_score, p.notes
+         r.score, r.points, r.max_points, r.level_reached, r.finished, r.questions, p.no_answers, p.can_score, p.notes,
+         (select coalesce(json_agg(json_build_object('status', e.status, 'sentAt', extract(epoch from e.sent_at) * 1000)), '[]') from public.status_emails e where e.application_id = a.id) as emails
        from public.applications a
        join public.jobs j on j.id = a.job_id
+       join public.organizations o on o.id = a.organization_id
        join public.candidates c on c.id = a.candidate_id
        join public.users u on u.id = c.user_id
        left join public.users s on s.id = a.status_changed_by
@@ -89,10 +92,11 @@ export class PostgresApplicationRepository implements ApplicationRepository {
        where a.id = $1`, [applicationId]))
     if (!r) return null
     return {
-      id: r.id, job: { id: r.job_id, title: r.title },
+      id: r.id, job: { id: r.job_id, title: r.title }, organizationName: r.organization_name,
       candidate: { fullName: r.full_name, email: r.email, phone: r.phone, headline: r.profile_data.headline ?? '', location: r.profile_data.location ?? '' },
       appliedAt: r.created_at.toISOString(), resumeName: r.resume_name, status: r.status,
       statusChange: r.status_changed_at && { by: r.changed_by, at: r.status_changed_at.toISOString() },
+      emails: r.emails.map((e) => ({ status: e.status, sentAt: e.sentAt === null ? null : new Date(e.sentAt).toISOString() })),
       progress: progress(r), interviewId: r.interview_id, result: resultOf(r),
       canScore: r.can_score ?? false, notes: r.notes ?? [],
     }
@@ -104,6 +108,16 @@ export class PostgresApplicationRepository implements ApplicationRepository {
 
   async setStatus(actor: Actor, applicationId: string, status: ApplicationStatus, ip: string | null): Promise<void> {
     await this.call('select app_private.set_application_status($1, $2, $3, $4)', [actor.id, applicationId, status, ip])
+  }
+
+  async takeStatusEmail(actor: Actor, applicationId: string, status: EmailStatus): Promise<StatusEmailOrder | null> {
+    const [r] = await this.call<{ id: string; recipient: string; reply_to: string | null; candidate_name: string; job_title: string; organization_name: string }>(
+      'select * from app_private.take_status_email($1, $2, $3)', [actor.id, applicationId, status])
+    return r ? { id: r.id, to: r.recipient, replyTo: r.reply_to, candidateName: r.candidate_name, jobTitle: r.job_title, organizationName: r.organization_name } : null
+  }
+
+  async finishStatusEmail(emailId: string, sent: boolean): Promise<void> {
+    await this.call('select app_private.finish_status_email($1, $2)', [emailId, sent])
   }
 
   async checkScoring(actor: Actor, applicationId: string): Promise<string> {

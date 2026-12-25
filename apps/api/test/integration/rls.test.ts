@@ -161,6 +161,17 @@ describe('RLS: jobs, applications and results', () => {
   it.each(['alice', 'bob', 'root', 'gone', 'recOff', 'recS', 'unknown'])('%s sees none', async (name) => {
     expect(await visible(name)).toEqual([[], [], []])
   })
+  it('status emails: only recruiters of the organization see them, and nobody can write to them', async () => {
+    await admin.query(`insert into public.status_emails (application_id, status) values ($1, 'REJECTED'), ($2, 'HIRED')`, [applications.aliceA, applications.bobB])
+    expect(await ids('recA', 'status_emails', 'application_id')).toEqual([applications.aliceA])
+    expect(await ids('recB', 'status_emails', 'application_id')).toEqual([applications.bobB])
+    for (const name of ['alice', 'bob', 'root', 'gone', 'recOff', 'recS', 'unknown']) expect(await ids(name, 'status_emails')).toEqual([])
+    for (const name of ['alice', 'recA', 'root']) {
+      for (const sql of ['insert into public.status_emails default values', 'delete from public.status_emails', 'update public.status_emails set sent_at = now()']) await expect(as(name, sql)).rejects.toThrow('permission denied')
+    }
+    await expect(as(null, 'select * from public.status_emails')).rejects.toThrow('permission denied')
+    for (const who of ['recB', 'recOff', 'alice', 'root']) await expect(admin.query(`select app_private.take_status_email($1, $2, 'REJECTED')`, [people[who]!.id, applications.aliceA])).rejects.toThrow('APPLICATION_NOT_FOUND')
+  })
   it('nobody can write to them directly, and visitors cannot read them', async () => {
     for (const t of ['jobs', 'applications', 'interview_results']) {
       for (const name of ['alice', 'recA', 'root']) {

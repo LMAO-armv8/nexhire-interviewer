@@ -48,6 +48,16 @@ export async function mailCount(to: string): Promise<number> {
   return messages.filter((m: Json) => m.To.some((t: Json) => t.Address === to)).length
 }
 
+interface Mail { From: string; ReplyTo: string; Subject: string; HTML: string; Text: string }
+/** The emails to this address whose subject starts like this. */
+export async function mailsTo(to: string, subject: string): Promise<Mail[]> {
+  const { messages } = await (await fetch(`${env.TEST_MAIL_URL}/api/v1/messages?limit=500`)).json() as { messages: { ID: string; To: { Address: string }[]; Subject: string }[] }
+  const hits = messages.filter((m) => m.To.some((t) => t.Address === to) && m.Subject.startsWith(subject))
+  return Promise.all(hits.map(async (m) => (await fetch(`${env.TEST_MAIL_URL}/api/v1/message/${m.ID}`)).json()))
+}
+/** Makes the stand-in for Resend refuse every email, or accept again. */
+export const refuseMail = (on: boolean) => fetch(`${env.TEST_MAIL_URL}/resend/${on ? 'refuse' : 'accept'}`, { method: 'POST' })
+
 /** Reads a real email that Supabase Auth sent and returns the link in it. */
 export async function linkFromMail(to: string, subject: string): Promise<{ url: URL; tokenHash: string }> {
   for (let i = 0; i < 60; i++) {

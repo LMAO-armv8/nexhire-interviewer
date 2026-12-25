@@ -3,7 +3,7 @@ import type { Assessment, Applicant } from '@app/contracts'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { GcsResumeStorage } from '../../src/applications/infrastructure/gcs-resume.storage.js'
 import { assessment, unfinished } from '../support/assessment.js'
-import { admin, Client, env, newCandidate } from '../support/helpers.js'
+import { admin, Client, env, mailsTo, newCandidate, refuseMail } from '../support/helpers.js'
 import { addApplicants, applyWith, JOB, newOrganization, newRecruiter, otherApi, pdf, scoreInterview, setUpStaff, stored, through } from '../support/interviews.js'
 
 type Signed = Awaited<ReturnType<typeof newCandidate>>
@@ -241,6 +241,78 @@ describe('Applicants', () => {
     expect((await recA2.client.patch(`/applications/${id}/status`, { status: 'SHORTLISTED' })).body.status).toBe('SHORTLISTED')
     expect((await audit('application.status_changed', 'applicationId', id)).map((e) => [e.actor_user_id, e.metadata.from, e.metadata.to])).toEqual([[recA.id, 'NEW', 'REJECTED'], [recA2.id, 'REJECTED', 'SHORTLISTED']])
     expect((await recA.client.patch(`/applications/${id}/status`, { status: 'SCORED' })).status).toBe(400)
+  })
+})
+
+describe('Status emails', () => {
+  const set = (id: string, status: string, email: boolean, by = recA) => by.client.patch(`/applications/${id}/status`, { status, email })
+  const sendAgain = (id: string, status: string, by = recA) => by.client.post(`/applications/${id}/status-email`, { status })
+  const applicant = async (title: string) => { const who = await newCandidate(); return { who, id: await apply(await newJob({ title }), who) } }
+
+  it('go out only when the recruiter asks for one, once for each status', async () => {
+    const { who, id } = await applicant('R&D "ops"')
+    const all = () => mailsTo(who.email, '')
+    const before = (await all()).length
+    expect((await set(id, 'REJECTED', false)).body).toMatchObject({ status: 'REJECTED', emails: [] })
+    expect((await recA.client.patch(`/applications/${id}/status`, { status: 'NEW' })).body.emails).toEqual([])
+    expect((await set(id, 'NEW', true)).status).toBe(200)
+    expect(await all()).toHaveLength(before)
+
+    const r = await set(id, 'SHORTLISTED', true)
+    expect(r.body.emails).toEqual([{ status: 'SHORTLISTED', sentAt: expect.stringMatching(/^20.*Z$/) }])
+    const [mail, ...more] = await mailsTo(who.email, 'You are shortlisted: R&D "ops" at Acme')
+    expect(more).toEqual([])
+    expect(mail).toMatchObject({ ReplyTo: recA.email, From: env.MAIL_FROM })
+    expect(mail!.Text).toContain('Hello Asha Rao,')
+    expect(mail!.HTML).toContain('R&amp;D &quot;ops&quot;')
+
+    await set(id, 'NEW', false)
+    await set(id, 'SHORTLISTED', true, recA2)
+    expect((await sendAgain(id, 'SHORTLISTED')).status).toBe(200)
+    expect(await all()).toHaveLength(before + 1)
+  })
+  it('keep the status when the mail service refuses, and can be sent again once', async () => {
+    const { who, id } = await applicant('Refused job')
+    await refuseMail(true)
+    try {
+      expect((await set(id, 'HIRED', true)).body).toMatchObject({ status: 'HIRED', emails: [{ status: 'HIRED', sentAt: null }] })
+      expect(code(await sendAgain(id, 'HIRED'))).toEqual([503, 'EMAIL_NOT_SENT'])
+    } finally { await refuseMail(false) }
+    expect(await mailsTo(who.email, 'Good news')).toEqual([])
+    const both = await Promise.all([1, 2, 3].map(() => sendAgain(id, 'HIRED', recA2)))
+    expect(both.map((r) => r.status)).toEqual([200, 200, 200])
+    // Answers go to the recruiter who sent it in the end.
+    expect((await mailsTo(who.email, 'Good news')).map((m) => m.ReplyTo)).toEqual([recA2.email])
+    expect((await recA.client.get(`/applications/${id}`)).body.emails).toEqual([{ status: 'HIRED', sentAt: expect.any(String) }])
+  })
+  it('are refused for others, for another status and after a withdrawal', async () => {
+    const { who, id } = await applicant('Closed job')
+    await set(id, 'REJECTED', false)
+    expect(code(await sendAgain(id, 'REJECTED', recB))).toEqual([404, 'APPLICATION_NOT_FOUND'])
+    for (const c of [who, boss]) expect((await sendAgain(id, 'REJECTED', c)).status).toBe(403)
+    expect(code(await sendAgain(id, 'HIRED'))).toEqual([409, 'STATUS_CHANGED'])
+    expect((await sendAgain(id, 'NEW')).status).toBe(400)
+    await who.client.post(`/applications/${id}/withdrawal`)
+    expect(code(await sendAgain(id, 'REJECTED'))).toEqual([404, 'APPLICATION_NOT_FOUND'])
+    expect(await mailsTo(who.email, 'Your application')).toEqual([])
+  })
+  it('stop after 60 in an hour, and the status is still saved', async () => {
+    const by = await newRecruiter(boss, orgA)
+    const job = await newJob({ title: 'Many' })
+    await addApplicants(job, orgA, Array.from({ length: 61 }, (_, n) => ({ name: `Many ${n}` })))
+    const ids = (await admin.query('select id from public.applications where job_id = $1', [job])).rows.map((r) => r.id as string)
+    await admin.query(`insert into public.status_emails (application_id, status, requested_by, sent_at) select id, 'REJECTED', $2, now() from unnest($1::uuid[]) id`, [ids.slice(0, 60), by.id])
+    expect((await set(ids[60]!, 'HIRED', true, by)).body).toMatchObject({ status: 'HIRED', emails: [] })
+    expect(code(await sendAgain(ids[60]!, 'HIRED', by))).toEqual([429, 'EMAIL_LIMIT'])
+    await admin.query(`update public.status_emails set requested_at = now() - interval '2 hours' where requested_by = $1`, [by.id])
+    expect((await sendAgain(ids[60]!, 'HIRED', by)).status).toBe(200)
+  })
+  it('need their settings: without a valid key the API works and says that nothing was sent', async () => {
+    const { id } = await applicant('No key')
+    await otherApi(4103, { RESEND_API_KEY: '' }, async (base) => {
+      const r = await through(recA.client, base).patch(`/applications/${id}/status`, { status: 'REJECTED', email: true })
+      expect(r.body).toMatchObject({ status: 'REJECTED', emails: [{ status: 'REJECTED', sentAt: null }] })
+    })
   })
 })
 

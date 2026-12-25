@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto'
-import { type ApplicantPage, type ApplicationDetails, type ApplicationStatus, type OwnApplication, RESUME, type ResumeKind, type UploadLink } from '@app/contracts'
+import { type ApplicantPage, type ApplicationDetails, type ApplicationStatus, type EmailStatus, type OwnApplication, RESUME, type ResumeKind, statusEmailText, type UploadLink } from '@app/contracts'
 import type { Actor, Report } from '../../common/actor.js'
 import type { LiveCalls } from '../../interviews/application/ports.js'
 import { interviewFolder } from '../../interviews/domain/recording.js'
 import { needsFileDeletion } from '../../storage/files.js'
 import { ApplicationError } from '../domain/errors.js'
 import { resumeKind, resumeName, resumePath, uploadPath } from '../domain/resume.js'
-import type { AnswerScorer, ApplicationRepository, OwnApplicationRecord, ResumeStorage } from './ports.js'
+import type { AnswerScorer, ApplicationRepository, EmailSender, OwnApplicationRecord, ResumeStorage } from './ports.js'
 
 /** What candidates do: apply, follow and withdraw their applications. */
 export class CandidateApplicationService {
@@ -84,7 +84,7 @@ export class CandidateApplicationService {
 
 /** What recruiters do: read, approve and sort the applicants of their organization. */
 export class ApplicantService {
-  constructor(private readonly applications: ApplicationRepository, private readonly storage: ResumeStorage, private readonly scorer: AnswerScorer) {}
+  constructor(private readonly applications: ApplicationRepository, private readonly storage: ResumeStorage, private readonly scorer: AnswerScorer, private readonly emails: EmailSender) {}
 
   async list(actor: Actor, jobId: string, page: number): Promise<ApplicantPage> {
     const applicants = await this.applications.applicants(actor, jobId, page)
@@ -103,9 +103,27 @@ export class ApplicantService {
     return this.get(actor, id)
   }
 
-  async setStatus(actor: Actor, id: string, status: ApplicationStatus, ip: string | null): Promise<ApplicationDetails> {
+  /** The status stays when the email fails. The details then say that it was not sent. */
+  async setStatus(actor: Actor, id: string, { status, email }: { status: ApplicationStatus; email: boolean }, ip: string | null): Promise<ApplicationDetails> {
     await this.applications.setStatus(actor, id, status, ip)
+    if (email && status !== 'NEW') {
+      try { await this.inform(actor, id, status) } catch (e) { if (!(e instanceof ApplicationError)) throw e }
+    }
     return this.get(actor, id)
+  }
+
+  /** Sends the email about the present status if the candidate has not got it. */
+  async sendStatusEmail(actor: Actor, id: string, status: EmailStatus): Promise<ApplicationDetails> {
+    if (!(await this.inform(actor, id, status))) throw new ApplicationError('EMAIL_NOT_SENT')
+    return this.get(actor, id)
+  }
+
+  private async inform(actor: Actor, id: string, status: EmailStatus): Promise<boolean> {
+    const order = await this.applications.takeStatusEmail(actor, id, status)
+    if (!order) return true
+    const sent = await this.emails.send({ key: order.id, to: order.to, replyTo: order.replyTo, ...statusEmailText(status, order) })
+    await this.applications.finishStatusEmail(order.id, sent)
+    return sent
   }
 
   /** Repeats a scoring that failed or never ran. */

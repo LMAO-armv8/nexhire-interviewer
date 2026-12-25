@@ -31,12 +31,14 @@ spec:
             - { name: WEB_ORIGIN, value: 'https://interview.nexhire.space' }
             - { name: ENGINE_URL, value: 'https://interview-engine-NUMBER.asia-south1.run.app' }
             - { name: STORAGE_BUCKET, value: PROJECT-interviews }
+            - { name: MAIL_FROM, value: 'NexHire <no-reply@nexhire.space>' }
             - { name: DATABASE_POOL_SIZE, value: '3' }
             - { name: SUPABASE_URL, valueFrom: { secretKeyRef: { name: supabase-url, key: latest } } }
             - { name: SUPABASE_SECRET_KEY, valueFrom: { secretKeyRef: { name: supabase-secret-key, key: latest } } }
             - { name: DATABASE_URL, valueFrom: { secretKeyRef: { name: api-database-url, key: latest } } }
             - { name: INTERNAL_API_SECRET, valueFrom: { secretKeyRef: { name: internal-api-secret, key: latest } } }
             - { name: FORWARDER_KEY, valueFrom: { secretKeyRef: { name: forwarder-key, key: latest } } }
+            - { name: RESEND_API_KEY, valueFrom: { secretKeyRef: { name: resend-api-key, key: latest } } }
             - { name: LIVEKIT_URL, valueFrom: { secretKeyRef: { name: livekit-url, key: latest } } }
             - { name: LIVEKIT_API_KEY, valueFrom: { secretKeyRef: { name: livekit-api-key, key: latest } } }
             - { name: LIVEKIT_API_SECRET, valueFrom: { secretKeyRef: { name: livekit-api-secret, key: latest } } }

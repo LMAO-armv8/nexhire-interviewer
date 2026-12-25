@@ -1,5 +1,6 @@
 import type { Level } from './assessment.js'
 import type { InterviewStatus } from './interview.js'
+import type { StatusEmail } from './status-email.js'
 
 export const RESUME = {
   maxBytes: 5 * 1024 * 1024,
@@ -45,11 +46,14 @@ export interface InterviewResult {
 export interface ApplicationDetails {
   id: string
   job: { id: string; title: string }
+  organizationName: string
   candidate: { fullName: string; email: string; phone: string | null; headline: string; location: string }
   appliedAt: string
   resumeName: string
   status: ApplicationStatus
   statusChange: { by: string | null; at: string } | null
+  /** At most one for each status. */
+  emails: StatusEmail[]
   progress: Progress
   interviewId: string | null
   result: InterviewResult | null

@@ -30,6 +30,11 @@ const schema = z.object({
   INTERVIEWER_WAIT_SECONDS: z.coerce.number().int().min(1).default(60),
   /** How long no part may arrive before an unfinished recording counts as over. */
   RECORDING_QUIET_SECONDS: z.coerce.number().int().min(1).default(120),
+  /** For emails to candidates about a decision. Without these they are reported as not sent. */
+  RESEND_API_KEY: optional,
+  MAIL_FROM: optional,
+  /** Another address is only for tests. */
+  RESEND_ENDPOINT: z.url().default('https://api.resend.com'),
   /** Shared with the forwarder of our own domain, infra/cloudflare. Without it nobody can name a visitor's address. */
   FORWARDER_KEY: optional,
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(1),
@@ -50,6 +55,9 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   }
   if (result.data.NODE_ENV === 'production' && result.data.STORAGE_ENDPOINT) {
     throw new Error('STORAGE_ENDPOINT is only for local use')
+  }
+  if (result.data.NODE_ENV === 'production' && result.data.RESEND_ENDPOINT !== 'https://api.resend.com') {
+    throw new Error('RESEND_ENDPOINT is only for local use')
   }
   return result.data
 }

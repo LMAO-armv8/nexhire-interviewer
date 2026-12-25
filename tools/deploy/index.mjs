@@ -99,6 +99,7 @@ function keys() {
     'livekit-api-secret': [typed.LIVEKIT_API_SECRET, APP],
     'internal-api-secret': [made.INTERNAL_API_SECRET, APP, ENGINE],
     'forwarder-key': [made.FORWARDER_KEY, APP],
+    'resend-api-key': [made.RESEND_API_KEY, APP],
     'engine-database-url': [made.ENGINE_DATABASE_URL, ENGINE],
     'groq-api-key': [typed.GROQ_API_KEY, ENGINE],
   }

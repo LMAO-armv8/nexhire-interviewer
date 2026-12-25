@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query, Req, UseFilters } from '@nestjs/common'
-import { APPLICATION_STATUSES, RESUME, type ResumeKind } from '@app/contracts'
+import { APPLICATION_STATUSES, EMAIL_STATUSES, RESUME, type ResumeKind } from '@app/contracts'
 import type { Request } from 'express'
 import { z } from 'zod'
 import { IdPipe } from '../../common/id.pipe.js'
@@ -15,7 +15,8 @@ const jobId = new IdPipe(() => new ApplicationError('JOB_NOT_FOUND'))
 const openJobId = new IdPipe(() => new ApplicationError('JOB_NOT_OPEN'))
 const uploadSchema = z.strictObject({ kind: z.enum(Object.keys(RESUME.types) as [ResumeKind, ...ResumeKind[]]) })
 const applySchema = z.strictObject({ uploadId: z.guid().transform((v) => v.toLowerCase()), fileName: z.string().min(1).max(255) })
-const statusSchema = z.strictObject({ status: z.enum(APPLICATION_STATUSES) })
+const statusSchema = z.strictObject({ status: z.enum(APPLICATION_STATUSES), email: z.boolean().default(false) })
+const emailSchema = z.strictObject({ status: z.enum(EMAIL_STATUSES) })
 const page = new ZodPipe(z.coerce.number().int().min(1).max(10_000).catch(1))
 
 @Roles('CANDIDATE')
@@ -72,7 +73,13 @@ export class ApplicantsController {
 
   @Patch('applications/:id/status')
   setStatus(@CurrentUser() user: AuthUser, @Param('id', applicationId) id: string, @Body(new ZodPipe(statusSchema)) body: z.output<typeof statusSchema>, @Req() req: Request) {
-    return this.applicants.setStatus(user, id, body.status, callerOf(req).ip)
+    return this.applicants.setStatus(user, id, body, callerOf(req).ip)
+  }
+
+  @Post('applications/:id/status-email')
+  @HttpCode(200)
+  sendStatusEmail(@CurrentUser() user: AuthUser, @Param('id', applicationId) id: string, @Body(new ZodPipe(emailSchema)) body: z.output<typeof emailSchema>) {
+    return this.applicants.sendStatusEmail(user, id, body.status)
   }
 
   /** Can take a minute. */

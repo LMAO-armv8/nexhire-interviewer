@@ -14,7 +14,7 @@ Facts from Resend's pages, read on 2026-12-25: 10 requests a second for each tea
 
 ## Decisions
 
-**1. The recruiter confirms in a dialog** that shows the exact text. A wrong click on Rejected would otherwise reach the candidate. "Change without email" is the second button.
+**1. The recruiter confirms in a dialog** that shows the exact text. A wrong click on Rejected would otherwise reach the candidate. "Change without email" is the second button. The page then says that no email was sent, and the email can still be sent later.
 
 **2. The status is stored first, the email follows in the same request.** The row in `status_emails` is written together with the status. If Resend fails, the status stays, the page says that the email was not sent and offers "Send again".
 Not chosen: a queue. It needs a program that runs all the time or a paid scheduler.
@@ -25,7 +25,7 @@ Not chosen: a queue. It needs a program that runs all the time or a paid schedul
 
 **5. Sender `no-reply@nexhire.space`, reply address of the recruiter.** The dialog says that the candidate will see the recruiter's address.
 
-**6. Limits.** One email for each application and status. Setting the same status again later sends nothing unless the recruiter chooses "Send again". 60 emails an hour for each recruiter.
+**6. Limits.** One email for each application and status, so setting the same status again later sends nothing. "Send again" is only there for an email that was not sent. 60 emails an hour for each recruiter.
 
 ## Risks / Trade-offs
 

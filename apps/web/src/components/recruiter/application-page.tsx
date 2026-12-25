@@ -1,5 +1,5 @@
 'use client'
-import { APPLICATION_STATUSES, type ApplicationDetails, type InterviewResult, type SessionUser } from '@app/contracts'
+import { APPLICATION_STATUSES, type ApplicationDetails, type ApplicationStatus, type EmailStatus, type InterviewResult, type SessionUser, type StatusEmail } from '@app/contracts'
 import { useState } from 'react'
 import { AppShell, PageLoading } from '@/components/app-shell'
 import { SubmitButton } from '@/components/fields'
@@ -13,6 +13,7 @@ import { useAccount } from '@/lib/use-account'
 import { useLoad } from '@/lib/use-load'
 import { formatDate } from '@/lib/utils'
 import { APPLICATION_STATUS, LEVEL, PROGRESS } from './labels'
+import { StatusEmailDialog } from './status-email-dialog'
 
 export function RecruiterApplication({ id }: { id: string }) {
   const { account, error, retry, signOut, onAuthError } = useAccount<SessionUser>('admin')
@@ -26,7 +27,7 @@ export function RecruiterApplication({ id }: { id: string }) {
         <p className="mt-1 text-muted-foreground">Applied on {formatDate(data.appliedAt)}. Interview: {PROGRESS[data.progress].toLowerCase()}.</p>
       </div>
       <Profile application={data} onAuthError={onAuthError} />
-      <Decision application={data} onChange={setData} onAuthError={onAuthError} />
+      <Decision application={data} replyTo={account.email} onChange={setData} onAuthError={onAuthError} />
       {data.result && <Result result={data.result} />}
       {data.canScore && <ScoreNow id={data.id} onChange={setData} onAuthError={onAuthError} />}
       {data.progress === 'NO_ANSWERS' && <Alert>The candidate has not answered any question, so there is no score.</Alert>}
@@ -70,16 +71,33 @@ function Profile({ application: { id, candidate, resumeName, notes }, onAuthErro
   )
 }
 
-function Decision({ application: { id, status, statusChange, progress }, onChange, onAuthError }: { application: ApplicationDetails; onChange: (a: ApplicationDetails) => void; onAuthError: (e: unknown) => boolean }) {
+function Decision({ application, replyTo, onChange, onAuthError }: { application: ApplicationDetails; replyTo: string; onChange: (a: ApplicationDetails) => void; onAuthError: (e: unknown) => boolean }) {
+  const { id, status, statusChange, progress, emails } = application
   const { pending, error, run } = useAction(onAuthError)
+  const [asking, setAsking] = useState<EmailStatus | null>(null)
+  const emailOf = (s: ApplicationStatus) => emails.find((e) => e.status === s)
+  const change = (s: ApplicationStatus, email: boolean) => run(async () => {
+    onChange(await api('PATCH', `/applications/${id}/status`, { status: s, email }))
+    setAsking(null)
+  })
+  const send = (s: EmailStatus) => run(async () => {
+    onChange(await api('POST', `/applications/${id}/status-email`, { status: s }))
+    setAsking(null)
+  })
+  function choose(s: ApplicationStatus) {
+    if (s === status) return
+    // The candidate gets each email once.
+    if (s === 'NEW' || emailOf(s)?.sentAt) void change(s, false)
+    else setAsking(s)
+  }
   return (
     <Card>
       <CardHeader><CardTitle>Your decision</CardTitle></CardHeader>
       <CardContent className="grid justify-items-start gap-5">
-        {error && <Alert variant="destructive">{error}</Alert>}
+        {error && !asking && <Alert variant="destructive">{error}</Alert>}
         {progress === 'NOT_APPROVED' && (
           <div className="grid justify-items-start gap-3">
-            <p>The candidate can take the AI interview after you approve it. They see this on their dashboard. We do not send an email yet, so please tell them.</p>
+            <p>The candidate can take the AI interview after you approve it. They see this on their dashboard. We do not send an email about it yet, so please tell them.</p>
             <SubmitButton type="button" pending={pending} onClick={() => run(async () => onChange(await api('POST', `/applications/${id}/approval`)))}>Approve interview</SubmitButton>
           </div>
         )}
@@ -87,13 +105,28 @@ function Decision({ application: { id, status, statusChange, progress }, onChang
           <p id="status-label" className="text-sm font-medium">Status</p>
           <div className="flex flex-wrap gap-2" role="group" aria-labelledby="status-label">
             {APPLICATION_STATUSES.map((s) => (
-              <Button key={s} size="sm" variant={s === status ? 'default' : 'outline'} aria-pressed={s === status} disabled={pending} onClick={() => { if (s !== status) void run(async () => onChange(await api('PATCH', `/applications/${id}/status`, { status: s }))) }}>{APPLICATION_STATUS[s]}</Button>
+              <Button key={s} size="sm" variant={s === status ? 'default' : 'outline'} aria-pressed={s === status} disabled={pending} onClick={() => choose(s)}>{APPLICATION_STATUS[s]}</Button>
             ))}
           </div>
-          <p className="text-sm text-muted-foreground">{statusChange ? `Set by ${statusChange.by ?? 'a former recruiter'} on ${formatDate(statusChange.at)}.` : 'Only you and your colleagues change this. The score never does. The candidate does not see it.'}</p>
+          <p className="text-sm text-muted-foreground">{statusChange ? `Set by ${statusChange.by ?? 'a former recruiter'} on ${formatDate(statusChange.at)}.` : 'Only you and your colleagues change this. The score never does. The candidate learns it only from an email that you confirm.'}</p>
         </div>
+        {status !== 'NEW' && <EmailState email={emailOf(status)} pending={pending} onSend={() => setAsking(status)} />}
+        {asking && (
+          <StatusEmailDialog application={application} status={asking} replyTo={replyTo} pending={pending} error={error} onClose={() => setAsking(null)}
+            onSend={() => void (asking === status ? send(asking) : change(asking, true))} onWithout={asking === status ? undefined : () => void change(asking, false)} />
+        )}
       </CardContent>
     </Card>
+  )
+}
+
+function EmailState({ email, pending, onSend }: { email: StatusEmail | undefined; pending: boolean; onSend: () => void }) {
+  if (email?.sentAt) return <p className="text-sm">The candidate was told by email on {formatDate(email.sentAt)}.</p>
+  return (
+    <div className="grid justify-items-start gap-3">
+      {email ? <Alert variant="destructive">The email could not be sent. The status is saved.</Alert> : <p className="text-sm">No email was sent about this status.</p>}
+      <Button size="sm" variant="outline" disabled={pending} onClick={onSend}>{email ? 'Send again' : 'Send email'}</Button>
+    </div>
   )
 }
 

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { expect, type Page, test } from '@playwright/test'
 import { assessment, unfinished } from '../../api/test/support/assessment.js'
-import { admin, newCandidate, PASSWORD, uniqueEmail } from '../../api/test/support/helpers.js'
+import { admin, mailsTo, newCandidate, PASSWORD, refuseMail, uniqueEmail } from '../../api/test/support/helpers.js'
 import { answerCount, startEngine } from '../../api/test/support/engine.js'
 import { addApplicants, applyWith, JOB, newOrganization, newRecruiter, pdf, setUpStaff } from '../../api/test/support/interviews.js'
 import { accessible, mailLink, pageFor, register, shot, signIn, speak, steadyCamera, WEB } from './support.js'
@@ -148,6 +148,7 @@ test('the whole path: job, application, approval, interview, score, ranking', as
   await staff.getByRole('button', { name: 'Open recording' }).click()
   await expect(staff.locator('video')).toBeVisible()
   await staff.getByRole('button', { name: 'Shortlisted' }).click()
+  await staff.getByRole('button', { name: 'Change without email' }).click()
   await expect(staff.getByText('Set by Ravi Recruiter on')).toBeVisible()
   await expect(staff.getByRole('button', { name: 'Shortlisted' })).toHaveAttribute('aria-pressed', 'true')
   await accessible(staff)
@@ -231,6 +232,54 @@ test('job: the test locks after an approval, closing stops the link, deleting as
   await expect(page).toHaveURL(/\/admin\/dashboard$/)
   await expect(page.getByRole('heading', { name: 'Jobs' })).toBeVisible()
   await expect(page.getByText('Longer job')).toHaveCount(0)
+})
+
+test('status emails: the recruiter reads the email first, and a failed one can be sent again', async ({ browser }) => {
+  const candidate = await newCandidate()
+  const id = (await applyWith(candidate.client, await newJob('Mail job'), pdf())).body.id
+  const page = await pageFor(browser, recruiter.client, `/admin/applications/${id}`)
+  const dialog = page.getByRole('dialog')
+  const status = (name: string) => page.getByRole('button', { name, exact: true })
+
+  await status('Rejected').click()
+  await expect(dialog.getByText(`This email goes to ${candidate.email}.`)).toBeVisible()
+  await expect(dialog.getByText(recruiter.email)).toBeVisible()
+  await expect(dialog.getByText('has decided not to go on with your application.')).toBeVisible()
+  await accessible(page)
+  await shot(page, 'status-email')
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(status('New')).toHaveAttribute('aria-pressed', 'true')
+
+  await status('Shortlisted').click()
+  await dialog.getByRole('button', { name: 'Change and send email' }).click()
+  await expect(page.getByText('The candidate was told by email on')).toBeVisible()
+  expect((await mailsTo(candidate.email, 'You are shortlisted'))).toHaveLength(1)
+
+  await refuseMail(true)
+  try {
+    await status('Hired').click()
+    await dialog.getByRole('button', { name: 'Change and send email' }).click()
+    await expect(page.getByText('The email could not be sent. The status is saved.')).toBeVisible()
+    await expect(status('Hired')).toHaveAttribute('aria-pressed', 'true')
+    await accessible(page)
+    await shot(page, 'status-email-failed')
+    await page.getByRole('button', { name: 'Send again' }).click()
+    await dialog.getByRole('button', { name: 'Send email' }).click()
+    await expect(dialog.getByText('The email was not sent. Please try again later.')).toBeVisible()
+  } finally { await refuseMail(false) }
+  await dialog.getByRole('button', { name: 'Send email' }).click()
+  await expect(page.getByText('The candidate was told by email on')).toBeVisible()
+  expect((await mailsTo(candidate.email, 'Good news about your application'))).toHaveLength(1)
+
+  // The email of this status was sent before, so there is nothing to ask.
+  await status('Shortlisted').click()
+  await expect(page.getByText('The candidate was told by email on')).toBeVisible()
+  await expect(dialog).toHaveCount(0)
+  expect((await mailsTo(candidate.email, 'You are shortlisted'))).toHaveLength(1)
+  await page.setViewportSize({ width: 360, height: 740 })
+  await status('Rejected').click()
+  expect(await fits(page)).toBe(true)
 })
 
 test('the sign-in page goes only to a job of ours, never to an address from a link', async ({ page }) => {

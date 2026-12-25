@@ -33,6 +33,7 @@ const LIVEKIT_WINDOWS_SHA256 = {
 }
 const LIVEKIT_KEY = 'local'
 const BUCKET = 'recordings-local'
+const RESEND_KEY = 'local'
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const STATE = join(ROOT, '.stack')
 const CACHE = join(STATE, 'auth')
@@ -168,8 +169,23 @@ async function startPostgres(apiPassword) {
 }
 
 function startMail() {
-  // SMTP sink plus the two Mailpit endpoints the tests read.
+  // SMTP sink, the two Mailpit endpoints the tests read, and a stand-in for Resend that puts emails into the same mailbox.
   const messages = []
+  const accepted = new Map()
+  let refuse = false
+  async function resend(req) {
+    if (req.headers.authorization !== `Bearer ${RESEND_KEY}`) return [401, { name: 'validation_error' }]
+    if (refuse) return [429, { name: 'daily_quota_exceeded' }]
+    const chunks = []
+    for await (const c of req) chunks.push(c)
+    const key = req.headers['idempotency-key']
+    if (!accepted.has(key)) {
+      const { from, to, reply_to: replyTo, subject, html, text } = JSON.parse(Buffer.concat(chunks))
+      accepted.set(key, randomUUID())
+      messages.unshift({ ID: accepted.get(key), From: from, ReplyTo: replyTo, To: to.map((Address) => ({ Address })), Subject: subject, HTML: html, Text: text })
+    }
+    return [200, { id: accepted.get(key) }]
+  }
   const smtp = new SMTPServer({
     authOptional: true, disabledCommands: ['STARTTLS'], allowInsecureAuth: true, onAuth: (_a, _s, cb) => cb(null, { user: 'x' }),
     onData(stream, _s, cb) {
@@ -182,7 +198,13 @@ function startMail() {
     },
   })
   smtp.listen(PORTS.smtp, '127.0.0.1')
-  createServer((req, res) => {
+  createServer(async (req, res) => {
+    if (req.method === 'POST' && req.url.startsWith('/resend/')) {
+      // Tests switch refusing on and off.
+      if (req.url !== '/resend/emails') refuse = req.url === '/resend/refuse'
+      const [status, answer] = req.url === '/resend/emails' ? await resend(req) : [200, { refuse }]
+      return res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(answer))
+    }
     const id = req.url.match(/^\/api\/v1\/message\/([\w-]+)$/)?.[1]
     const body = id ? messages.find((m) => m.ID === id) : req.url.startsWith('/api/v1/messages') ? { messages: messages.map(({ HTML, Text, ...m }) => m) } : null
     res.writeHead(body ? 200 : 404, { 'content-type': 'application/json' }).end(JSON.stringify(body ?? {}))
@@ -269,6 +291,9 @@ export async function startStack() {
     LIVEKIT_URL: `ws://127.0.0.1:${PORTS.livekit}`,
     LIVEKIT_API_KEY: LIVEKIT_KEY,
     LIVEKIT_API_SECRET: livekitSecret,
+    RESEND_API_KEY: RESEND_KEY,
+    MAIL_FROM: 'NexHire <no-reply@example.test>',
+    RESEND_ENDPOINT: `http://127.0.0.1:${PORTS.mail}/resend`,
   }
   const testEnv = { ...env, TEST_ADMIN_DATABASE_URL: `postgres://postgres@127.0.0.1:${PORTS.db}/postgres`, TEST_ENGINE_DATABASE_URL: `postgres://app_engine:${enginePassword}@127.0.0.1:${PORTS.db}/postgres`, TEST_MAIL_URL: `http://127.0.0.1:${PORTS.mail}`, TEST_JWT_PRIVATE_JWK: JSON.stringify(jwk) }
   // Others wait for this file, so it appears only when it is complete.

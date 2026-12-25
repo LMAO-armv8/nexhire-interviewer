@@ -188,8 +188,10 @@ New features go in `apps/api/src/<feature>/` with four folders. Lint enforces th
   scorecards only. Its addresses need the internal secret, and the browser never learns them.
 - **Joining a call** needs a permission from the API: one interview, 10 minutes, microphone only.
 - **Withdrawing** ends the call and deletes recording, transcript, questions and score.
-- **Results** are written once, by the server only. Candidates never receive a score, rank or status.
+- **Results** are written once, by the server only. Candidates never receive a score or rank.
 - **Only a recruiter changes the status** of an applicant. No score or rank does.
+- **The candidate learns a status only by email**, after a recruiter has read and confirmed it, and once for each status.
+  The status is kept when Resend refuses the email. Settings: `RESEND_API_KEY` and `MAIL_FROM`.
 
 ## API
 
@@ -209,7 +211,7 @@ All paths start with `/api/v1`.
 | GET /public/jobs/:id | Public, open jobs only |
 | GET, POST /jobs, GET, PATCH /jobs/:id, PATCH /jobs/:id/status, POST /jobs/:id/deletion | Recruiters of its organization |
 | GET /jobs/:id/applicants?page= | Recruiters of its organization |
-| GET /applications/:id, PATCH /applications/:id/status, POST /applications/:id/approval, .../resume/open, .../score | Recruiters of its organization |
+| GET /applications/:id, PATCH /applications/:id/status, POST /applications/:id/approval, .../resume/open, .../score, .../status-email | Recruiters of its organization |
 | POST /candidate/resume-uploads, /jobs/:id/applications, GET /candidate/applications | Candidate |
 | POST /applications/:id/withdrawal | Its candidate |
 | GET /interviews/:id | Its candidate, recruiters of its organization |
