@@ -59,7 +59,7 @@ The local stack writes its LiveKit settings to `.stack/env`. Its engine login is
 Needs Node 22 or later. Use a development project first.
 
 1. Install packages: `npm install`
-2. Apply the migrations: `npx supabase link --project-ref YOUR-REF`, then `npx supabase db push`.
+2. Apply the migrations: `npx supabase link --project-ref YOUR-REF`, then `npx supabase db push --remote`.
 3. In the Supabase SQL editor, give the API its own database login with a long random password:
 
        alter role app_api login password 'LONG-RANDOM-PASSWORD';

@@ -1,5 +1,5 @@
 # Local development with the Supabase CLI (`supabase start`, needs Docker).
-# Hosted projects need the same values set in the dashboard: see README.
+# The hosted project gets these too, with the changes at the end: `supabase config push --remote`.
 project_id = "interview-platform"
 
 [api]
@@ -9,7 +9,7 @@ enabled = false
 port = 54322
 major_version = 17
 
-[inbucket]
+[local_smtp]
 enabled = true
 port = 54324
 
@@ -34,7 +34,7 @@ token_verifications = 1000
 token_refresh = 1000
 
 [auth.email]
-enable_signup = true
+enabled = true
 enable_confirmations = true
 max_frequency = "1s"
 
@@ -49,3 +49,25 @@ content_path = "./supabase/templates/invite.html"
 [auth.email.template.recovery]
 subject = "Reset your password"
 content_path = "./supabase/templates/recovery.html"
+
+# The hosted project nexhire in Mumbai. Its limits are the usual ones of Supabase, not those of the tests.
+[remotes.production]
+project_id = "nyucrppuydwqprhphpox"
+
+[remotes.production.auth]
+site_url = "https://interview-platform-226213254557.asia-south1.run.app"
+additional_redirect_urls = [
+  "https://interview-platform-226213254557.asia-south1.run.app/candidate/verify-email",
+  "https://interview-platform-226213254557.asia-south1.run.app/candidate/reset-password",
+  "https://interview-platform-226213254557.asia-south1.run.app/admin/reset-password",
+  "https://interview-platform-226213254557.asia-south1.run.app/admin/setup-password",
+]
+
+[remotes.production.auth.rate_limit]
+email_sent = 2
+sign_in_sign_ups = 30
+token_verifications = 30
+token_refresh = 150
+
+[remotes.production.auth.email]
+max_frequency = "1m0s"

@@ -77,8 +77,11 @@ idle. Avoid anything with a fixed monthly cost. Settings: `engine/groq.env.examp
 **Hosting**, planned in `openspec/changes/host-on-cloud-run`; its `tasks.md` shows what is done. The
 interviewer runs on LiveKit Cloud, everything else of ours on Cloud Run. The images build and start
 locally. Google Cloud project `nexhire-518803` has the service accounts `interview-app` and
-`interview-engine`, the image store `interview` and the bucket `nexhire-518803-interviews`. Nothing is
-deployed. Waiting for a Supabase project and a mail sender.
+`interview-engine`, the image store `interview` and the bucket `nexhire-518803-interviews`. The Supabase
+project `nexhire` (`nyucrppuydwqprhphpox`, Mumbai) has the tables and both logins; its passwords are in
+`.env.hosting`, which git ignores. Nothing is deployed. `npm run deploy -- keys` (never run yet) stores the
+keys, `npm run deploy` deploys. Login rules and email texts wait for a mail sender: the free plan refuses
+`supabase config push` without one. Resend is chosen, its domain is still open.
 
 **Before real candidates**, found in the first real call on 2026-12-25 (Soniox had no credit, so no
 answer was heard):

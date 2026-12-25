@@ -21,7 +21,8 @@ ENV WEB_OUTPUT=standalone \
 RUN npm run build -w @app/web
 
 FROM source AS api
-ENV NODE_ENV=production
+ENV NODE_ENV=production DATABASE_CA_CERT=/app/supabase-ca.crt
+COPY engine/supabase-ca.crt ./
 RUN npm ci --ignore-scripts --no-audit --no-fund --omit=dev -w @app/contracts -w @app/engine-client -w @app/api && npm cache clean --force
 COPY --from=build /app/packages/contracts/dist packages/contracts/dist
 COPY --from=build /app/packages/engine-client/dist packages/engine-client/dist

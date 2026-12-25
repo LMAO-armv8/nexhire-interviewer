@@ -56,6 +56,7 @@ from livekit.agents.plugin import Plugin; \
 
 # ---- api: deps + source (compose `agent-api` builds target: api) ------------
 FROM base AS api
+COPY supabase-ca.crt ./
 COPY apps/agent/src ./src
 RUN uv sync --frozen --no-dev --extra gemini --extra openai --extra supabase --extra postgres --extra tavily \
  || uv sync --no-dev --extra gemini --extra openai --extra supabase --extra postgres --extra tavily
@@ -70,6 +71,7 @@ CMD ["uv", "run", "uvicorn", "deepinterview_agent.app:app", "--host", "0.0.0.0",
 # imports at load time, so running the worker off the api image would
 # ModuleNotFoundError.
 FROM worker-deps AS worker
+COPY supabase-ca.crt ./
 COPY apps/agent/src ./src
 RUN uv sync --frozen --no-dev --extra livekit --extra gemini --extra openai --extra supabase --extra postgres --extra tavily \
  || uv sync --no-dev --extra livekit --extra gemini --extra openai --extra supabase --extra postgres --extra tavily

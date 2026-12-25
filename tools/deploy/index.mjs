@@ -2,10 +2,13 @@
 //   npm run deploy            both services
 //   npm run deploy -- check   shows whether Google accepts the settings, and changes nothing
 //   npm run deploy -- back    the version before, for both services
+//   npm run deploy -- keys    puts the keys of .env.interview and .env.hosting into Google Secret Manager
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
+import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { parseEnv } from 'node:util'
 
 const PROJECT = 'nexhire-518803'
 const NUMBER = '226213254557'
@@ -14,6 +17,10 @@ const IMAGES = `${REGION}-docker.pkg.dev/${PROJECT}/interview`
 const ROOT = resolve(import.meta.dirname, '../..')
 /** The engine first: the app calls it. */
 const SERVICES = { 'interview-engine': 'engine.yaml', 'interview-platform': 'app.yaml' }
+
+const SUPABASE = 'nyucrppuydwqprhphpox'
+const APP = 'interview-app'
+const ENGINE = 'interview-engine'
 
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], ...options })
@@ -65,13 +72,46 @@ function back() {
   }
 }
 
+/** Every secret goes only to the accounts that need it. Nothing is printed. */
+function keys() {
+  const typed = parseEnv(readFileSync(join(ROOT, '.env.interview'), 'utf8'))
+  const file = join(ROOT, '.env.hosting')
+  if (!parseEnv(readFileSync(file, 'utf8')).INTERNAL_API_SECRET) appendFileSync(file, `INTERNAL_API_SECRET=${randomBytes(32).toString('hex')}\n`)
+  const made = parseEnv(readFileSync(file, 'utf8'))
+  const { keys: supabase } = JSON.parse(run('npx', ['supabase', 'projects', 'api-keys', `--remote=${SUPABASE}`, '--reveal', '--output-format=json'], { shell: process.platform === 'win32' }))
+  const secrets = {
+    'supabase-url': [`https://${SUPABASE}.supabase.co`, APP],
+    'supabase-secret-key': [supabase.find((k) => k.type === 'secret')?.api_key, APP],
+    'api-database-url': [made.API_DATABASE_URL, APP],
+    'livekit-url': [typed.LIVEKIT_URL, APP],
+    'livekit-api-key': [typed.LIVEKIT_API_KEY, APP],
+    'livekit-api-secret': [typed.LIVEKIT_API_SECRET, APP],
+    'internal-api-secret': [made.INTERNAL_API_SECRET, APP, ENGINE],
+    'engine-database-url': [made.ENGINE_DATABASE_URL, ENGINE],
+    'groq-api-key': [typed.GROQ_API_KEY, ENGINE],
+  }
+  const missing = Object.keys(secrets).filter((name) => !secrets[name][0])
+  if (missing.length) throw new Error(`No value for ${missing.join(', ')}`)
+  const existing = JSON.parse(gcloud('secrets', 'list', '--format=json')).map((s) => s.name.split('/').at(-1))
+  for (const [name, [value, ...accounts]] of Object.entries(secrets)) {
+    if (!existing.includes(name)) gcloud('secrets', 'create', name, '--replication-policy=user-managed', `--locations=${REGION}`)
+    for (const account of accounts) gcloud('secrets', 'add-iam-policy-binding', name, `--member=serviceAccount:${account}@${PROJECT}.iam.gserviceaccount.com`, '--role=roles/secretmanager.secretAccessor', '--format=none')
+    // Google charges for every version that stays, so an unchanged value is not stored again.
+    const stored = gcloud('secrets', 'versions', 'list', name, '--filter=state:enabled', '--format=value(name)') && gcloud('secrets', 'versions', 'access', 'latest', `--secret=${name}`)
+    if (stored === value) { console.log(`${name}: unchanged`); continue }
+    run('gcloud', ['secrets', 'versions', 'add', name, '--data-file=-', `--project=${PROJECT}`, '--quiet'], { shell: process.platform === 'win32', input: value, stdio: ['pipe', 'pipe', 'inherit'] })
+    console.log(`${name}: stored for ${accounts.join(' and ')}`)
+  }
+}
+
 const folder = mkdtempSync(join(tmpdir(), 'deploy-'))
 try {
   const [command = 'deploy'] = process.argv.slice(2)
   if (command === 'deploy') deploy(folder)
   else if (command === 'check') for (const file of Object.values(SERVICES)) apply(folder, file, 'check', '--dry-run')
   else if (command === 'back') back()
-  else throw new Error('Use: npm run deploy, npm run deploy -- check, or npm run deploy -- back')
+  else if (command === 'keys') keys()
+  else throw new Error('Use: npm run deploy, npm run deploy -- check, npm run deploy -- back or npm run deploy -- keys')
 } catch (error) {
   console.error(error.message)
   process.exitCode = 1
