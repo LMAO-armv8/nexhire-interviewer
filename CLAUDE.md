@@ -29,9 +29,8 @@ the interview. Rules and reasons: `openspec/changes/jobs-applications-ranking`. 
 a virus scan of resumes, a lawyer's review of the resume notice.
 
 Emails to candidates are done in our app (`apps/api/src/mail`): every status sends a fixed text after the recruiter
-confirms it, and an approved interview sends a link at once. Rules and reasons: `openspec/changes/status-emails`. Live since 2026-12-26,
-but nothing is sent yet and the page says so: the owner must put a second Resend key as `RESEND_API_KEY` into `.env.hosting`.
-Then `npm run deploy -- keys`, uncomment its line in `infra/cloud-run/app.yaml`, commit and deploy.
+confirms it, and an approved interview sends a link at once. Rules and reasons: `openspec/changes/status-emails`. Live since 2026-12-26
+with a second Resend key. No email from the live site has been seen in a real mailbox yet.
 
 Paid interviews without a job are built (`apps/api/src/open-interviews`) and switched off on the live site. A candidate
 uploads a resume, agrees, pays 299 rupees through Razorpay, and is asked about 3 skills of the resume. Recruiters of all
