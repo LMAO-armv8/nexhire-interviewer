@@ -37,7 +37,8 @@ Paid interviews without a job are built (`apps/api/src/open-interviews`) and on 
 test keys, so nobody pays real money (`OPEN_INTERVIEWS` in `infra/cloud-run/app.yaml`). A candidate
 uploads a resume, agrees, pays 299 rupees through Razorpay, and is asked about 3 skills of the resume. Recruiters of all
 organizations see the scored result in "Talent" and set their own status. Tested only with a stand-in for Razorpay in
-`tools/test-stack`. Rules, reasons and open tasks: `openspec/changes/paid-open-interviews`. Before selling: one test payment on the live site, live keys, a longer webhook secret, and a lawyer's review of the texts, the refund rule and of charging candidates.
+`tools/test-stack`. Rules, reasons and open tasks: `openspec/changes/paid-open-interviews`. A test payment on the live site worked on 2026-12-26, but Razorpay's
+messages were refused (401): the webhook secret there must match `.env.hosting`. Before selling: that fix, live keys, and a lawyer's review of the texts, the refund rule and of charging candidates.
 The payment page has to be loaded fully, never through `<Link>`, because only it may load Razorpay's script.
 
 The live interview is connected (`apps/api/src/live`, `packages/engine-client`,
