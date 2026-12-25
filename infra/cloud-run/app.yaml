@@ -38,7 +38,8 @@ spec:
             - { name: DATABASE_URL, valueFrom: { secretKeyRef: { name: api-database-url, key: latest } } }
             - { name: INTERNAL_API_SECRET, valueFrom: { secretKeyRef: { name: internal-api-secret, key: latest } } }
             - { name: FORWARDER_KEY, valueFrom: { secretKeyRef: { name: forwarder-key, key: latest } } }
-            - { name: RESEND_API_KEY, valueFrom: { secretKeyRef: { name: resend-api-key, key: latest } } }
+            # Emails to candidates start with this line. Google refuses it until the key is stored (npm run deploy -- keys).
+            # - { name: RESEND_API_KEY, valueFrom: { secretKeyRef: { name: resend-api-key, key: latest } } }
             - { name: LIVEKIT_URL, valueFrom: { secretKeyRef: { name: livekit-url, key: latest } } }
             - { name: LIVEKIT_API_KEY, valueFrom: { secretKeyRef: { name: livekit-api-key, key: latest } } }
             - { name: LIVEKIT_API_SECRET, valueFrom: { secretKeyRef: { name: livekit-api-secret, key: latest } } }

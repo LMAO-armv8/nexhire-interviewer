@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { Body, Controller, Get, Headers, HttpCode, Param, Patch, Post, Query, Req, UseFilters } from '@nestjs/common'
-import { APPLICATION_STATUSES, OPEN_EMAIL_STATUSES } from '@app/contracts'
+import { APPLICATION_STATUSES } from '@app/contracts'
 import type { Request } from 'express'
 import { z } from 'zod'
 import { ApplicationErrorFilter } from '../../applications/http/application-error.filter.js'
@@ -20,7 +20,7 @@ const talentId = new IdPipe(() => new OpenInterviewError('TALENT_NOT_FOUND'))
 const paymentSchema = z.strictObject({ paymentId: z.string().min(1).max(100), signature: z.string().regex(/^[0-9a-f]{64}$/) })
 const organizationId = z.guid().transform((v) => v.toLowerCase())
 const statusSchema = z.strictObject({ organizationId, status: z.enum(APPLICATION_STATUSES), email: z.boolean().default(false) })
-const emailSchema = z.strictObject({ organizationId, status: z.enum(OPEN_EMAIL_STATUSES) })
+const emailSchema = z.strictObject({ organizationId, status: z.enum(APPLICATION_STATUSES) })
 const page = new ZodPipe(z.coerce.number().int().min(1).max(10_000).catch(1))
 const skill = new ZodPipe(z.string().trim().max(100).catch(''))
 

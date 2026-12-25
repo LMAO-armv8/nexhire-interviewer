@@ -15,6 +15,11 @@
 - [x] 3.1 Dialog with the text, and the state of the email. Verify: browser test of confirm, without email, closing, and send again
 - [x] 3.2 Update README and CLAUDE.md, run all checks. Verify: all pass
 
-## 4. Live
+## 4. All statuses and assigned interviews
 
-- [ ] 4.1 The owner creates the second Resend key, then deploy. Verify: a shortlisting email reaches a real mailbox
+- [x] 4.1 Email for every status and each change. Verify: API tests for both kinds of interviews
+- [x] 4.2 Email with a link when an interview is approved, and sending it again. Verify: API and browser tests
+
+## 5. Live
+
+- [ ] 5.1 The owner creates the second Resend key, then deploy. Verify: a shortlisting email reaches a real mailbox

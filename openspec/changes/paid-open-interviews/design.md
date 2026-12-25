@@ -54,7 +54,7 @@ Not chosen: the original practice interview without levels. Its result has no po
 
 **9. Recruiters see an entry only when the interview is completed and scored.** The recording follows the same 90 days. Every opening of a resume or recording is in the audit log, as today. Recruiters exist only by invitation of a platform admin, which limits who can look.
 
-**10. The status belongs to an organization.** Otherwise one company's Rejected would show for all others. Statuses are the same four. Rejected sends no email here, because the candidate did not apply to that organization.
+**10. The status belongs to an organization.** Otherwise one company's Rejected would show for all others. Statuses are the same four. Each can send its email, see `openspec/changes/status-emails`.
 
 **11. Newest first, with a search by skill.** The score is shown, but there is no rank.
 

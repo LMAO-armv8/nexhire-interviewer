@@ -29,8 +29,9 @@ const report = reportTo('Applications')
       useFactory: (applications: ApplicationRepository, storage: ResumeStorage, resumes: ResumeIntake, calls: CallRooms) => new CandidateApplicationService(applications, storage, resumes, calls, report),
     },
     {
-      provide: ApplicantService, inject: [PostgresApplicationRepository, GcsResumeStorage, InterviewEngine, ResendSender],
-      useFactory: (applications: ApplicationRepository, storage: ResumeStorage, scorer: AnswerScorer, emails: EmailSender) => new ApplicantService(applications, storage, scorer, emails),
+      provide: ApplicantService, inject: [PostgresApplicationRepository, GcsResumeStorage, InterviewEngine, ResendSender, ENV],
+      useFactory: (applications: ApplicationRepository, storage: ResumeStorage, scorer: AnswerScorer, emails: EmailSender, env: Env) =>
+        new ApplicantService(applications, storage, scorer, emails, `${env.WEB_ORIGIN}/candidate/dashboard`),
     },
   ],
   // Interviews without a job need the same.

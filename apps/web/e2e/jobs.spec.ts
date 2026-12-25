@@ -22,7 +22,7 @@ const resume = (name: string, buffer: Buffer) => ({ name, mimeType: 'application
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
 
 test('the whole path: job, application, approval, interview, score, ranking', async ({ browser }) => {
-  test.setTimeout(240_000)
+  test.setTimeout(330_000)
   // The recruiter creates a job.
   const staff = await pageFor(browser, recruiter.client, '/admin/dashboard')
   await expect(staff.getByText('No jobs yet.')).toBeVisible()
@@ -102,6 +102,9 @@ test('the whole path: job, application, approval, interview, score, ranking', as
   await shot(staff, 'application-new')
   await staff.getByRole('button', { name: 'Approve interview' }).click()
   await expect(staff.getByText('Interview: not started.')).toBeVisible()
+  await expect(staff.getByText('The email about the interview was sent on')).toBeVisible()
+  expect((await mailsTo(email, 'Your interview: Data engineer at Acme')).map((m) => m.Text)).toEqual([expect.stringContaining(`${WEB}/candidate/dashboard`)])
+  await shot(staff, 'application-approved')
 
   // The candidate takes the interview.
   await mail.reload()
@@ -109,7 +112,7 @@ test('the whole path: job, application, approval, interview, score, ranking', as
   await mail.getByRole('checkbox').check()
   await mail.getByRole('button', { name: 'I agree, continue' }).click()
   await startCall(mail)
-  await expect(mail.getByText('Your interviewer is here.')).toBeVisible({ timeout: 40_000 })
+  await expect(mail.getByText('Your interviewer is here.')).toBeVisible({ timeout: 90_000 })
   const { rows: [{ id }] } = await admin.query('select i.id from public.interviews i join public.candidates c on c.id = i.candidate_id join public.users u on u.id = c.user_id where u.email = $1', [email])
   const answer = async (n: number) => {
     // The interviewer speaks first.
@@ -122,7 +125,7 @@ test('the whole path: job, application, approval, interview, score, ranking', as
   await answer(2)
   await mail.reload()
   await mail.getByRole('button', { name: 'Continue the interview' }).click()
-  await expect(mail.getByText('Your interviewer is here.')).toBeVisible({ timeout: 40_000 })
+  await expect(mail.getByText('Your interviewer is here.')).toBeVisible({ timeout: 90_000 })
   await answer(3)
   await staff.reload()
   await expect(staff.getByRole('button', { name: 'Score now' })).toHaveCount(0)
@@ -283,11 +286,24 @@ test('status emails: the recruiter reads the email first, and a failed one can b
   await expect(page.getByText('The candidate was told by email on')).toBeVisible()
   expect((await mailsTo(candidate.email, 'Good news about your application'))).toHaveLength(1)
 
-  // The email of this status was sent before, so there is nothing to ask.
+  // Every change can be told, also back to an earlier status.
+  await status('New').click()
+  await dialog.getByRole('button', { name: 'Change without email' }).click()
+  await expect(page.getByText('No email was sent about this status.')).toBeVisible()
   await status('Shortlisted').click()
+  await dialog.getByRole('button', { name: 'Change and send email' }).click()
   await expect(page.getByText('The candidate was told by email on')).toBeVisible()
-  await expect(dialog).toHaveCount(0)
-  expect((await mailsTo(candidate.email, 'You are shortlisted'))).toHaveLength(1)
+  expect((await mailsTo(candidate.email, 'You are shortlisted'))).toHaveLength(2)
+
+  // An interview whose email failed.
+  await refuseMail(true)
+  try {
+    await page.getByRole('button', { name: 'Approve interview' }).click()
+    await expect(page.getByText('The candidate can take the interview, but got no email about it.')).toBeVisible()
+    await accessible(page)
+  } finally { await refuseMail(false) }
+  await page.getByRole('button', { name: 'Send interview email' }).click()
+  await expect(page.getByText('The email about the interview was sent on')).toBeVisible()
   await page.setViewportSize({ width: 360, height: 740 })
   await status('Rejected').click()
   expect(await fits(page)).toBe(true)

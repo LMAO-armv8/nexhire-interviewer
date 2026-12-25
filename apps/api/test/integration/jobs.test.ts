@@ -249,14 +249,17 @@ describe('Status emails', () => {
   const sendAgain = (id: string, status: string, by = recA) => by.client.post(`/applications/${id}/status-email`, { status })
   const applicant = async (title: string) => { const who = await newCandidate(); return { who, id: await apply(await newJob({ title }), who) } }
 
-  it('go out only when the recruiter asks for one, once for each status', async () => {
+  it('go out for every status that a recruiter sets, once for each change, and only when asked', async () => {
     const { who, id } = await applicant('R&D "ops"')
     const all = () => mailsTo(who.email, '')
     const before = (await all()).length
     expect((await set(id, 'REJECTED', false)).body).toMatchObject({ status: 'REJECTED', emails: [] })
     expect((await recA.client.patch(`/applications/${id}/status`, { status: 'NEW' })).body.emails).toEqual([])
-    expect((await set(id, 'NEW', true)).status).toBe(200)
     expect(await all()).toHaveLength(before)
+    for (const [status, subject] of [['REJECTED', 'Your application: R&D'], ['NEW', 'Your application is under review again: R&D']] as const) {
+      expect((await set(id, status, true)).body.emails).toEqual([{ status, sentAt: expect.any(String) }])
+      expect(await mailsTo(who.email, subject)).toHaveLength(1)
+    }
 
     const r = await set(id, 'SHORTLISTED', true)
     expect(r.body.emails).toEqual([{ status: 'SHORTLISTED', sentAt: expect.stringMatching(/^20.*Z$/) }])
@@ -267,9 +270,10 @@ describe('Status emails', () => {
     expect(mail!.HTML).toContain('R&amp;D &quot;ops&quot;')
 
     await set(id, 'NEW', false)
-    await set(id, 'SHORTLISTED', true, recA2)
-    expect((await sendAgain(id, 'SHORTLISTED')).status).toBe(200)
-    expect(await all()).toHaveLength(before + 1)
+    // It says nothing about the email of the earlier change, and the candidate hears of the new one.
+    expect((await set(id, 'SHORTLISTED', false, recA2)).body.emails).toEqual([])
+    for (let n = 0; n < 2; n++) expect((await sendAgain(id, 'SHORTLISTED', recA2)).status).toBe(200)
+    expect(await all()).toHaveLength(before + 4)
   })
   it('keep the status when the mail service refuses, and can be sent again once', async () => {
     const { who, id } = await applicant('Refused job')
@@ -285,13 +289,31 @@ describe('Status emails', () => {
     expect((await mailsTo(who.email, 'Good news')).map((m) => m.ReplyTo)).toEqual([recA2.email])
     expect((await recA.client.get(`/applications/${id}`)).body.emails).toEqual([{ status: 'HIRED', sentAt: expect.any(String) }])
   })
+  it('tell the candidate about an assigned interview, also later when the mail service refused', async () => {
+    const { who, id } = await applicant('Assigned job')
+    const invitations = () => mailsTo(who.email, 'Your interview: Assigned job at Acme')
+    expect(code(await sendAgain(id, 'INTERVIEW'))).toEqual([409, 'STATUS_CHANGED'])
+    const approve = () => recA.client.post(`/applications/${id}/approval`)
+    await refuseMail(true)
+    try { expect((await approve()).body).toMatchObject({ progress: 'NOT_STARTED', emails: [{ status: 'INTERVIEW', sentAt: null }] }) } finally { await refuseMail(false) }
+    expect(await invitations()).toEqual([])
+    expect((await sendAgain(id, 'INTERVIEW')).body.emails).toEqual([{ status: 'INTERVIEW', sentAt: expect.any(String) }])
+    // Approving again changes nothing.
+    await approve()
+    const [mail, ...more] = await invitations()
+    expect(more).toEqual([])
+    expect(mail).toMatchObject({ ReplyTo: recA.email })
+    expect(mail!.HTML).toContain(`href="${env.WEB_ORIGIN}/candidate/dashboard"`)
+    // It stays visible next to the email about a status.
+    expect((await set(id, 'SHORTLISTED', true)).body.emails.map((e: { status: string }) => e.status).sort()).toEqual(['INTERVIEW', 'SHORTLISTED'])
+  })
   it('are refused for others, for another status and after a withdrawal', async () => {
     const { who, id } = await applicant('Closed job')
     await set(id, 'REJECTED', false)
     expect(code(await sendAgain(id, 'REJECTED', recB))).toEqual([404, 'APPLICATION_NOT_FOUND'])
     for (const c of [who, boss]) expect((await sendAgain(id, 'REJECTED', c)).status).toBe(403)
     expect(code(await sendAgain(id, 'HIRED'))).toEqual([409, 'STATUS_CHANGED'])
-    expect((await sendAgain(id, 'NEW')).status).toBe(400)
+    expect(code(await sendAgain(id, 'NEW'))).toEqual([409, 'STATUS_CHANGED'])
     await who.client.post(`/applications/${id}/withdrawal`)
     expect(code(await sendAgain(id, 'REJECTED'))).toEqual([404, 'APPLICATION_NOT_FOUND'])
     expect(await mailsTo(who.email, 'Your application')).toEqual([])

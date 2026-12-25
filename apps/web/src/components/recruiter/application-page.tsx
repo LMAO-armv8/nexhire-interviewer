@@ -1,5 +1,5 @@
 'use client'
-import { type ApplicationDetails, type SessionUser, statusEmailText } from '@app/contracts'
+import { type ApplicationDetails, type SessionUser, type StatusEmail, statusEmailText } from '@app/contracts'
 import { AppShell, PageLoading } from '@/components/app-shell'
 import { SubmitButton } from '@/components/fields'
 import { RecordingPlayer } from '@/components/interview/recording-player'
@@ -34,6 +34,7 @@ export function RecruiterApplication({ id }: { id: string }) {
         onEmail={async (status) => setData(await api('POST', `/applications/${data.id}/status-email`, { status }))}
       >
         {data.progress === 'NOT_APPROVED' && <Approval id={data.id} onChange={setData} onAuthError={onAuthError} />}
+        {data.progress === 'NOT_STARTED' && <InterviewEmail id={data.id} email={data.emails.find((e) => e.status === 'INTERVIEW')} onChange={setData} onAuthError={onAuthError} />}
       </Decision>
       {data.result && <Result result={data.result} />}
       {data.canScore && <ScoreNow id={data.id} onChange={setData} onAuthError={onAuthError} />}
@@ -51,8 +52,19 @@ function Approval({ id, onChange, onAuthError }: Change) {
   return (
     <div className="grid justify-items-start gap-3">
       {error && <Alert variant="destructive">{error}</Alert>}
-      <p>The candidate can take the AI interview after you approve it. They see this on their dashboard. We do not send an email about it yet, so please tell them.</p>
+      <p>The candidate can take the AI interview after you approve it. We then send them an email with a link, and answers to it go to you.</p>
       <SubmitButton type="button" pending={pending} onClick={() => run(async () => onChange(await api('POST', `/applications/${id}/approval`)))}>Approve interview</SubmitButton>
+    </div>
+  )
+}
+
+function InterviewEmail({ id, email, onChange, onAuthError }: Change & { email: StatusEmail | undefined }) {
+  const { pending, error, run } = useAction(onAuthError)
+  if (email?.sentAt) return <p className="text-sm">The email about the interview was sent on {formatDate(email.sentAt)}.</p>
+  return (
+    <div className="grid justify-items-start gap-3">
+      <Alert variant="destructive">{error ?? 'The candidate can take the interview, but got no email about it.'}</Alert>
+      <SubmitButton type="button" pending={pending} onClick={() => run(async () => onChange(await api('POST', `/applications/${id}/status-email`, { status: 'INTERVIEW' })))}>Send interview email</SubmitButton>
     </div>
   )
 }

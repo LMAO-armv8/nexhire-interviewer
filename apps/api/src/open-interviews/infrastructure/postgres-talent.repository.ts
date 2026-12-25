@@ -1,4 +1,4 @@
-import type { ApplicationStatus, EmailStatus, Level, OpenEmailStatus, TalentDetails, TalentPage, TalentStatus } from '@app/contracts'
+import type { ApplicationStatus, EmailStatus, Level, TalentDetails, TalentPage, TalentStatus } from '@app/contracts'
 import { type ResultColumns, toResult } from '../../applications/infrastructure/result.js'
 import type { Actor } from '../../common/actor.js'
 import { type DatabaseService, only } from '../../database/database.service.js'
@@ -54,7 +54,7 @@ export class PostgresTalentRepository implements TalentRepository {
          (select coalesce(json_agg(json_build_object(
             'organizationId', o.id, 'organizationName', o.name, 'status', coalesce(s.status, 'NEW'), 'by', b.full_name, 'at', extract(epoch from s.changed_at) * 1000,
             'emails', (select coalesce(json_agg(json_build_object('status', e.status, 'sentAt', extract(epoch from e.sent_at) * 1000)), '[]')
-              from public.status_emails e where e.interview_id = i.id and e.organization_id = o.id)) order by o.name), '[]')
+              from public.status_emails e where e.interview_id = i.id and e.organization_id = o.id and e.requested_at >= s.changed_at)) order by o.name), '[]')
           from ${STATUSES} left join public.users b on b.id = s.changed_by) as decisions
        ${FROM} where i.id = $1`, [interviewId]))
     if (!r) return null
@@ -72,7 +72,7 @@ export class PostgresTalentRepository implements TalentRepository {
     await this.call('select app_private.set_open_interview_status($1, $2, $3, $4, $5)', [actor.id, interviewId, organizationId, status, ip])
   }
 
-  async takeStatusEmail(actor: Actor, interviewId: string, organizationId: string, status: OpenEmailStatus): ReturnType<TalentRepository['takeStatusEmail']> {
+  async takeStatusEmail(actor: Actor, interviewId: string, organizationId: string, status: ApplicationStatus): ReturnType<TalentRepository['takeStatusEmail']> {
     const [r] = await this.call<{ id: string; recipient: string; reply_to: string | null; candidate_name: string; organization_name: string }>(
       'select * from app_private.take_open_status_email($1, $2, $3, $4)', [actor.id, interviewId, organizationId, status])
     return r ? { id: r.id, to: r.recipient, replyTo: r.reply_to, candidateName: r.candidate_name, organizationName: r.organization_name } : null

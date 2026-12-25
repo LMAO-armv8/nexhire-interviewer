@@ -6,7 +6,8 @@ A recruiter can set the status of an application, but the candidate never hears 
 
 ## What Changes
 
-- When a recruiter sets Shortlisted, Rejected or Hired, the candidate gets an email with a fixed text for that status. New sends nothing.
+- When a recruiter sets a status, the candidate gets an email with a fixed text for that status. This holds for all four, also for interviews without a job.
+- When a recruiter approves an interview, the candidate gets an email with a link to it.
 - A short dialog shows the text before it goes out, because an email cannot be taken back. The recruiter can also change the status without an email.
 - The application page shows when the email was sent, or that it failed, with a button to send it again.
 - Answers of the candidate go to the recruiter who set the status.
@@ -14,7 +15,6 @@ A recruiter can set the status of an application, but the candidate never hears 
 Out of scope:
 
 - Editing the texts, other languages, and emails in bulk.
-- An email when an interview is approved. It can use the same parts later.
 
 ## Capabilities
 

@@ -332,21 +332,20 @@ describe('Talent', () => {
     expect(Buffer.from(await (await fetch(body.url)).arrayBuffer()).toString('latin1')).toContain('Skills: SQL')
     expect(await audit('open_interview.resume_opened', id)).toEqual([{ actor_user_id: recB.id, metadata: { interviewId: id } }])
   })
-  it('each organization decides for itself, and only two decisions send an email', async () => {
+  it('each organization decides for itself, and each decision can send an email', async () => {
     const { who, id } = await done()
     const a = await set(recA, id, orgA, 'SHORTLISTED', true)
     expect(a.body.decisions).toEqual([{ organizationId: orgA, organizationName: expect.stringContaining('Acme'), status: 'SHORTLISTED', statusChange: { by: 'Ravi Recruiter', at: expect.any(String) }, emails: [{ status: 'SHORTLISTED', sentAt: expect.any(String) }] }])
     const b = await set(recB, id, orgB, 'REJECTED', true)
-    expect(b.body.decisions).toMatchObject([{ organizationId: orgB, status: 'REJECTED', emails: [] }])
+    expect(b.body.decisions).toMatchObject([{ organizationId: orgB, status: 'REJECTED', emails: [{ status: 'REJECTED', sentAt: expect.any(String) }] }])
     expect(JSON.stringify(b.body)).not.toContain('SHORTLISTED')
     expect(JSON.stringify(await list(recB))).not.toContain(orgA)
-    const mails = await mailsTo(who.email, '')
-    const about = mails.filter((m) => m.Subject.includes('test interview'))
-    expect(about).toMatchObject([{ Subject: expect.stringMatching(/^Acme .* has shortlisted you/), ReplyTo: recA.email }])
+    const about = (await mailsTo(who.email, '')).filter((m) => m.Subject.includes('test interview'))
+    // The newest is first.
+    expect(about).toMatchObject([{ Subject: expect.stringMatching(/ about your test interview$/), ReplyTo: recB.email }, { Subject: expect.stringMatching(/^Acme .* has shortlisted you/), ReplyTo: recA.email }])
     // Not again, also not from a colleague.
     expect((await recA2.client.post(`/talent/${id}/status-email`, { organizationId: orgA, status: 'SHORTLISTED' })).status).toBe(200)
     expect((await mailsTo(who.email, 'Acme'))).toHaveLength(1)
-    expect((await recB.client.post(`/talent/${id}/status-email`, { organizationId: orgB, status: 'REJECTED' })).status).toBe(400)
     expect(code(await recB.client.post(`/talent/${id}/status-email`, { organizationId: orgB, status: 'HIRED' }))).toEqual([409, 'STATUS_CHANGED'])
     // Nobody decides for another organization.
     expect(code(await set(recB, id, orgA, 'HIRED', true))).toEqual([404, 'TALENT_NOT_FOUND'])

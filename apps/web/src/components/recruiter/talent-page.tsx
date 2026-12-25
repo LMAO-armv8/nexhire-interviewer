@@ -26,11 +26,11 @@ export function RecruiterTalentDetails({ id }: { id: string }) {
       {data.decisions.map((d) => (
         <Decision
           key={d.organizationId} title={`Decision of ${d.organizationName}`} current={d} to={data.candidate.email} replyTo={account.email} onAuthError={onAuthError}
-          textOf={(s) => s === 'REJECTED' ? null : openStatusEmailText(s, { candidateName: data.candidate.fullName, organizationName: d.organizationName })}
+          textOf={(s) => openStatusEmailText(s, { candidateName: data.candidate.fullName, organizationName: d.organizationName })}
           onStatus={async (status, email) => setData(await api('PATCH', `/talent/${data.id}/status`, { organizationId: d.organizationId, status, email }))}
           onEmail={async (status) => setData(await api('POST', `/talent/${data.id}/status-email`, { organizationId: d.organizationId, status }))}
         >
-          <p className="text-sm text-muted-foreground">Other organizations do not see your decision. The candidate did not apply to you, so Rejected sends no email.</p>
+          <p className="text-sm text-muted-foreground">Other organizations do not see your decision.</p>
         </Decision>
       ))}
       <Result result={data.result} />

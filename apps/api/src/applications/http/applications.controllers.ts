@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query, Req, UseFilters } from '@nestjs/common'
-import { APPLICATION_STATUSES, EMAIL_STATUSES, RESUME, type ResumeKind } from '@app/contracts'
+import { APPLICATION_STATUSES, RESUME, type ResumeKind } from '@app/contracts'
 import type { Request } from 'express'
 import { z } from 'zod'
 import { IdPipe } from '../../common/id.pipe.js'
@@ -18,7 +18,7 @@ const uploadSchema = z.strictObject({ kind: z.enum(Object.keys(RESUME.types) as 
 /** A resume that the browser has uploaded. */
 export const resumeUploadSchema = z.strictObject({ uploadId: z.guid().transform((v) => v.toLowerCase()), fileName: z.string().min(1).max(255) })
 const statusSchema = z.strictObject({ status: z.enum(APPLICATION_STATUSES), email: z.boolean().default(false) })
-const emailSchema = z.strictObject({ status: z.enum(EMAIL_STATUSES) })
+const emailSchema = z.strictObject({ status: z.enum([...APPLICATION_STATUSES, 'INTERVIEW']) })
 const page = new ZodPipe(z.coerce.number().int().min(1).max(10_000).catch(1))
 
 @Roles('CANDIDATE')

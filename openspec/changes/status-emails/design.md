@@ -25,7 +25,11 @@ Not chosen: a queue. It needs a program that runs all the time or a paid schedul
 
 **5. Sender `no-reply@nexhire.space`, reply address of the recruiter.** The dialog says that the candidate will see the recruiter's address.
 
-**6. Limits.** One email for each application and status, so setting the same status again later sends nothing. "Send again" is only there for an email that was not sent. 60 emails an hour for each recruiter.
+**6. Limits.** One email for each change of a status and one for an interview. A candidate who was rejected by mistake must also hear of the change back. "Send again" is only there for an email that was not sent. 60 emails an hour for each recruiter.
+
+**7. The email about an interview goes out with the approval,** without a dialog: it is good news and the click already says so. It links to the dashboard, because a candidate who has to sign in first gets there anyway.
+
+**8. Every status has an email, decided by the owner on 2026-12-26.** Before, New sent none, and Rejected sent none after an interview without a job.
 
 ## Risks / Trade-offs
 
@@ -34,4 +38,4 @@ Not chosen: a queue. It needs a program that runs all the time or a paid schedul
 
 ## Migration Plan
 
-Add the table, store the key, deploy. Applications that already have a status get no email.
+Add the table, store the key, deploy. Applications that already have a status or an interview get no email by themselves. The recruiter can send it from their page.

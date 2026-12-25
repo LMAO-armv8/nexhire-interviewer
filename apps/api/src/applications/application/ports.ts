@@ -25,7 +25,7 @@ export interface ApplicationRepository {
   find(actor: Actor, applicationId: string): Promise<ApplicationDetails | null>
   approve(actor: Actor, applicationId: string, ip: string | null): Promise<void>
   setStatus(actor: Actor, applicationId: string, status: ApplicationStatus, ip: string | null): Promise<void>
-  /** The email about this status, to be sent now. Null when it was sent or is being sent. */
+  /** The email about this status or the interview, to be sent now. Null when it was sent or is being sent. */
   takeStatusEmail(actor: Actor, applicationId: string, status: EmailStatus): Promise<StatusEmailOrder | null>
   finishStatusEmail(emailId: string, sent: boolean): Promise<void>
   /** Returns the interview. Fails unless this recruiter may have it scored now. */

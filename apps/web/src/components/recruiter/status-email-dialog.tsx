@@ -1,5 +1,5 @@
 'use client'
-import type { EmailStatus, EmailText } from '@app/contracts'
+import type { ApplicationStatus, EmailText } from '@app/contracts'
 import { SubmitButton } from '@/components/fields'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -7,7 +7,7 @@ import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { APPLICATION_STATUS } from './labels'
 
 interface Props {
-  text: EmailText; status: EmailStatus; to: string; replyTo: string
+  text: EmailText; status: ApplicationStatus; to: string; replyTo: string
   pending: boolean; error: string | null
   onSend: () => void
   /** Only when the status is changed with it. */

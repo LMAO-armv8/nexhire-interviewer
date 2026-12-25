@@ -1,4 +1,4 @@
-import { type ApplicationStatus, type OpenEmailStatus, openStatusEmailText, type TalentDetails, type TalentPage } from '@app/contracts'
+import { type ApplicationStatus, openStatusEmailText, type TalentDetails, type TalentPage } from '@app/contracts'
 import type { EmailSender, ResumeStorage } from '../../applications/application/ports.js'
 import { openResumePath } from '../../applications/domain/resume.js'
 import type { Actor } from '../../common/actor.js'
@@ -23,14 +23,14 @@ export class TalentService {
   /** The status stays when the email fails. The details then say that it was not sent. */
   async setStatus(actor: Actor, id: string, { organizationId, status, email }: TalentChange, ip: string | null): Promise<TalentDetails> {
     await this.talent.setStatus(actor, id, organizationId, status, ip)
-    if (email && (status === 'SHORTLISTED' || status === 'HIRED')) {
+    if (email) {
       try { await this.inform(actor, id, organizationId, status) } catch (e) { if (!(e instanceof OpenInterviewError)) throw e }
     }
     return this.get(actor, id)
   }
 
   /** Sends the email about the present status if the candidate has not got it. */
-  async sendStatusEmail(actor: Actor, id: string, { organizationId, status }: { organizationId: string; status: OpenEmailStatus }): Promise<TalentDetails> {
+  async sendStatusEmail(actor: Actor, id: string, { organizationId, status }: { organizationId: string; status: ApplicationStatus }): Promise<TalentDetails> {
     if (!(await this.inform(actor, id, organizationId, status))) throw new OpenInterviewError('EMAIL_NOT_SENT')
     return this.get(actor, id)
   }
@@ -48,7 +48,7 @@ export class TalentService {
     return talent
   }
 
-  private async inform(actor: Actor, id: string, organizationId: string, status: OpenEmailStatus): Promise<boolean> {
+  private async inform(actor: Actor, id: string, organizationId: string, status: ApplicationStatus): Promise<boolean> {
     const order = await this.talent.takeStatusEmail(actor, id, organizationId, status)
     if (!order) return true
     const sent = await this.emails.send({ key: order.id, to: order.to, replyTo: order.replyTo, ...openStatusEmailText(status, order) })

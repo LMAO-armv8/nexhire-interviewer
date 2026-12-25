@@ -36,7 +36,7 @@ async function checkoutWith(page: Page, payment: (orderId: string) => Promise<{ 
 }
 
 test('the whole path: resume, consent, payment, interview, score, Talent', async ({ browser }) => {
-  test.setTimeout(280_000)
+  test.setTimeout(330_000)
   const who = await newCandidate()
   const page = await pageFor(browser, who.client, '/candidate/dashboard', steadyCamera)
   await expect(page.getByRole('heading', { name: 'Test interview without a job' })).toBeVisible()
@@ -88,7 +88,7 @@ test('the whole path: resume, consent, payment, interview, score, Talent', async
   await shot(page, 'open-ready')
 
   await startCall(page)
-  await expect(page.getByText('Your interviewer is here.')).toBeVisible({ timeout: 40_000 })
+  await expect(page.getByText('Your interviewer is here.')).toBeVisible({ timeout: 90_000 })
   await introduce(page)
   // Two skills with three questions each. The interviewer speaks first.
   for (let n = 1; n <= 6; n++) {
@@ -133,9 +133,9 @@ test('the whole path: resume, consent, payment, interview, score, Talent', async
   const b = await pageFor(browser, recB.client, `/admin/talent/${id}`)
   await expect(b.getByRole('button', { name: 'New', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await b.getByRole('button', { name: 'Rejected' }).click()
+  await b.getByRole('button', { name: 'Change and send email' }).click()
   await expect(b.getByText('Set by Ravi Recruiter on')).toBeVisible()
-  await expect(b.getByRole('dialog')).toHaveCount(0)
-  await expect(b.getByText('No email was sent')).toHaveCount(0)
+  await expect(b.getByText('The candidate was told by email on')).toBeVisible()
   await expect(b.locator('main')).not.toContainText('Acme')
 
   // The candidate sees neither score nor decisions, and leaves.

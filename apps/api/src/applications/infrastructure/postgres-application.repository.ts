@@ -80,7 +80,8 @@ export class PostgresApplicationRepository implements ApplicationRepository {
       `select a.id, a.job_id, j.title, o.name as organization_name, u.full_name, u.email, c.phone, c.profile_data, a.created_at, a.resume_name, a.status,
          s.full_name as changed_by, a.status_changed_at, i.id as interview_id, i.status as interview_status,
          r.score, r.points, r.max_points, r.level_reached, r.finished, r.questions, p.no_answers, p.can_score, p.notes,
-         (select coalesce(json_agg(json_build_object('status', e.status, 'sentAt', extract(epoch from e.sent_at) * 1000)), '[]') from public.status_emails e where e.application_id = a.id) as emails
+         (select coalesce(json_agg(json_build_object('status', e.status, 'sentAt', extract(epoch from e.sent_at) * 1000)), '[]') from public.status_emails e
+            where e.application_id = a.id and (e.status = 'INTERVIEW' or e.requested_at >= a.status_changed_at)) as emails
        from public.applications a
        join public.jobs j on j.id = a.job_id
        join public.organizations o on o.id = a.organization_id

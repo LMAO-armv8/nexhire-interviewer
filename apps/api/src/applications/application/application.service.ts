@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { type ApplicantPage, type ApplicationDetails, type ApplicationStatus, type EmailStatus, type OwnApplication, statusEmailText } from '@app/contracts'
+import { type ApplicantPage, type ApplicationDetails, type ApplicationStatus, type EmailStatus, interviewEmailText, type OwnApplication, statusEmailText } from '@app/contracts'
 import type { Actor, Report } from '../../common/actor.js'
 import type { LiveCalls } from '../../interviews/application/ports.js'
 import { interviewFolder } from '../../interviews/domain/recording.js'
@@ -57,7 +57,11 @@ export class CandidateApplicationService {
 
 /** What recruiters do: read, approve and sort the applicants of their organization. */
 export class ApplicantService {
-  constructor(private readonly applications: ApplicationRepository, private readonly storage: ResumeStorage, private readonly scorer: AnswerScorer, private readonly emails: EmailSender) {}
+  constructor(
+    private readonly applications: ApplicationRepository, private readonly storage: ResumeStorage, private readonly scorer: AnswerScorer, private readonly emails: EmailSender,
+    /** Where candidates find their interviews. */
+    private readonly dashboardUrl: string,
+  ) {}
 
   async list(actor: Actor, jobId: string, page: number): Promise<ApplicantPage> {
     const applicants = await this.applications.applicants(actor, jobId, page)
@@ -71,30 +75,35 @@ export class ApplicantService {
     return application
   }
 
+  /** The candidate can take the interview also when the email fails. The details then say that it was not sent. */
   async approve(actor: Actor, id: string, ip: string | null): Promise<ApplicationDetails> {
     await this.applications.approve(actor, id, ip)
+    await this.tryToInform(actor, id, 'INTERVIEW')
     return this.get(actor, id)
   }
 
   /** The status stays when the email fails. The details then say that it was not sent. */
   async setStatus(actor: Actor, id: string, { status, email }: { status: ApplicationStatus; email: boolean }, ip: string | null): Promise<ApplicationDetails> {
     await this.applications.setStatus(actor, id, status, ip)
-    if (email && status !== 'NEW') {
-      try { await this.inform(actor, id, status) } catch (e) { if (!(e instanceof ApplicationError)) throw e }
-    }
+    if (email) await this.tryToInform(actor, id, status)
     return this.get(actor, id)
   }
 
-  /** Sends the email about the present status if the candidate has not got it. */
+  /** Sends the email about the present status or the interview if the candidate has not got it. */
   async sendStatusEmail(actor: Actor, id: string, status: EmailStatus): Promise<ApplicationDetails> {
     if (!(await this.inform(actor, id, status))) throw new ApplicationError('EMAIL_NOT_SENT')
     return this.get(actor, id)
   }
 
+  private async tryToInform(actor: Actor, id: string, status: EmailStatus): Promise<void> {
+    try { await this.inform(actor, id, status) } catch (e) { if (!(e instanceof ApplicationError)) throw e }
+  }
+
   private async inform(actor: Actor, id: string, status: EmailStatus): Promise<boolean> {
     const order = await this.applications.takeStatusEmail(actor, id, status)
     if (!order) return true
-    const sent = await this.emails.send({ key: order.id, to: order.to, replyTo: order.replyTo, ...statusEmailText(status, order) })
+    const text = status === 'INTERVIEW' ? interviewEmailText(order, this.dashboardUrl) : statusEmailText(status, order)
+    const sent = await this.emails.send({ key: order.id, to: order.to, replyTo: order.replyTo, ...text })
     await this.applications.finishStatusEmail(order.id, sent)
     return sent
   }

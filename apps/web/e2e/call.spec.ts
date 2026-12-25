@@ -29,7 +29,8 @@ async function agreed(resume?: Buffer<ArrayBuffer>) {
   return interview
 }
 const open = (browser: Browser, id: string) => pageFor(browser, candidate.client, `/candidate/interviews/${id}`, steadyCamera)
-const here = (page: Page) => expect(page.getByText('Your interviewer is here.')).toBeVisible({ timeout: 40_000 })
+// The interviewer is a program that starts only now. On a slow computer that has taken 40 seconds.
+const here = (page: Page) => expect(page.getByText('Your interviewer is here.')).toBeVisible({ timeout: 90_000 })
 async function talk(page: Page, button?: string) {
   await startCall(page, button)
   await here(page)
@@ -59,7 +60,7 @@ const voices = (page: Page, url: string) => page.evaluate(async (address) => {
 }, url)
 
 test('every segment has both voices, also after a reload and with another camera', async ({ browser }) => {
-  test.setTimeout(180_000)
+  test.setTimeout(240_000)
   const { id } = await agreed()
   const page = await open(browser, id)
   await talk(page)
@@ -121,6 +122,7 @@ test('getting ready: waits for an earlier request, and a failure can be tried ag
 })
 
 test('the call server takes the microphone only, and a refused call can be tried later', async ({ browser }) => {
+  test.setTimeout(150_000)
   const { id } = await agreed()
   const page = await open(browser, id)
   await page.route('**/call', async (route) => {
@@ -154,7 +156,7 @@ test('the call server takes the microphone only, and a refused call can be tried
 })
 
 test('a lost connection, a second tab and an interviewer that fails can all be continued', async ({ browser }) => {
-  test.setTimeout(240_000)
+  test.setTimeout(330_000)
   const { id } = await agreed()
   const page = await open(browser, id)
   await talk(page)
@@ -192,7 +194,7 @@ test('a lost connection, a second tab and an interviewer that fails can all be c
 })
 
 test('an interviewer that does not come can be called again', async ({ browser }) => {
-  test.setTimeout(120_000)
+  test.setTimeout(200_000)
   const { id } = await agreed()
   const page = await open(browser, id)
   await page.getByRole('link', { name: 'Open the interview room' }).click({ timeout: 40_000 })

@@ -7,18 +7,29 @@ Tells a candidate by email when a recruiter decides about the application, witho
 ## ADDED Requirements
 
 ### Requirement: A status change can inform the candidate
-When a recruiter sets Shortlisted, Rejected or Hired and confirms the email, the system SHALL send the text of that status to the candidate. New SHALL NOT send an email. No email SHALL be sent because of a score.
+When a recruiter sets New, Shortlisted, Rejected or Hired and confirms the email, the system SHALL send the text of that status to the candidate. The same holds for each organization that decides about an interview without a job. No email SHALL be sent because of a score.
 
 #### Scenario: Shortlisted
 - **WHEN** a recruiter sets Shortlisted and confirms
 - **THEN** the candidate gets the shortlisting email with the job and the organization, and an answer goes to that recruiter
 
+#### Scenario: Back to an earlier status
+- **WHEN** a recruiter rejects a shortlisted candidate and then sets Shortlisted again, each time with an email
+- **THEN** the candidate gets three emails
+
 #### Scenario: Without an email
 - **WHEN** the recruiter chooses to change the status without an email
 - **THEN** the status changes and nothing is sent
 
+### Requirement: The candidate hears of an assigned interview
+When a recruiter approves an interview, the system SHALL send the candidate one email with a link. The interview SHALL be open also when the email fails, and the page SHALL then offer to send it.
+
+#### Scenario: Approval
+- **WHEN** a recruiter approves an interview
+- **THEN** the candidate gets one email with the job, the organization and a link to the interview
+
 ### Requirement: The recruiter sees the email first
-The page SHALL show the exact text and the recipient before the email is sent.
+The page SHALL show the exact text and the recipient before an email about a status is sent.
 
 #### Scenario: Dialog closed
 - **WHEN** the recruiter closes the dialog

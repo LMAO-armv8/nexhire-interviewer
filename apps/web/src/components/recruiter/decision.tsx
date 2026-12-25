@@ -1,5 +1,5 @@
 'use client'
-import { APPLICATION_STATUSES, type ApplicationStatus, type EmailStatus, type EmailText, type StatusEmail } from '@app/contracts'
+import { APPLICATION_STATUSES, type ApplicationStatus, type EmailText, type StatusEmail } from '@app/contracts'
 import { type ReactNode, useId, useState } from 'react'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -12,12 +12,11 @@ import { StatusEmailDialog } from './status-email-dialog'
 interface Props {
   title: string
   current: { status: ApplicationStatus; statusChange: { by: string | null; at: string } | null; emails: StatusEmail[] }
-  /** Null when there is no email about this status. */
-  textOf: (status: EmailStatus) => EmailText | null
+  textOf: (status: ApplicationStatus) => EmailText
   to: string
   replyTo: string
   onStatus: (status: ApplicationStatus, email: boolean) => Promise<void>
-  onEmail: (status: EmailStatus) => Promise<void>
+  onEmail: (status: ApplicationStatus) => Promise<void>
   onAuthError: (e: unknown) => boolean
   children?: ReactNode
 }
@@ -25,17 +24,9 @@ interface Props {
 export function Decision({ title, current: { status, statusChange, emails }, textOf, to, replyTo, onStatus, onEmail, onAuthError, children }: Props) {
   const label = useId()
   const { pending, error, run } = useAction(onAuthError)
-  const [asking, setAsking] = useState<EmailStatus | null>(null)
-  const text = asking && textOf(asking)
-  const emailOf = (s: ApplicationStatus) => emails.find((e) => e.status === s)
+  const [asking, setAsking] = useState<ApplicationStatus | null>(null)
   const change = (s: ApplicationStatus, email: boolean) => run(async () => { await onStatus(s, email); setAsking(null) })
-  const send = (s: EmailStatus) => run(async () => { await onEmail(s); setAsking(null) })
-  function choose(s: ApplicationStatus) {
-    if (s === status) return
-    // The candidate gets each email once.
-    if (s === 'NEW' || !textOf(s) || emailOf(s)?.sentAt) void change(s, false)
-    else setAsking(s)
-  }
+  const send = (s: ApplicationStatus) => run(async () => { await onEmail(s); setAsking(null) })
   return (
     <Card>
       <CardHeader><CardTitle>{title}</CardTitle></CardHeader>
@@ -46,14 +37,14 @@ export function Decision({ title, current: { status, statusChange, emails }, tex
           <p id={label} className="text-sm font-medium">Status</p>
           <div className="flex flex-wrap gap-2" role="group" aria-labelledby={label}>
             {APPLICATION_STATUSES.map((s) => (
-              <Button key={s} size="sm" variant={s === status ? 'default' : 'outline'} aria-pressed={s === status} disabled={pending} onClick={() => choose(s)}>{APPLICATION_STATUS[s]}</Button>
+              <Button key={s} size="sm" variant={s === status ? 'default' : 'outline'} aria-pressed={s === status} disabled={pending} onClick={() => { if (s !== status) setAsking(s) }}>{APPLICATION_STATUS[s]}</Button>
             ))}
           </div>
           <p className="text-sm text-muted-foreground">{statusChange ? `Set by ${statusChange.by ?? 'a former recruiter'} on ${formatDate(statusChange.at)}.` : 'Only you and your colleagues change this. The score never does. The candidate learns it only from an email that you confirm.'}</p>
         </div>
-        {status !== 'NEW' && textOf(status) && <EmailState email={emailOf(status)} pending={pending} onSend={() => setAsking(status)} />}
-        {asking && text && (
-          <StatusEmailDialog text={text} to={to} status={asking} replyTo={replyTo} pending={pending} error={error} onClose={() => setAsking(null)}
+        {statusChange && <EmailState email={emails.find((e) => e.status === status)} pending={pending} onSend={() => setAsking(status)} />}
+        {asking && (
+          <StatusEmailDialog text={textOf(asking)} to={to} status={asking} replyTo={replyTo} pending={pending} error={error} onClose={() => setAsking(null)}
             onSend={() => void (asking === status ? send(asking) : change(asking, true))} onWithout={asking === status ? undefined : () => void change(asking, false)} />
         )}
       </CardContent>
