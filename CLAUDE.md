@@ -82,7 +82,7 @@ project `nexhire` (`nyucrppuydwqprhphpox`, Mumbai) has the tables and both login
 `.env.hosting`, which git ignores. The web app, API and engine are deployed, the interviewer is not. `npm run deploy -- keys` stores the
 keys, `npm run deploy` deploys. Emails go through
 Resend, entered in the Supabase dashboard; `supabase config push --remote` sets login rules and email texts.
-No email has been sent yet.
+The invitation of the first administrator was accepted by Resend on 2026-12-25.
 
 **Before real candidates**, found in the first real call on 2026-12-25 (Soniox had no credit, so no
 answer was heard):
