@@ -6,7 +6,7 @@ The product runs only on a developer's computer. Candidates and recruiters need 
 
 ## What Changes
 
-- The web app and our API run on Google Cloud Run in Mumbai (asia-south1), under one HTTPS address. They stop when nobody uses them.
+- The web app and our API run on Google Cloud Run in Mumbai (asia-south1), under one HTTPS address, interview.nexhire.space. They stop when nobody uses them.
 - The part of the engine that prepares questions and scores answers runs as a second Cloud Run service, which also stops when idle.
 - The interviewer, the program that joins calls, runs on LiveKit Cloud in Mumbai (ap-south), not on Cloud Run. Its free plan starts it for a call and stops it afterwards.
 - Supabase holds logins and data. Recordings and resumes go to a private Google Cloud Storage bucket.
@@ -16,7 +16,6 @@ The product runs only on a developer's computer. Candidates and recruiters need 
 
 Out of scope:
 
-- An own domain name. The address is the one that Cloud Run gives.
 - Automatic deployment from GitHub. The repository has no remote yet.
 - A second environment for testing.
 - The Groq limit per minute, and reconnecting within a minute after an interviewer failed. Both are bugs found in the first real call. They are separate changes and must be done before real candidates.

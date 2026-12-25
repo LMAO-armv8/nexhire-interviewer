@@ -4,6 +4,7 @@
 //   npm run deploy -- check   shows whether Google accepts the settings, and changes nothing
 //   npm run deploy -- back    the version before, for both services
 //   npm run deploy -- interviewer  the interviewer on LiveKit Cloud, with its keys. Needs the LiveKit CLI (lk)
+//   npm run deploy -- address  our own web address on Cloudflare, with its key. Needs a login: npx wrangler login
 //   npm run deploy -- keys    puts the keys of .env.interview and .env.hosting into Google Secret Manager
 import { spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
@@ -20,6 +21,7 @@ const ROOT = resolve(import.meta.dirname, '../..')
 /** The engine first: the app calls it. */
 const SERVICES = { 'interview-engine': 'engine.yaml', 'interview-platform': 'app.yaml' }
 
+const WRANGLER = 'wrangler@4.177.0'
 const SUPABASE = 'nyucrppuydwqprhphpox'
 const APP = 'interview-app'
 const ENGINE = 'interview-engine'
@@ -85,7 +87,7 @@ function back() {
 function keys() {
   const typed = parseEnv(readFileSync(join(ROOT, '.env.interview'), 'utf8'))
   const file = join(ROOT, '.env.hosting')
-  if (!parseEnv(readFileSync(file, 'utf8')).INTERNAL_API_SECRET) appendFileSync(file, `INTERNAL_API_SECRET=${randomBytes(32).toString('hex')}\n`)
+  for (const name of ['INTERNAL_API_SECRET', 'FORWARDER_KEY']) if (!parseEnv(readFileSync(file, 'utf8'))[name]) appendFileSync(file, `${name}=${randomBytes(32).toString('hex')}\n`)
   const made = parseEnv(readFileSync(file, 'utf8'))
   const { keys: supabase } = JSON.parse(run('npx', ['supabase', 'projects', 'api-keys', `--remote=${SUPABASE}`, '--reveal', '--output-format=json'], { shell: process.platform === 'win32' }))
   const secrets = {
@@ -96,6 +98,7 @@ function keys() {
     'livekit-api-key': [typed.LIVEKIT_API_KEY, APP],
     'livekit-api-secret': [typed.LIVEKIT_API_SECRET, APP],
     'internal-api-secret': [made.INTERNAL_API_SECRET, APP, ENGINE],
+    'forwarder-key': [made.FORWARDER_KEY, APP],
     'engine-database-url': [made.ENGINE_DATABASE_URL, ENGINE],
     'groq-api-key': [typed.GROQ_API_KEY, ENGINE],
   }
@@ -147,6 +150,16 @@ function interviewer(folder) {
   }
 }
 
+/** The key goes in first: without it the API counts all visitors as one. */
+function address() {
+  const { FORWARDER_KEY } = parseEnv(readFileSync(join(ROOT, '.env.hosting'), 'utf8'))
+  if (!FORWARDER_KEY) throw new Error('No value for FORWARDER_KEY. Run npm run deploy -- keys first')
+  const wrangler = (input, ...args) => run('npx', ['--yes', WRANGLER, ...args, '--config=infra/cloudflare/wrangler.json'], { shell: process.platform === 'win32', input, stdio: ['pipe', 'inherit', 'inherit'] })
+  committed()
+  wrangler(FORWARDER_KEY, 'secret', 'put', 'FORWARDER_KEY')
+  wrangler('', 'deploy')
+}
+
 const folder = mkdtempSync(join(tmpdir(), 'deploy-'))
 try {
   const [command = 'deploy'] = process.argv.slice(2)
@@ -155,8 +168,9 @@ try {
   else if (command === 'check') for (const file of Object.values(SERVICES)) apply(folder, file, 'check', '--dry-run')
   else if (command === 'back') back()
   else if (command === 'keys') keys()
+  else if (command === 'address') address()
   else if (command === 'interviewer') interviewer(folder)
-  else throw new Error('Use: npm run deploy, npm run deploy -- engine, npm run deploy -- check, npm run deploy -- back, npm run deploy -- interviewer or npm run deploy -- keys')
+  else throw new Error('Use: npm run deploy, npm run deploy -- engine, npm run deploy -- check, npm run deploy -- back, npm run deploy -- interviewer, npm run deploy -- address or npm run deploy -- keys')
 } catch (error) {
   console.error(error.message)
   process.exitCode = 1

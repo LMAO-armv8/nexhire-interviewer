@@ -16,7 +16,7 @@ Most candidates speak imperfect English with some Telugu.
 ## Status
 
 Done in our app, tested against a real local Supabase Auth and PostgreSQL:
-78 unit, 174 database, API and call, 26 browser tests. Not yet run on a hosted Supabase project.
+87 unit, 174 database, API and call, 26 browser tests. Not yet run on a hosted Supabase project.
 
 Consent and recording are done in our app (`apps/api/src/interviews`, `apps/web/src/lib/recording`),
 tested in real Chrome against a local storage server. Rules and reasons:
@@ -80,7 +80,8 @@ locally. Google Cloud project `nexhire-518803` has the service accounts `intervi
 `interview-engine`, the image store `interview` and the bucket `nexhire-518803-interviews`. The Supabase
 project `nexhire` (`nyucrppuydwqprhphpox`, Mumbai) has the tables and both logins; its passwords are in
 `.env.hosting`, which git ignores. The web app, API, engine and interviewer (`npm run deploy -- interviewer`) are deployed. `npm run deploy -- keys` stores the
-keys, `npm run deploy` deploys. Emails go through
+keys, `npm run deploy` deploys. The own address `interview.nexhire.space` is a free Cloudflare Worker in
+`infra/cloudflare` that passes requests on to Cloud Run (`npm run deploy -- address`). Emails go through
 Resend, entered in the Supabase dashboard; `supabase config push --remote` sets login rules and email texts.
 The invitation of the first administrator was accepted by Resend on 2026-12-25.
 

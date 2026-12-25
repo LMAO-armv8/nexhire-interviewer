@@ -30,6 +30,8 @@
 - [ ] 5.3 `tools/deploy` with deploying, checking and going back. Verify: a version that stops while starting gets no visitors, and going back works
 - [ ] 5.4 Describe setup, deploying, going back and cost in README, and update CLAUDE.md. Verify: the commands in README are the ones that were run
 
+- [ ] 5.5 Own address through Cloudflare. Verify: login, email links and an upload work on it, and invented visitor addresses do not avoid the limit on either address
+
 ## 6. Whole system
 
 - [ ] 6.1 One interview by hand on the hosted system. Verify: recording plays, score reaches the ranking, withdrawal deletes everything

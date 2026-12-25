@@ -44,7 +44,10 @@ Price: both grow together. That is fine at this size, and splitting them later c
 **7. Settings as files, one small deploy tool.** `infra/cloud-run/*.yaml` hold everything but secrets. `tools/deploy` builds the images with Docker on the owner's computer, stores them in Google's image store and applies the files. Cloud Run moves visitors to a new version only after it has started. The interviewer is deployed with LiveKit's own tool.
 Not chosen: Terraform. It adds a state file and a tool for two services and one bucket. It can be added later.
 
-**8. The address is known before the first deployment** (`SERVICE-PROJECTNUMBER.asia-south1.run.app`), so `WEB_ORIGIN`, the bucket's CORS rule and Supabase's redirect addresses can be set once.
+**8. The address is known before the first deployment** (`SERVICE-PROJECTNUMBER.asia-south1.run.app`), so `WEB_ORIGIN`, the bucket's CORS rule and Supabase's redirect addresses could be set once. Decision 10 replaces it as the address for people.
+
+**10. The own address is a small Cloudflare Worker** (`infra/cloudflare`) that passes requests on to Cloud Run. Cloud Run has no domain mapping in Mumbai. The free plan allows 100,000 requests a day and sets no time limit for a request. Cloud Run then sees Cloudflare as the visitor, so the Worker names the real one and proves itself with a key that only it and the API have. The Cloud Run address stays public, and without the key nothing changes there.
+Not chosen: a Google load balancer (fixed monthly cost), Firebase Hosting (removes our login cookies and stops requests after 60 seconds).
 
 **9. The Dockerfile of the engine moves to `engine/`.** LiveKit builds from the Dockerfile in the root of the given folder, and ours needs `engine/` as its folder.
 

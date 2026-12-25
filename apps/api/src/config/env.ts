@@ -30,6 +30,8 @@ const schema = z.object({
   INTERVIEWER_WAIT_SECONDS: z.coerce.number().int().min(1).default(60),
   /** How long no part may arrive before an unfinished recording counts as over. */
   RECORDING_QUIET_SECONDS: z.coerce.number().int().min(1).default(120),
+  /** Shared with the forwarder of our own domain, infra/cloudflare. Without it nobody can name a visitor's address. */
+  FORWARDER_KEY: optional,
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(1),
 })
 

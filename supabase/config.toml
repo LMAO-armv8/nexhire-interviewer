@@ -55,12 +55,12 @@ content_path = "./supabase/templates/recovery.html"
 project_id = "nyucrppuydwqprhphpox"
 
 [remotes.production.auth]
-site_url = "https://interview-platform-226213254557.asia-south1.run.app"
+site_url = "https://interview.nexhire.space"
 additional_redirect_urls = [
-  "https://interview-platform-226213254557.asia-south1.run.app/candidate/verify-email",
-  "https://interview-platform-226213254557.asia-south1.run.app/candidate/reset-password",
-  "https://interview-platform-226213254557.asia-south1.run.app/admin/reset-password",
-  "https://interview-platform-226213254557.asia-south1.run.app/admin/setup-password",
+  "https://interview.nexhire.space/candidate/verify-email",
+  "https://interview.nexhire.space/candidate/reset-password",
+  "https://interview.nexhire.space/admin/reset-password",
+  "https://interview.nexhire.space/admin/setup-password",
 ]
 
 [remotes.production.auth.rate_limit]

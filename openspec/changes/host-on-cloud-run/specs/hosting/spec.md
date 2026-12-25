@@ -58,11 +58,15 @@ The number of containers of each service SHALL be limited, and the owner SHALL g
 - **THEN** no service starts more containers than its limit
 
 ### Requirement: A limit per visitor counts real visitors
-The API SHALL count its limits per visitor address by the address that Google saw, not by one that the visitor claims.
+The API SHALL count its limits per visitor address by the address that Google saw, or that our own forwarder saw and proved with its key, not by one that the visitor claims.
 
 #### Scenario: Invented address
 - **WHEN** a visitor sends a new invented X-Forwarded-For value with each request
 - **THEN** the limit is reached as if the header had not been sent
+
+#### Scenario: Invented forwarder
+- **WHEN** a visitor names an address in the headers of the forwarder without its key
+- **THEN** the named address is ignored
 
 ### Requirement: A failed deployment changes nothing for visitors
 A new version SHALL receive visitors only after it has started and answered a check. The owner SHALL be able to go back to the version before with one command.
