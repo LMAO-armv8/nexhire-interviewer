@@ -7,7 +7,7 @@
 //   npm run deploy -- keys    puts the keys of .env.interview and .env.hosting into Google Secret Manager
 import { spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseEnv } from 'node:util'
@@ -113,7 +113,10 @@ function keys() {
   }
 }
 
-/** Built here, because LiveKit's own build takes the engine for a Node.js project. The interviewer gets no database login: it talks to the engine. */
+/**
+ * LiveKit builds the image. It takes the engine for a Node.js project because of its package.json, so it gets
+ * only the files the image needs, with the Python project at the top. The interviewer gets no database login: it talks to the engine.
+ */
 function interviewer(folder) {
   const { GROQ_API_KEY, SONIOX_API_KEY, LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET } = parseEnv(readFileSync(join(ROOT, '.env.interview'), 'utf8'))
   const { INTERNAL_API_SECRET } = parseEnv(readFileSync(join(ROOT, '.env.hosting'), 'utf8'))
@@ -128,10 +131,20 @@ function interviewer(folder) {
   if (missing.length) throw new Error(`No value for ${missing.join(', ')}`)
   const file = join(folder, 'interviewer.env')
   writeFileSync(file, lines.map(([name, value]) => `${name}=${value}\n`).join(''), { mode: 0o600 })
-  const command = existsSync(join(ROOT, 'engine/livekit.toml')) ? ['deploy'] : ['create', '--region=ap-south']
-  const image = `interviewer:${committed()}`
-  run('docker', ['build', '--platform=linux/amd64', '--provenance=false', '--target=worker', '-t', image, 'engine'], { stdio: 'inherit' })
-  run('lk', ['agent', ...command, `--image=${image}`, `--secrets-file=${file}`], { cwd: join(ROOT, 'engine'), env: { ...process.env, LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET, LIVEKIT_LEGACY_AUTH: '1' }, stdio: ['ignore', 'inherit', 'inherit'] })
+  committed()
+  const source = join(folder, 'interviewer')
+  const config = join(ROOT, 'engine/livekit.toml')
+  const exists = existsSync(config)
+  const files = ['Dockerfile', '.dockerignore', 'supabase-ca.crt', 'apps/agent/src', 'apps/agent/pyproject.toml', 'apps/agent/uv.lock']
+  for (const name of files) cpSync(join(ROOT, 'engine', name), join(source, name), { recursive: true })
+  for (const name of ['pyproject.toml', 'uv.lock']) cpSync(join(ROOT, 'engine/apps/agent', name), join(source, name))
+  if (exists) cpSync(config, join(source, 'livekit.toml'))
+  try {
+    run('lk', ['agent', ...(exists ? ['deploy'] : ['create', '--region=ap-south']), `--secrets-file=${file}`], { cwd: source, env: { ...process.env, LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET, LIVEKIT_LEGACY_AUTH: '1' }, stdio: ['ignore', 'inherit', 'inherit'] })
+  } finally {
+    // LiveKit names the agent before it builds, so the name is kept even if the build fails.
+    if (!exists && existsSync(join(source, 'livekit.toml'))) cpSync(join(source, 'livekit.toml'), config)
+  }
 }
 
 const folder = mkdtempSync(join(tmpdir(), 'deploy-'))
