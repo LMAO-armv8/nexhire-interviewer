@@ -4,7 +4,7 @@
 
 - [x] 1.1 The owner gives the login access to the Google Cloud project and links billing. Verify: `gcloud projects describe` and the billing check both succeed
 - [ ] 1.2 The owner creates a Supabase project in Mumbai and connects a mail sender. Verify: a registration email reaches an address outside the Supabase team
-- [ ] 1.3 Apply the migrations and create the two database logins. Verify: both logins connect through the session pooler with a checked certificate, and the engine's login cannot read `public`
+- [x] 1.3 Apply the migrations and create the two database logins. Verify: both logins connect through the session pooler with a checked certificate, and the engine's login cannot read `public`
 
 ## 2. Images
 
