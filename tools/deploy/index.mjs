@@ -1,5 +1,6 @@
 // Builds the committed version and puts it on Cloud Run, or goes back to the version before.
 //   npm run deploy            both services
+//   npm run deploy -- engine  only the engine
 //   npm run deploy -- check   shows whether Google accepts the settings, and changes nothing
 //   npm run deploy -- back    the version before, for both services
 //   npm run deploy -- keys    puts the keys of .env.interview and .env.hosting into Google Secret Manager
@@ -38,24 +39,27 @@ function apply(folder, file, version, ...flags) {
   inRegion('services', 'replace', join(folder, file), ...flags)
 }
 
-function build(version) {
+function build(folder, version) {
   if (run('git', ['status', '--porcelain'])) throw new Error('Commit your changes first: a version is a commit')
+  // The login to the image store lasts an hour and stays out of the owner's Docker settings.
+  const store = ['--config', join(folder, 'docker')]
+  run('docker', [...store, 'login', '--username=oauth2accesstoken', '--password-stdin', IMAGES.split('/')[0]], { input: gcloud('auth', 'print-access-token'), stdio: ['pipe', 'ignore', 'inherit'] })
   for (const [name, context, target] of [['engine', 'engine', 'api'], ['api', '.', 'api'], ['web', '.', 'web']]) {
     console.log(`Building ${name}`)
     run('docker', ['build', '--platform=linux/amd64', '--provenance=false', '--target', target, '-t', `${IMAGES}/${name}:${version}`, context], { stdio: 'inherit' })
-    run('docker', ['push', '--quiet', `${IMAGES}/${name}:${version}`])
+    run('docker', [...store, 'push', '--quiet', `${IMAGES}/${name}:${version}`])
   }
 }
 
 /** Cloud Run moves visitors only when the new version has started, so a failure leaves them where they are. */
-function deploy(folder) {
+function deploy(folder, services) {
   const version = run('git', ['rev-parse', '--short=12', 'HEAD'])
-  build(version)
-  for (const [service, file] of Object.entries(SERVICES)) {
+  build(folder, version)
+  for (const service of services) {
     console.log(`Deploying ${service}`)
-    apply(folder, file, version)
+    apply(folder, SERVICES[service], version)
+    console.log(`Version ${version} is live: https://${service}-${NUMBER}.${REGION}.run.app`)
   }
-  console.log(`Version ${version} is live: https://interview-platform-${NUMBER}.${REGION}.run.app`)
 }
 
 function back() {
@@ -107,11 +111,12 @@ function keys() {
 const folder = mkdtempSync(join(tmpdir(), 'deploy-'))
 try {
   const [command = 'deploy'] = process.argv.slice(2)
-  if (command === 'deploy') deploy(folder)
+  if (command === 'deploy') deploy(folder, Object.keys(SERVICES))
+  else if (command === 'engine') deploy(folder, ['interview-engine'])
   else if (command === 'check') for (const file of Object.values(SERVICES)) apply(folder, file, 'check', '--dry-run')
   else if (command === 'back') back()
   else if (command === 'keys') keys()
-  else throw new Error('Use: npm run deploy, npm run deploy -- check, npm run deploy -- back or npm run deploy -- keys')
+  else throw new Error('Use: npm run deploy, npm run deploy -- engine, npm run deploy -- check, npm run deploy -- back or npm run deploy -- keys')
 } catch (error) {
   console.error(error.message)
   process.exitCode = 1
