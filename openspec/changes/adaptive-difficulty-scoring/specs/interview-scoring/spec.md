@@ -60,8 +60,15 @@ If any answered question cannot be scored, the session SHALL be marked as an err
 The assessment SHALL NOT use fluency, grammar, accent or answer length.
 
 #### Scenario: Low fluency
-- **WHEN** two interviews have equal answer scores and different fluency reports
+- **WHEN** two interviews have equal answer scores and different fluency
 - **THEN** their assessments are equal
+
+### Requirement: The score comes soon
+Scoring SHALL start when the interview ends, and SHALL ask the model only once for each answer. It SHALL NOT wait for a summary, a language report or model answers.
+
+#### Scenario: Six answers
+- **WHEN** an interview with six answers is scored
+- **THEN** the model gets six requests, and the score is stored after the last one
 
 ### Requirement: The assessment never decides
 The assessment SHALL NOT contain a pass, fail, reject or hire decision.

@@ -28,7 +28,7 @@ See proposal.md for the motivation. What shapes the approach today:
 
 **5. A separate live agent class.** `LeveledInterviewer` has only `submit_answer`, `request_clarification` and `end_interview`. LiveKit collects tools per class, so leaving out the skip and round tools is a guarantee, not a prompt request. Level rules are pure functions in a new `live/leveling.py`, without LiveKit imports.
 
-**6. Points use the score made after the call.** The live judgment only chooses the next level. The larger model scores each answer later against the rubric of the level asked. A candidate who talks the live model into "strong" gets harder questions, not points.
+**6. Points use the score made after the call.** The live judgment only chooses the next level. The larger model scores each answer later against the rubric of the level asked. A candidate who talks the live model into "strong" gets harder questions, not points. The language report, the summary and the model answers of practice mode are left out, because nobody reads them and they more than doubled the number of requests.
 
 **7. Score formula.** For `n` questions the maximum is the sum of `min(i, 4)` for `i` from 1 to `n`, for example 18 for 6 questions. It is the same for everyone with the same list. Dividing by the levels actually asked was rejected, because staying at basic could then score 100.
 

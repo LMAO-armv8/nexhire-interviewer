@@ -27,7 +27,6 @@ from deepinterview_agent.shared_models import (
     CompetencyScore,
     InterviewContext,
     LanguageMode,
-    LanguageReport,
     PrepRequest,
     ScoreRequest,
 )
@@ -53,7 +52,6 @@ class PlannerLLM(MockLLM):
     def __init__(self, broken: tuple[str, ...] = (), answer_scores: list | None = None) -> None:
         self.broken = broken
         self.answer_scores = answer_scores
-        self.fluency = 0.5
         self.prompts: list[str] = []
 
     async def complete_json(self, *, system, user, schema):
@@ -79,9 +77,6 @@ class PlannerLLM(MockLLM):
             if score is None:
                 raise RuntimeError("provider exploded")
             return CompetencyScore(competency="x", score=score, evidence="why", level="weak")
-        if schema is LanguageReport:
-            report = await super().complete_json(system=system, user=user, schema=schema)
-            return report.model_copy(update={"fluency_score": self.fluency})
         return await super().complete_json(system=system, user=user, schema=schema)
 
 
@@ -355,17 +350,25 @@ def test_a_question_that_cannot_be_scored_is_an_error_and_can_be_retried() -> No
     assert (view.status, view.scorecard) == ("complete", card)
 
 
-def test_fluency_does_not_change_the_assessment() -> None:
-    results = []
-    for fluency in (0.5, 5.0):
-        llm = PlannerLLM(answer_scores=[4.0] * 6)
-        llm.fluency = fluency
-        deps, ud = prepare(llm)
-        finish_and_save(deps, ud)
-        card = asyncio.run(run_score(ScoreRequest(session_id=ud.session_id), deps))
-        assert card.language_report.fluency_score == fluency
-        results.append(card.assessment)
-    assert results[0] == results[1]
+def test_scoring_asks_the_model_once_for_each_answer_and_for_nothing_else() -> None:
+    """More requests reach the model's limit, and the recruiter waits. None is about language."""
+    asked = []
+
+    class Counting(PlannerLLM):
+        async def complete_json(self, *, system, user, schema):
+            asked.append(schema)
+            return await super().complete_json(system=system, user=user, schema=schema)
+
+        async def complete_text(self, *, system, user):
+            asked.append(str)
+            return await super().complete_text(system=system, user=user)
+
+    deps, ud = prepare(Counting(answer_scores=[4.0] * 6))
+    finish_and_save(deps, ud)
+    asked.clear()
+    card = asyncio.run(run_score(ScoreRequest(session_id=ud.session_id), deps))
+    assert card.assessment is not None
+    assert asked == [CompetencyScore] * 6
 
 
 def test_scoring_prompt_uses_the_asked_level_and_ignores_requests_in_the_answer() -> None:

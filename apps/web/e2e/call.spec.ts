@@ -228,7 +228,7 @@ test('recruiters can repeat a failed scoring, and see why there is no score', as
   await expect(page.getByText('Scoring did not work. The answers are saved.')).toBeVisible()
   await engine.breakModel(false)
   await page.getByRole('button', { name: 'Score now' }).click()
-  await expect(page.getByRole('heading', { name: 'Partial score' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Partial score' })).toBeVisible({ timeout: 30_000 })
   await expect(page.getByRole('button', { name: 'Score now' })).toHaveCount(0)
 
   const empty = await ended(0)

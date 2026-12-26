@@ -280,20 +280,36 @@ async def _run_score_locked(req: ScoreRequest, deps: Deps) -> ScoreCard:
             if verified is not None:
                 comp_scores = verified
 
-        with start_span("post.coach"):
-            lang_report = await _guarded(coach(ctx, deps), label="coach", timeout=timeout)
-        if lang_report is None:
-            lang_report = _fallback_language_report()
-
-        with start_span("post.report"):
-            scorecard = await _guarded(
-                generate_report(ctx, comp_scores, lang_report, deps),
-                label="generate_report",
-                timeout=timeout,
+        if assessment is not None:
+            # The score is ready. Nobody reads a language report, a summary or model answers
+            # here, and writing them kept recruiters waiting for the model's limit.
+            scorecard = ScoreCard(
+                overall_score=_overall_score(comp_scores),
+                competency_scores=comp_scores,
+                strengths=[],
+                weaknesses=[],
+                weak_competencies=_weak_competencies(comp_scores),
+                model_answers=[],
+                next_steps=[],
+                language_report=_fallback_language_report(),
+                summary="",
+                coverage_pct=_coverage_pct(ctx),
+                assessment=assessment,
             )
-        if scorecard is None:
-            scorecard = _degraded_scorecard(ctx, comp_scores, lang_report)
-        scorecard = scorecard.model_copy(update={"assessment": assessment})
+        else:
+            with start_span("post.coach"):
+                lang_report = await _guarded(coach(ctx, deps), label="coach", timeout=timeout)
+            if lang_report is None:
+                lang_report = _fallback_language_report()
+
+            with start_span("post.report"):
+                scorecard = await _guarded(
+                    generate_report(ctx, comp_scores, lang_report, deps),
+                    label="generate_report",
+                    timeout=timeout,
+                )
+            if scorecard is None:
+                scorecard = _degraded_scorecard(ctx, comp_scores, lang_report)
 
         await deps.repo.save_scorecard(req.session_id, scorecard)
         await deps.repo.update_status(req.session_id, "complete")
