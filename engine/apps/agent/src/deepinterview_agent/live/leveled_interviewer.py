@@ -7,6 +7,7 @@ there must be no tool that skips a question or changes the round.
 
 from __future__ import annotations
 
+import re
 from typing import NoReturn
 
 from livekit.agents import Agent, RunContext, StopResponse, function_tool
@@ -39,6 +40,18 @@ _NO_SPEECH = (
     "submit_answer with judgment weak and no_answer=true."
 )
 
+# A request to hear the question again, as candidates say it. The small live model sometimes
+# takes one for an answer, so submit_answer checks it too.
+_ASKS_AGAIN = re.compile(
+    r"\b(can|could|will|would) you\b.*\b(repeat|again|once more)\b"
+    r"|\b(please|pls|kindly) (repeat|say (it|that) again)\b"
+    r"|\brepeat\b.*\b(question|please)\b"
+    r"|\bquestion (again|once more)\b"
+    r"|^(sorry|pardon|repeat|again|come again|once more|say (it|that) again)\W*$",
+    re.IGNORECASE,
+)
+_ASKS_AGAIN_MAX_WORDS = 20
+
 _RULES = """\
 Ask this one question and listen to the full answer. If the answer is unclear or stops \
 early, ask at most one short follow-up that gives no hints. When the candidate has \
@@ -47,7 +60,9 @@ that question in the same meaning. Never add, skip or change questions.
 
 This is a conversation, so the candidate can also speak to you. Reply to that first, in one \
 or two short sentences, and then let them answer:
-- They ask to hear the question or a part of it again: say exactly that part again.
+- They ask to hear the question again, or did not hear it: call repeat_question. They may \
+count differently from you, so do this for any number they name, such as "the second question".
+- They ask only for one part of the question again: say exactly that part again.
 - They do not understand the question or a word in it: say the question in simpler words.
 - They need time to think: tell them to take their time.
 - They ask how the interview works: tell them what you know from here.
@@ -181,6 +196,17 @@ def first_agent(ud: InterviewUserdata) -> Introduction | LeveledInterviewer:
     return Introduction(ud) if ud.introducing else LeveledInterviewer(ud)
 
 
+def _asks_again(ud: InterviewUserdata) -> bool:
+    """Whether the last thing the candidate said only asks to hear the question again."""
+    last = ud.transcript[-1] if ud.transcript else {}
+    said = (last.get("text") or "").strip()
+    return (
+        last.get("role") == "user"
+        and len(said.split()) <= _ASKS_AGAIN_MAX_WORDS
+        and _ASKS_AGAIN.search(said) is not None
+    )
+
+
 class LeveledInterviewer(_CallAgent):
     def __init__(self, userdata: InterviewUserdata, *, chat_ctx: ChatContext | None = None) -> None:
         super().__init__(
@@ -214,6 +240,20 @@ class LeveledInterviewer(_CallAgent):
             )
         )
 
+    def _repeat(self) -> NoReturn:
+        """Say the open question word for word. The model adds nothing and cannot change it."""
+        self.session.say(f"Of course. {_question_text(self.session.userdata)}")
+        raise StopResponse
+
+    @function_tool
+    async def repeat_question(self, context: RunContext[InterviewUserdata]) -> str:
+        """Say the current question again, word for word.
+
+        Call this whenever the candidate asks to repeat the question or did not hear it,
+        whatever number they give the question.
+        """
+        self._repeat()
+
     @function_tool
     async def submit_answer(
         self,
@@ -231,6 +271,8 @@ class LeveledInterviewer(_CallAgent):
             no_answer: true only if the candidate was asked again and has no answer.
         """
         ud = context.userdata
+        if _asks_again(ud):
+            self._repeat()
         outcome = leveling.submit_answer(ud, judgment, no_answer=no_answer)
         if outcome == "no_speech":
             return _NO_SPEECH

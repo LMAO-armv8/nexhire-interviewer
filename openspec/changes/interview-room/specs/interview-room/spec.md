@@ -38,6 +38,14 @@ The interviewer SHALL say that it is an AI, what the interview is about and how 
 ### Requirement: The candidate can ask back
 The interviewer SHALL answer when the candidate asks to repeat a part, to say it in simpler words, for time, or how the interview works. It SHALL NOT help with the answer. Such a remark SHALL NOT count as the answer.
 
+#### Scenario: Question again
+- **WHEN** the candidate asks to repeat the question, also with a number that differs from the interviewer's count
+- **THEN** the interviewer says the open question again word for word, and nothing is stored as an answer
+
+#### Scenario: Pause for thought
+- **WHEN** the candidate pauses for a second in the middle of an answer
+- **THEN** the interviewer keeps listening
+
 #### Scenario: Second part again
 - **WHEN** the candidate asks to repeat the second part of the question
 - **THEN** the interviewer says that part again and waits

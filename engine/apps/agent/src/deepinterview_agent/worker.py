@@ -40,7 +40,7 @@ from .live.guard import SessionGuard
 from .live.guard import wrap_up_line as guard_wrap_up_line
 from .live.interviewer import Interviewer
 from .live.leveled_interviewer import WRAP_UP_LINE, first_agent
-from .live.leveling import is_leveled, recover_answers
+from .live.leveling import is_leveled, recover_answers, skills
 from .live.state import InterviewUserdata
 from .shared_models import InterviewContext, RoomMetadata, ScoreRequest
 
@@ -218,7 +218,7 @@ def _local_whisper_stt(settings, language: str, mixed: bool, vad=None):
     )
 
 
-def build_stt(settings, language="en", mixed=False, vad=None):
+def build_stt(settings, language="en", mixed=False, vad=None, terms=None):
     lang = _stt_lang(language, mixed)
     # Local path: no key, a base URL instead. Checked before the cloud branches
     # so an explicit local selection is never overridden.
@@ -241,7 +241,16 @@ def build_stt(settings, language="en", mixed=False, vad=None):
         hints = [h.strip() for h in settings.stt_language_hints.split(",") if h.strip()]
         return soniox.STT(
             api_key=settings.soniox_api_key,
-            params=soniox.STTOptions(language_hints=hints or None),
+            params=soniox.STTOptions(
+                language_hints=hints or None,
+                # Technical words are often misheard when nothing announces them.
+                context=soniox.ContextObject(
+                    general=[soniox.ContextGeneralItem(key="topic", value="Job interview")],
+                    terms=terms,
+                )
+                if terms
+                else None,
+            ),
         )
     log.warning("build_stt: no configured STT provider/key; using Deepgram default")
     return _deepgram_stt(lang, model)
@@ -532,12 +541,16 @@ def build_turn_handling(language: str = "en", *, leveled: bool = False) -> dict:
     * For languages the model can't judge (e.g. Vietnamese): stretch the
       silence endpointing window instead (1.2s min / 4s max) so natural
       pauses don't end the candidate's turn mid-sentence.
+    * A leveled interview waits longer before an answer counts as finished. Candidates who
+      search for words in a second language pause within a sentence, and the default of
+      0.5s can submit half an answer.
     * A leveled interview asks the model only when the candidate has finished. Asking
       ahead at every pause multiplies the requests, and Groq limits them per minute.
     """
     handling: dict = {"interruption": {"min_words": 3}}
     if leveled:
         handling["preemptive_generation"] = {"enabled": False}
+        handling["endpointing"] = {"min_delay": 1.5, "max_delay": 5.0}
     if language in _EOU_MODEL_LANGS:
         try:
             from livekit.plugins.turn_detector.multilingual import (
@@ -548,7 +561,7 @@ def build_turn_handling(language: str = "en", *, leveled: bool = False) -> dict:
             return handling
         except Exception:  # noqa: BLE001 - optional model; fall through to endpointing
             log.warning("build_turn_handling: turn-detector unavailable; using endpointing")
-    handling["endpointing"] = {"min_delay": 1.2, "max_delay": 4.0}
+    handling.setdefault("endpointing", {"min_delay": 1.2, "max_delay": 4.0})
     return handling
 
 
@@ -861,7 +874,13 @@ async def entrypoint(ctx: JobContext) -> None:
     conn_options = build_conn_options(settings, leveled=leveled)
     session: AgentSession[InterviewUserdata] = AgentSession(
         userdata=userdata,
-        stt=build_stt(settings, lang_mode.primary, lang_mode.mixed, vad=vad),
+        stt=build_stt(
+            settings,
+            lang_mode.primary,
+            lang_mode.mixed,
+            vad=vad,
+            terms=skills(interview_ctx.plan) if leveled else None,
+        ),
         llm=build_llm(settings),
         tts=build_tts(settings, lang_mode.primary),
         vad=vad,

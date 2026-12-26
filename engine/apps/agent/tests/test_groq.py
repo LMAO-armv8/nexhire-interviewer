@@ -74,6 +74,10 @@ def test_mixed_english_and_telugu() -> None:
     stt = worker.build_stt(s, "en", mixed=True)
     assert isinstance(stt, soniox.STT)
     assert stt._params.language_hints == ["en", "te"]
+    assert stt._params.context is None
+    assert worker.build_stt(s, "en", terms=["Python", "SQL"])._params.context.terms == ["Python", "SQL"]
+    # Pauses for thought do not end an answer.
+    assert worker.build_turn_handling("en", leveled=True)["endpointing"] == {"min_delay": 1.5, "max_delay": 5.0}
 
     def ud(mixed: bool):
         return SimpleNamespace(ctx=SimpleNamespace(plan=SimpleNamespace(language_mode=SimpleNamespace(primary="en", mixed=mixed))))

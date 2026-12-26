@@ -16,6 +16,7 @@ from deepinterview_agent.live.leveled_interviewer import (
     GOODBYE_LINE,
     WRAP_UP_LINE,
     LeveledInterviewer,
+    _asks_again,
     build_instructions,
     first_agent,
 )
@@ -171,9 +172,55 @@ def test_one_tool_call_stores_the_spoken_answer_and_returns_the_next_question() 
     assert len(model.requests) == 3
     # No tool can skip a question or change the round.
     assert {frozenset(names) for _, names in model.requests} == {
-        frozenset({"submit_answer", "end_interview"})
+        frozenset({"submit_answer", "repeat_question", "end_interview"})
     }
     assert f"Current question to ask: {expected}" in model.requests[-1][0]
+
+
+@pytest.mark.parametrize("tool", [("repeat_question", {}), ("submit_answer", {"judgment": "weak"})])
+def test_the_question_is_said_again_word_for_word(tool) -> None:
+    """Also when the model takes the request for an answer."""
+    ud = prepare()
+    question = ud.ctx.plan.questions[0].text["en"]
+    model = ScriptedLLM(["Hello. The first question.", tool, ("submit_answer", {"judgment": "strong"}), "Next."])
+
+    async def run():
+        async with AgentSession(llm=model, userdata=ud) as session:
+            wire_transcript_capture(session, ud)
+            await session.start(LeveledInterviewer(ud))
+            while session.current_speech:
+                await session.current_speech
+            await session.run(user_input="Can you repeat second question please?")
+            while session.current_speech:
+                await session.current_speech
+            assert ud.transcript[-1]["text"] == f"Of course. {question}"
+            assert (ud.ctx.cursor, ud.ctx.answers) == (0, [])
+            assert len(model.requests) == 2, "saying it again needs no second request"
+            await session.run(user_input="A loop can repeat code again and again.")
+
+    asyncio.run(asyncio.wait_for(run(), timeout=30))
+    assert ud.ctx.cursor == 1, "an answer is still taken"
+
+
+@pytest.mark.parametrize(
+    ("said", "expected"),
+    [
+        ("Can you repeat the second question please?", True),
+        ("Sorry, I did not hear that properly, could you say it again?", True),
+        ("Please repeat", True),
+        ("Repeat the question.", True),
+        ("Pardon?", True),
+        ("Second question once more", True),
+        ("A decorator can repeat a call when it fails.", False),
+        ("I repeat the test until it passes.", False),
+        ("You can use a loop, then check the list again.", False),
+        ("Could you repeat it? " + "First I look at the query plan. " * 4, False),
+    ],
+)
+def test_requests_to_repeat_are_told_from_answers(said, expected) -> None:
+    ud = prepare()
+    ud.transcript = [{"role": "user", "text": said, "question_id": "q1"}]
+    assert _asks_again(ud) is expected
 
 
 def test_silence_is_reported_to_the_model() -> None:
