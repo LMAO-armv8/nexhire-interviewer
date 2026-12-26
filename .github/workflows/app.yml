@@ -58,7 +58,9 @@ jobs:
         working-directory: engine/apps/agent
         run: |
           uv sync --frozen --extra livekit --extra gemini --extra openai --extra supabase --extra postgres --extra tavily
-          uv run --no-sync python -m deepinterview_agent.worker download-files
+          # Once this crashed on GitHub's computer before any test ran, so it gets a second try.
+          uv run --no-sync python -m deepinterview_agent.worker download-files ||
+            uv run --no-sync python -m deepinterview_agent.worker download-files
       - run: npm run build
       # The same PostgreSQL as on Windows. The one on GitHub's computers is older than the live database.
       - name: Install PostgreSQL
