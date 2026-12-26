@@ -1,8 +1,10 @@
 import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import { expect, type Page, test } from '@playwright/test'
-import { env, NEW_PASSWORD, PASSWORD, uniqueEmail } from '../../api/test/support/helpers.js'
-import { accessible, mailLink, register, shot, signIn, verified } from './support.js'
+import { assessment } from '../../api/test/support/assessment.js'
+import { admin, env, NEW_PASSWORD, PASSWORD, uniqueEmail } from '../../api/test/support/helpers.js'
+import { addApplicants, JOB, newOrganization, newRecruiter, setUpStaff } from '../../api/test/support/interviews.js'
+import { accessible, mailLink, pageFor, register, shot, signIn, verified } from './support.js'
 
 const root = resolve(import.meta.dirname, '../../..')
 async function setPassword(page: Page, path: string, password = PASSWORD) {
@@ -140,6 +142,53 @@ test('admin: first admin, organization, recruiter, disable and enable', async ({
   await expect(page.getByText('Ravi Recruiter is now active.')).toBeVisible()
   await signIn(other, 'admin', recruiter)
   await expect(other).toHaveURL(/\/admin\/dashboard$/)
+})
+
+test('platform admins see the interviews of all organizations, recruiters do not', async ({ page, browser }) => {
+  const boss = await setUpStaff()
+  const orgs = await Promise.all(['Acme', 'Globex'].map((name) => newOrganization(boss, name)))
+  const people = [[{ name: 'Asha Scored', interview: 'COMPLETED', result: assessment }, { name: 'Bala Pending', interview: 'PENDING' }], [{ name: 'Chitra Running', interview: 'IN_PROGRESS' }, { name: 'Deepa Applied' }]]
+  for (const [n, org] of orgs.entries()) {
+    const { rows } = await admin.query('insert into public.jobs (organization_id, title, description, skills, questions_per_skill) values ($1, $2, $3, $4, $5) returning id', [org, JOB.title, JOB.description, JOB.skills, JOB.questionsPerSkill])
+    await addApplicants(rows[0].id, org, people[n]!)
+  }
+  await signIn(page, 'admin', boss.email)
+  await page.getByRole('link', { name: 'See the interviews of all organizations' }).click()
+  const table = page.getByRole('region', { name: 'Interviews table' })
+  for (const name of ['Asha Scored', 'Bala Pending', 'Chitra Running']) await expect(table.getByText(name)).toBeVisible()
+  await expect(table.getByText('Deepa Applied')).toHaveCount(0)
+  await expect(page.getByRole('row', { name: /^Globex/ }).last()).toContainText('1010')
+  await accessible(page)
+  await shot(page, 'platform-interviews')
+
+  await page.getByRole('button', { name: 'No interview yet (1)' }).click()
+  await expect(table.getByRole('row', { name: /Deepa Applied.*Applied, not approved/ })).toBeVisible()
+  await page.getByRole('button', { name: 'All interviews (3)' }).click()
+  await page.getByLabel('Organization', { exact: true }).selectOption(orgs[0]!)
+  await page.getByLabel('Status').selectOption('COMPLETED')
+  await page.getByRole('button', { name: 'Search' }).click()
+  await expect(page.getByRole('button', { name: 'All interviews (1)' })).toBeVisible()
+  await expect(table.getByText('Bala Pending')).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Points of Asha Scored' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText(`${assessment.score} of 100`)).toBeVisible()
+  await expect(dialog.getByText(assessment.questions[0]!.evidence)).toHaveCount(0)
+  await accessible(page)
+  await shot(page, 'platform-interview-points')
+  await page.getByRole('button', { name: 'Close' }).click()
+  await page.getByRole('button', { name: 'Clear' }).click()
+  await expect(page.getByRole('button', { name: 'All interviews (3)' })).toBeVisible()
+  await page.setViewportSize({ width: 360, height: 740 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await shot(page, 'platform-interviews-mobile')
+
+  const recruiter = await newRecruiter(boss, orgs[0]!)
+  const other = await pageFor(browser, recruiter.client, '/admin/dashboard')
+  await expect(other.getByRole('heading', { name: 'Welcome, Ravi Recruiter' })).toBeVisible()
+  await expect(other.getByRole('link', { name: 'See the interviews of all organizations' })).toHaveCount(0)
+  await other.goto('/admin/interviews')
+  await expect(other).toHaveURL(/\/admin\/login\?reason=portal$/)
 })
 
 test('there are no staff registration pages, and security headers are set', async ({ page, request }) => {

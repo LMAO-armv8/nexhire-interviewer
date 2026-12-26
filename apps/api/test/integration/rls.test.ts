@@ -266,6 +266,28 @@ describe('Privileged database functions', () => {
   })
 })
 
+describe('Overview for platform admins', () => {
+  const FUNCTIONS = ['select * from app_private.platform_interviews($1)', `select * from app_private.open_platform_result($1, gen_random_uuid(), null)`]
+
+  it.each(['recA', 'recB', 'alice', 'gone', 'recOff'])('refuses %s', async (name) => {
+    for (const sql of FUNCTIONS) await expect(admin.query(sql, [people[name]!.id])).rejects.toThrow('NOT_PLATFORM_ADMIN')
+  })
+  it('refuses organization admins, disabled platform admins and unknown accounts', async () => {
+    await person('chief', 'RECRUITER')
+    await admin.query(`insert into public.organization_members (organization_id, user_id, organization_role) values ($1, $2, 'ORG_ADMIN')`, [orgs.A, people.chief!.id])
+    await person('rootOff', 'PLATFORM_ADMIN', 'DISABLED')
+    for (const id of [people.chief!.id, people.rootOff!.id, randomUUID(), null]) for (const sql of FUNCTIONS) await expect(admin.query(sql, [id])).rejects.toThrow('NOT_PLATFORM_ADMIN')
+  })
+  it('signed-in users cannot call it, not even with the id of a platform admin', async () => {
+    for (const name of ['recA', 'alice', 'root', null]) for (const sql of FUNCTIONS) await expect(as(name, sql, [people.root!.id])).rejects.toThrow('permission denied')
+  })
+  it('lists interviews of all organizations, and opens no table to platform admins', async () => {
+    const { rows } = await admin.query('select interview_id, organization_id from app_private.platform_interviews($1)', [people.root!.id])
+    expect(rows).toEqual(expect.arrayContaining([{ interview_id: interviews.goneA, organization_id: orgs.A }, { interview_id: interviews.bobB, organization_id: orgs.B }, { interview_id: interviews.bobS, organization_id: orgs.S }]))
+    for (const t of ['interviews', 'applications', 'interview_results', 'interview_recordings', 'interview_consents']) expect((await as('root', `select 1 from public.${t}`)).rowCount).toBe(0)
+  })
+})
+
 describe('RLS: interviews without a job', () => {
   const open = async (who: string, state: { paid?: boolean; scored?: boolean; withdrawn?: boolean } = {}): Promise<string> => {
     const id = randomUUID()

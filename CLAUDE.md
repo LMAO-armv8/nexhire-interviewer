@@ -43,6 +43,10 @@ organizations see the scored result in "Talent" and set their own status. Tested
 messages were refused (401). The owner replaced the webhook secret and it is live since then; no message has arrived with it yet. Before selling: check that, live keys, and a lawyer's review of the texts, the refund rule and of charging candidates.
 The payment page has to be loaded fully, never through `<Link>`, because only it may load Razorpay's script.
 
+Platform admins see all interviews of all organizations, read-only, at `/admin/interviews` (`apps/api/src/platform/platform-interviews.*`), without
+phone, resume, recording, answers and the AI's reasons. Rules and reasons: `openspec/changes/platform-interview-overview`. Not yet done: a
+lawyer's answer whether the consent texts must name platform admins.
+
 The live interview is connected (`apps/api/src/live`, `packages/engine-client`,
 `apps/web/src/lib/call`). After consent the page has the questions prepared, then joins the LiveKit
 call. The engine keeps its sessions in our database, in the schema `engine` with its own login, and a

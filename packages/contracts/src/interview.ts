@@ -1,6 +1,7 @@
 import type { ConsentText } from './consent.js'
 
-export type InterviewStatus = 'PENDING' | 'IN_PROGRESS' | 'COMPLETED' | 'WITHDRAWN'
+export const INTERVIEW_STATUSES = ['PENDING', 'IN_PROGRESS', 'COMPLETED', 'WITHDRAWN'] as const
+export type InterviewStatus = (typeof INTERVIEW_STATUSES)[number]
 
 export interface Interview {
   id: string

@@ -155,7 +155,7 @@ describe('AC7-8: provisioning', () => {
 })
 
 describe('AC9: admin APIs are closed to others', () => {
-  const routes = [['GET', '/admin/profile'], ['GET', '/platform/users'], ['GET', '/platform/organizations'], ['POST', '/platform/organizations'], ['PATCH', `/platform/users/${crypto.randomUUID()}/status`]] as const
+  const routes = [['GET', '/admin/profile'], ['GET', '/platform/users'], ['GET', '/platform/organizations'], ['GET', '/platform/interviews'], ['POST', `/platform/interviews/${crypto.randomUUID()}/result/open`], ['POST', '/platform/organizations'], ['PATCH', `/platform/users/${crypto.randomUUID()}/status`]] as const
   it.each(routes)('%s %s', async (method, path) => {
     const { client } = await newCandidate()
     expect((await new Client().send(method, path, method === 'GET' ? undefined : {})).status).toBe(401)

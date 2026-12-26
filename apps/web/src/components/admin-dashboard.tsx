@@ -90,6 +90,10 @@ function Platform({ selfId, onAuthError }: { selfId: string; onAuthError: (e: un
       {error && <Alert variant="destructive" className="flex flex-wrap items-center justify-between gap-3">{error}<Button variant="outline" size="sm" onClick={load}>Try again</Button></Alert>}
       {notice && <Alert>{notice}</Alert>}
       <Card>
+        <CardHeader><CardTitle>Interviews</CardTitle></CardHeader>
+        <CardContent><p><TextLink href="/admin/interviews">See the interviews of all organizations</TextLink>, with their status and score.</p></CardContent>
+      </Card>
+      <Card>
         <CardHeader>
           <CardTitle>Users</CardTitle>
           <div className="flex flex-wrap gap-2">
