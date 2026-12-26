@@ -777,6 +777,21 @@ def _wire_call_end(ctx: JobContext, session: AgentSession, ud: InterviewUserdata
             ctx.shutdown("fault")
 
 
+async def _room_is_gone(ctx: JobContext) -> bool:
+    """Ask LiveKit itself, because its message about a closed room can be missing.
+
+    Nobody can go on in a closed room, so the interview is over and is scored.
+    """
+    from livekit import api
+
+    try:
+        found = await ctx.api.room.list_rooms(api.ListRoomsRequest(names=[ctx.room.name]))
+    except Exception:
+        log.exception("worker: could not ask for room %s", ctx.room.name)
+        return False
+    return not found.rooms
+
+
 def _wire_return(ctx: JobContext, session: AgentSession) -> None:
     """Ask the open question again when the candidate comes back."""
     away = False
@@ -1009,7 +1024,12 @@ async def entrypoint(ctx: JobContext) -> None:
 
         # After a fault another worker may continue at the open question, so keep
         # the answer open and do not score.
-        final = not leveled or userdata.ended or state.is_complete(userdata)
+        final = (
+            not leveled
+            or userdata.ended
+            or state.is_complete(userdata)
+            or await _room_is_gone(ctx)
+        )
 
         # Recover answers the save_answer tool never committed (model forgot to
         # call it, or the candidate hung up mid-question) from the verbatim

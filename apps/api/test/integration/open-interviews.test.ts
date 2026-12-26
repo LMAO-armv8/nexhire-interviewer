@@ -213,7 +213,7 @@ describe('Paying', () => {
   it('a refund closes an interview that has not started and deletes its resume', async () => {
     const who = await newCandidate()
     const { id, paymentId } = await paidOpen(who.client)
-    expect(await deliver(await refundAtRazorpay(paymentId, 100))).toBe(200)
+    expect(await deliver(await refundAtRazorpay(paymentId, 50))).toBe(200)
     expect(await statusOf(id)).toBe('PENDING')
     expect(await deliver(await refundAtRazorpay(paymentId))).toBe(200)
     expect(await statusOf(id)).toBe('WITHDRAWN')

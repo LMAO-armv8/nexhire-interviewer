@@ -355,6 +355,11 @@ class _FakeJobContext:
         self.proc = SimpleNamespace(userdata={})
         self.shutdown_callbacks: list[Callable[[], Any]] = []
         self.left: list[str] = []
+        self.open_rooms = [room.name]
+        self.api = SimpleNamespace(room=self)
+
+    async def list_rooms(self, request: Any) -> Any:
+        return SimpleNamespace(rooms=[n for n in self.open_rooms if n in request.names])
 
     async def connect(self) -> None:
         return None
@@ -543,7 +548,7 @@ def test_a_leveled_call_waits_for_the_candidate_and_leaves_no_copy_at_livekit(
     assert practice["record"] is False
 
 
-@pytest.mark.parametrize("ending", ["goodbye", "last answer", "room closed", "fault"])
+@pytest.mark.parametrize("ending", ["goodbye", "last answer", "room closed", "closed without a message", "fault"])
 def test_only_a_leveled_call_that_is_over_is_scored(
     monkeypatch: pytest.MonkeyPatch, ending: str
 ) -> None:
@@ -563,11 +568,13 @@ def test_only_a_leveled_call_that_is_over_is_scored(
         drive.job.room.emit("disconnected", rtc.DisconnectReason.ROOM_CLOSED)
     else:
         drive.job.room.emit("disconnected", rtc.DisconnectReason.SIGNAL_CLOSE)
+        if ending == "closed without a message":
+            drive.job.open_rooms.clear()
     drive.session.emit("close", None)
     asyncio.run(drive.shutdown())
 
     over = ending != "fault"
-    assert drive.job.left == (["room closed"] if over else ["fault"])
+    assert drive.job.left == (["fault"] if ending in ("closed without a message", "fault") else ["room closed"])
     assert any(u.endswith("/api/score") for u in drive.http.urls()) is over
     # An open question stays open for the next interviewer.
     assert len(drive.http.posts[0][1]["context"]["answers"]) == (2 if over else 1)

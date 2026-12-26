@@ -81,6 +81,10 @@ The interview SHALL end when all questions are answered, when the candidate asks
 - **WHEN** the candidate confirms "Finish the interview" during the call
 - **THEN** the call ends at once and the given answers are scored
 
+#### Scenario: The interviewer is not told that the call was closed
+- **WHEN** the call is closed and the message about it does not reach the interviewer
+- **THEN** the interviewer asks the call server, and the given answers are scored
+
 ### Requirement: Problems are explained in simple words
 The page SHALL say in simple English when the interviewer is joining, when the connection is lost, and when no call can be started.
 
