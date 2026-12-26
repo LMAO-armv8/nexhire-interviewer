@@ -5,7 +5,7 @@ import { CURRENT_CONSENT, CURRENT_OPEN_CONSENT } from '@app/contracts'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { assessment, unfinished } from '../support/assessment.js'
 import { admin, Client, env, mailsTo, newCandidate, refuseMail } from '../support/helpers.js'
-import { approvedInterview, newInterview, newOrganization, newRecruiter, otherApi, scoreInterview, setUpStaff, stored, through } from '../support/interviews.js'
+import { appliedInterview, newInterview, newOrganization, newRecruiter, otherApi, scoreInterview, setUpStaff, stored, through } from '../support/interviews.js'
 import { agreeOpen, deliver, ordered, ordersAtRazorpay, paidOpen, payAtRazorpay, paymentOf, razorpayDown, refundAtRazorpay, startOpen, uploaded } from '../support/open-interviews.js'
 
 type Signed = Awaited<ReturnType<typeof newCandidate>>
@@ -298,7 +298,7 @@ describe('Talent', () => {
   })
   it('keeps applications private to their organization', async () => {
     const { who, id } = await done()
-    const job = await approvedInterview(recA, who, orgA)
+    const job = await appliedInterview(recA, who, orgA)
     await scoreInterview(job.id, unfinished)
     const seen = await ids(recB)
     expect(seen).toContain(id)
@@ -308,7 +308,7 @@ describe('Talent', () => {
     expect((await recB.client.get(`/interviews/${job.id}/recording`)).status).toBe(404)
     // Consent to an interview with a job gives nothing to other organizations.
     const only = await newCandidate()
-    const { id: jobOnly } = await approvedInterview(recA, only, orgA)
+    const { id: jobOnly } = await appliedInterview(recA, only, orgA)
     await only.client.post(`/interviews/${jobOnly}/consent`, { version: CURRENT_CONSENT.version })
     await scoreInterview(jobOnly, assessment)
     expect((await recB.client.get(`/talent/${jobOnly}`)).status).toBe(404)

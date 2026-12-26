@@ -145,7 +145,7 @@ describe('recordings', () => {
   it('can be played, and each opening is logged', async () => {
     const { id, person } = await make(CURRENT_CONSENT.version)
     const { status, body } = await watch(id)
-    expect([status, body]).toEqual([200, [{ segment: 1, state: 'READY', complete: true, startedAt: expect.any(String), url: expect.any(String) }]])
+    expect([status, body]).toEqual([200, [{ segment: 1, state: 'READY', complete: true, moreMayCome: false, startedAt: expect.any(String), url: expect.any(String) }]])
     expect(await (await fetch(body[0].url)).text()).toBe('video')
     expect(new URL(body[0].url).searchParams.get('X-Goog-Expires')).toBe('300')
     const { rows } = await admin.query(`select actor_user_id, target_user_id, ip is not null as ip, metadata from public.audit_logs where action = 'platform.recording_opened'`)

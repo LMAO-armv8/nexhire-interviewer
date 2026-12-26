@@ -3,7 +3,7 @@ export const UPLOAD_LINK_MS = 10 * 60_000
 /** Read links work for 5 minutes. */
 export const READ_LINK_MS = 5 * 60_000
 
-export interface StoredFile { path: string; savedAt: Date }
+export interface StoredFile { path: string; savedAt: Date; size: number }
 
 /**
  * True until files were deleted once all upload links had stopped working. A

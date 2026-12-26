@@ -104,7 +104,7 @@ export function PlatformInterviews({ organizationId }: { organizationId: string 
                       <td className={cell}>{e.organization?.name ?? <span className="text-muted-foreground">None</span>}</td>
                       <td className={cell}>{e.jobTitle ?? <span className="text-muted-foreground">None</span>}</td>
                       <td className={`${cell} whitespace-nowrap`}>{e.type ? TYPE[e.type] : <span className="text-muted-foreground">None</span>}</td>
-                      <td className={cell}><Badge strong={e.status === 'COMPLETED'}>{e.status ? STATUS[e.status] : e.type ? 'Applied, not approved' : 'Registered only'}</Badge></td>
+                      <td className={cell}><Badge strong={e.status === 'COMPLETED'}>{e.status ? STATUS[e.status] : e.type ? 'Applied, no interview' : 'Registered only'}</Badge></td>
                       <td className={`${cell} whitespace-nowrap`}>
                         {e.score === null ? <span className="text-muted-foreground">None</span> : (
                           <>{e.score}{!e.finished && ' (partial)'} <Button size="sm" variant="outline" className="ml-2" disabled={pending} onClick={() => open(e)} aria-label={`Points of ${e.candidate.fullName}`}>Points</Button></>

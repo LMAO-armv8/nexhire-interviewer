@@ -9,7 +9,7 @@ import type { OpenedRecording, Recording } from '../domain/recording.js'
 
 interface InterviewRow {
   id: string; status: InterviewStatus; organization_name: string | null; text_version: string | null; given_at: Date | null
-  withdrawn_at: Date | null; files_deleted_at: Date | null; uploads_until: Date | null
+  withdrawn_at: Date | null; files_deleted_at: Date | null; uploads_until: Date | null; completed_at: Date | null
   /** Empty for an interview with a job. */
   resume_name: string | null; paid_at: Date | null; refunded_at: Date | null
   skills: string[] | null; scored: boolean | null; no_answers: boolean | null; can_score: boolean | null
@@ -23,11 +23,13 @@ interface OrderRow {
 interface RecordingRow {
   id: string; interview_id: string; segment: number; content_type: RecordingContentType
   started_at: Date; expires_at: Date; expected_parts: number | null; joined_parts: number | null
+  closed_at: Date | null; cut_off: boolean; captured_ms: number | null; duration_ms: number | null
 }
 
 const toRecording = (r: RecordingRow): Recording => ({
   id: r.id, interviewId: r.interview_id, segment: r.segment, contentType: r.content_type,
   startedAt: r.started_at, expiresAt: r.expires_at, expectedParts: r.expected_parts, joinedParts: r.joined_parts,
+  closed: r.closed_at !== null, cutOff: r.cut_off, capturedMs: r.captured_ms, durationMs: r.duration_ms,
 })
 
 const openState = (r: InterviewRow): InterviewRecord['open'] => r.resume_name === null ? null : {
@@ -40,7 +42,7 @@ export class PostgresInterviewRepository implements InterviewRepository {
 
   async find(actor: Actor, interviewId: string): Promise<InterviewRecord | null> {
     const [row] = await this.db.asUser(actor, (query) => query<InterviewRow>(
-      `select i.id, i.status, o.name as organization_name, c.text_version, c.given_at, i.withdrawn_at, i.files_deleted_at, i.uploads_until,
+      `select i.id, i.status, o.name as organization_name, c.text_version, c.given_at, i.withdrawn_at, i.files_deleted_at, i.uploads_until, i.completed_at,
          w.resume_name, p.paid_at, p.refunded_at, e.skills, e.scored, e.no_answers, e.can_score
        from public.interviews i
        left join public.organizations o on o.id = i.organization_id
@@ -53,7 +55,7 @@ export class PostgresInterviewRepository implements InterviewRepository {
     return {
       id: row.id, status: row.status, organizationName: row.organization_name, open: openState(row),
       consent: row.text_version !== null && row.given_at !== null ? { version: row.text_version, givenAt: row.given_at } : null,
-      withdrawnAt: row.withdrawn_at, filesDeletedAt: row.files_deleted_at, uploadsUntil: row.uploads_until,
+      completedAt: row.completed_at, withdrawnAt: row.withdrawn_at, filesDeletedAt: row.files_deleted_at, uploadsUntil: row.uploads_until,
     }
   }
 
@@ -96,22 +98,30 @@ export class PostgresInterviewRepository implements InterviewRepository {
     return (await this.call<RecordingRow>('select * from app_private.complete_interview($1, $2, $3, $4)', [actor.id, interviewId, segment, expectedParts])).map(toRecording)
   }
 
+  async endSegment(actor: Actor, interviewId: string, segment: number, { parts, milliseconds, cutOff }: { parts: number; milliseconds: number; cutOff: boolean }): Promise<Recording> {
+    return toRecording(only(await this.call<RecordingRow>('select * from app_private.end_recording_segment($1, $2, $3, $4, $5, $6)', [actor.id, interviewId, segment, parts, milliseconds, cutOff])))
+  }
+
   async recordings(actor: Actor, interviewId: string): Promise<Recording[]> {
     return (await this.db.asUser(actor, (query) => query<RecordingRow>(
       'select * from public.interview_recordings where interview_id = $1 order by segment', [interviewId]))).map(toRecording)
   }
 
   async openForPlatform(actor: Actor, interviewId: string, ip: string | null): Promise<OpenedRecording[]> {
-    const rows = await this.call<RecordingRow & { status: InterviewStatus; uploads_until: Date | null }>('select * from app_private.open_platform_recordings($1, $2, $3)', [actor.id, interviewId, ip])
-    return rows.map((r) => ({ recording: toRecording(r), status: r.status, uploadsUntil: r.uploads_until }))
+    const rows = await this.call<RecordingRow & { status: InterviewStatus; uploads_until: Date | null; completed_at: Date | null }>('select * from app_private.open_platform_recordings($1, $2, $3)', [actor.id, interviewId, ip])
+    return rows.map((r) => ({ recording: toRecording(r), status: r.status, uploadsUntil: r.uploads_until, completedAt: r.completed_at }))
   }
 
   async claimJoin(recordingId: string): Promise<boolean> {
     return only(await this.call<{ v: boolean }>('select app_private.claim_recording_join($1) as v', [recordingId])).v
   }
 
-  async finishJoin(recordingId: string, parts: number): Promise<boolean> {
-    return only(await this.call<{ v: boolean }>('select app_private.finish_recording_join($1, $2) as v', [recordingId, parts])).v
+  async releaseJoin(recordingId: string): Promise<void> {
+    await this.call('select app_private.release_recording_join($1)', [recordingId])
+  }
+
+  async storeFile(recordingId: string, { parts, size, durationMs }: { parts: number; size: number; durationMs: number | null }): Promise<'CLOSED' | 'OPEN' | 'WITHDRAWN'> {
+    return only(await this.call<{ v: 'CLOSED' | 'OPEN' | 'WITHDRAWN' }>('select app_private.store_recording_file($1, $2, $3, $4) as v', [recordingId, parts, size, durationMs])).v
   }
 
   async logOpened(actor: Actor, interviewId: string, ip: string | null): Promise<void> {

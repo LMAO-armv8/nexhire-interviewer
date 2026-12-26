@@ -89,10 +89,11 @@ describe('A score', () => {
     expect((await recA.client.post(`/interviews/${id}/recording/open`)).body).toMatchObject([{ state: 'READY', complete: true }])
     expect((await upload(id, 3)).status).toBe(409)
   })
-  it('closes uploads after five minutes', async () => {
+  it('takes missing video for two days', async () => {
     const id = await started()
     await scored(id, assessment)
-    await admin.query(`update public.interviews set uploads_until = uploads_until - interval '5 minutes' where id = $1`, [id])
+    expect((await upload(id, 1)).status).toBe(200)
+    await admin.query(`update public.interviews set completed_at = completed_at - interval '2 days' where id = $1`, [id])
     expect((await upload(id, 1)).status).toBe(409)
   })
   it('stays when the interview is scored again', async () => {

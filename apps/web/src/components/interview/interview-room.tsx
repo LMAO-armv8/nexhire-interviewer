@@ -11,6 +11,7 @@ import { Alert } from '@/components/ui/alert'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { BRAND } from '@/lib/brand'
 import { type CallState, type Captions, useCall } from '@/lib/call/use-call'
+import { sendUnsent } from '@/lib/recording/segment'
 import { useRecording } from '@/lib/recording/use-recording'
 import { useAccount } from '@/lib/use-account'
 import { useLoad } from '@/lib/use-load'
@@ -58,9 +59,12 @@ export function InterviewRoom({ id }: { id: string }) {
 function Room({ id, started, back, onFinished }: { id: string; started: boolean; back: string; onFinished: () => void }) {
   const recording = useRecording(id)
   const call = useCall({ interviewId: id, camera: recording.camera, onVoice: recording.addVoice })
-  const { state, error, camera, start, finish: save } = recording
+  const { state, error, camera, saving, start, again, finish: save } = recording
   const { leave } = call
   const [over, setOver] = useState(false)
+  const [restarting, setRestarting] = useState(false)
+  // What was recorded here before the page was loaded again.
+  useEffect(() => { void sendUnsent().catch(() => undefined) }, [])
   const finish = useCallback(async () => {
     setOver(true)
     await leave()
@@ -78,7 +82,19 @@ function Room({ id, started, back, onFinished }: { id: string; started: boolean;
             <Alert variant="destructive">{error}</Alert>
             <SubmitButton type="button" pending={false} onClick={finish}>Try again</SubmitButton>
           </>
-        ) : <p role="status" className="flex items-center gap-3"><LoaderCircle aria-hidden className="size-5 shrink-0 animate-spin" />Saving your recording. Please keep this page open.</p>}
+        ) : saving.lost ? (
+          <>
+            <Alert variant="destructive">Your answers are saved, but a part of your recording could not be saved. You do not have to repeat the interview.</Alert>
+            <SubmitButton type="button" pending={false} onClick={onFinished}>Continue</SubmitButton>
+          </>
+        ) : (
+          <>
+            <p className="flex items-center gap-3"><LoaderCircle aria-hidden className="size-5 shrink-0 animate-spin" /><span><span role="status">Saving your recording. Please keep this page open.</span> {saving.percent}%</span></p>
+            {saving.slow && <Alert>Your connection is slow, so this takes longer. {saving.kept
+              ? 'If you have to close this page, sign in again on this computer within 2 days and open your dashboard. The rest is then sent from there.'
+              : 'Your browser cannot keep a copy, so the recording is lost if you close this page.'}</Alert>}
+          </>
+        )}
       </Middle>
     )
   }
@@ -123,7 +139,13 @@ function Room({ id, started, back, onFinished }: { id: string; started: boolean;
           <SubmitButton type="button" pending={false} onClick={() => call.connect()}>{call.state === 'replaced' ? 'Continue here instead' : 'Connect again'}</SubmitButton>
         </div>
       )}
-      {state === 'stopped' && <Alert>The recording has stopped early, but you can go on with the interview. We saved what we could.</Alert>}
+      {state === 'stopped' && (
+        <div className="grid justify-items-center gap-4">
+          <Alert>The recording has stopped early, but you can go on with the interview. We saved what we could.</Alert>
+          {error && <Alert variant="destructive">{error}</Alert>}
+          <SubmitButton type="button" pending={restarting} onClick={async () => { setRestarting(true); await again(); setRestarting(false) }}>Record again</SubmitButton>
+        </div>
+      )}
       <Words captions={call.captions} />
 
       <footer className="mt-auto flex justify-center pt-2">

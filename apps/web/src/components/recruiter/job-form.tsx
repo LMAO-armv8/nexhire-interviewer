@@ -21,7 +21,7 @@ const schema = z.object({
   if (message !== null) issues.push({ code: 'custom', path: ['skills'], message, input: value.skills })
 })
 
-/** Creates a job, or changes `job`. After the first approval only the title can change. */
+/** Creates a job, or changes `job`. After the first application only the title can change. */
 export function JobForm({ organizations, job, submit, onSave }: { organizations: { id: string; name: string }[]; job?: Job; submit: string; onSave: (values: JobValues) => Promise<void> }) {
   const { form, error, onSubmit, pending } = useApiForm(schema, {
     organizationId: job?.organizationId ?? (organizations.length === 1 ? organizations[0]?.id : '') ?? '', title: job?.title ?? '', description: job?.description ?? '',
@@ -32,7 +32,7 @@ export function JobForm({ organizations, job, submit, onSave }: { organizations:
   return (
     <form method="post" onSubmit={onSubmit} noValidate className="grid gap-5">
       {error && <Alert variant="destructive">{error.message}</Alert>}
-      {locked && <Alert>An interview was already approved, so only the title can change. This keeps the test the same for everyone.</Alert>}
+      {locked && <Alert>Somebody already applied, so only the title can change. This keeps the test the same for everyone.</Alert>}
       {!job && organizations.length > 1 && (
         <SelectField label="Organization" error={errors.organizationId?.message} registration={form.register('organizationId')}>
           <option value="">Choose an organization</option>

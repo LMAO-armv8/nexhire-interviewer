@@ -139,6 +139,12 @@ another one by itself, up to 3 times in a row. When the call ends, the engine sc
 and stores them in `engine.sessions`. The database trigger `sessions_result` copies the score to the
 ranking and completes the interview. If scoring fails, recruiters see "Score now".
 
+The recording does not hold up the score. The browser sends parts of 5 seconds and keeps a copy of them until the
+server has compared every part in storage, joined them and checked the file. If the page is closed before that, the
+rest is sent when the candidate opens the dashboard in the same browser within 2 days. Recruiters see whether a
+recording is available, still being sent, incomplete or failed. The API logs "is damaged or too short" when all
+parts arrived but the file is not as long as the recording.
+
 To try the real accounts on your own computer, without hosting anything, run `npm run interview:real`.
 The first time it creates `.env.interview`, which git ignores, for your keys. It checks each account
 with a small request, starts the local stack, the engine, the API and the web app, and writes their logs
@@ -221,7 +227,6 @@ New features go in `apps/api/src/<feature>/` with four folders. Lint enforces th
 - **Only a recruiter changes the status** of an applicant. No score or rank does.
 - **The candidate sees the status of an application at once** on the dashboard, but never a score or rank. An email about it
   goes out only after a recruiter has read and confirmed it, once for each change. For an interview without a job there is only the email.
-  An approved interview sends an email with a link at once.
   The status is kept when Resend refuses the email. Settings: `RESEND_API_KEY` and `MAIL_FROM`.
 
 ## API
@@ -243,7 +248,7 @@ All paths start with `/api/v1`.
 | GET /public/jobs/:id | Public, open jobs only |
 | GET, POST /jobs, GET, PATCH /jobs/:id, PATCH /jobs/:id/status, POST /jobs/:id/deletion | Recruiters of its organization |
 | GET /jobs/:id/applicants?page= | Recruiters of its organization |
-| GET /applications/:id, PATCH /applications/:id/status, POST /applications/:id/approval, .../resume/open, .../score, .../status-email | Recruiters of its organization |
+| GET /applications/:id, PATCH /applications/:id/status, POST /applications/:id/resume/open, .../score, .../status-email | Recruiters of its organization |
 | POST /candidate/resume-uploads, /jobs/:id/applications, GET /candidate/applications | Candidate |
 | POST /applications/:id/withdrawal | Its candidate |
 | GET, POST /candidate/open-interviews | Candidate |
@@ -252,13 +257,14 @@ All paths start with `/api/v1`.
 | GET /talent?skill=&page=, GET /talent/:id, PATCH /talent/:id/status, POST /talent/:id/status-email, .../resume/open | Recruiters of any active organization |
 | GET /interviews/:id | Its candidate, recruiters of its organization |
 | POST /interviews/:id/consent, .../withdrawal, .../prepare, .../call | Its candidate |
-| POST /interviews/:id/recording/segments, .../segments/:segment/parts/:part, .../finish | Its candidate |
+| POST /interviews/:id/recording/segments, .../segments/:segment/parts/:part, .../segments/:segment/end, .../finish | Its candidate |
+| GET /interviews/:id/recording (its status) | Recruiters of its organization, or all recruiters without a job |
 | POST /interviews/:id/recording/open | Recruiters of its organization, or all recruiters without a job |
 
 Pages: `/jobs/:id` is the link that recruiters send to candidates. Recruiters use `/admin/dashboard`,
 `/admin/jobs/:id` and `/admin/applications/:id`; candidates use `/candidate/dashboard` and
 `/candidate/interviews/:id` with the call at `/candidate/interviews/:id/call`. Interviews without a job add `/candidate/interviews/:id/payment` and, for recruiters,
-`/admin/talent` and `/admin/talent/:id`. Platform admins have `/admin/interviews`. An interview with a job exists once a recruiter approves the application. Results are
+`/admin/talent` and `/admin/talent/:id`. Platform admins have `/admin/interviews`. An interview with a job is created together with the application. Results are
 stored by the database trigger `sessions_result`.
 
 ## Deploy

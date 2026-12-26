@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { addAnswers, change, engine as engineDb, prepared, startEngine } from '../support/engine.js'
 import { admin, type Client, env, newCandidate } from '../support/helpers.js'
 import { paidOpen, uploaded } from '../support/open-interviews.js'
-import { applicationOf, approvedInterview, JOB, newInterview, newOrganization, newRecruiter, otherApi, pdf, setUpStaff, takeAway, through } from '../support/interviews.js'
+import { applicationOf, appliedInterview, JOB, newInterview, newOrganization, newRecruiter, otherApi, pdf, setUpStaff, takeAway, through } from '../support/interviews.js'
 
 type Signed = Awaited<ReturnType<typeof newCandidate>>
 let asha: Signed, other: Signed, recA: Signed, recB: Signed, boss: Signed, org: string
@@ -14,7 +14,7 @@ let engine: Awaited<ReturnType<typeof startEngine>>
 const rooms = new RoomServiceClient(env.LIVEKIT_URL!.replace('ws', 'http'), env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET)
 
 const consent = (id: string) => asha.client.post(`/interviews/${id}/consent`, { version: CURRENT_CONSENT.version })
-const applied = (resume?: Buffer<ArrayBuffer>) => approvedInterview(recA, asha, org, resume)
+const applied = (resume?: Buffer<ArrayBuffer>) => appliedInterview(recA, asha, org, resume)
 const agreed = async (resume?: Buffer<ArrayBuffer>) => { const a = await applied(resume); await consent(a.id); return a }
 const prepare = (id: string, client: Client = asha.client) => client.post(`/interviews/${id}/prepare`)
 const call = (id: string, client: Client = asha.client) => client.post(`/interviews/${id}/call`)

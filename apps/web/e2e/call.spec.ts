@@ -5,7 +5,7 @@ import { type Browser, expect, type Page, test } from '@playwright/test'
 import { RoomServiceClient } from 'livekit-server-sdk'
 import { addAnswers, answerCount, change, engine as engineDb, startEngine } from '../../api/test/support/engine.js'
 import { admin, env, newCandidate } from '../../api/test/support/helpers.js'
-import { approvedInterview, newOrganization, newRecruiter, pdf, setUpStaff, takeAway } from '../../api/test/support/interviews.js'
+import { appliedInterview, newOrganization, newRecruiter, pdf, setUpStaff, takeAway } from '../../api/test/support/interviews.js'
 import { CURRENT_CONSENT } from '@app/contracts'
 import { accessible, finish, introduce, pageFor, passCheck, shot, speak, startCall, steadyCamera } from './support.js'
 
@@ -24,7 +24,7 @@ test.beforeAll(async () => {
 test.afterAll(() => engine.stop())
 
 async function agreed(resume?: Buffer<ArrayBuffer>) {
-  const interview = await approvedInterview(recruiter, candidate, organization, resume)
+  const interview = await appliedInterview(recruiter, candidate, organization, resume)
   await candidate.client.post(`/interviews/${interview.id}/consent`, { version: CURRENT_CONSENT.version })
   return interview
 }
@@ -66,7 +66,7 @@ test('every segment has both voices, also after a reload and with another camera
   await talk(page)
   await accessible(page)
   await shot(page, 'call')
-  // A reload loses the part of 10 seconds that is not sent yet, so the greeting must be in the first one or two.
+  // A reload loses at most the part of 5 seconds that is not finished yet, so the greeting must be in an earlier one.
   await page.waitForTimeout(16_000)
   await page.reload()
   await passCheck(page, 'Continue the interview')

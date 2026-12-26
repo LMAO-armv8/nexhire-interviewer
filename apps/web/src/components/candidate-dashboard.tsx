@@ -4,6 +4,7 @@ import { AppShell, PageLoading } from '@/components/app-shell'
 import { ApplicationsCard } from '@/components/candidate/applications-card'
 import { OpenInterviewsCard } from '@/components/open-interview/open-interviews-card'
 import { SubmitButton, TextField } from '@/components/fields'
+import { UnsentRecording } from '@/components/interview/unsent-recording'
 import { Alert } from '@/components/ui/alert'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { api } from '@/lib/api'
@@ -22,6 +23,7 @@ export function CandidateDashboard() {
         <h1 className="text-2xl font-semibold break-words sm:text-3xl">Welcome, {account.fullName}</h1>
         <p className="mt-1 text-muted-foreground">Signed in as <span className="break-all">{account.email}</span></p>
       </div>
+      <UnsentRecording />
       <ApplicationsCard onAuthError={onAuthError} />
       <OpenInterviewsCard onAuthError={onAuthError} />
       <ProfileCard profile={account} onSaved={setAccount} onAuthError={onAuthError} />

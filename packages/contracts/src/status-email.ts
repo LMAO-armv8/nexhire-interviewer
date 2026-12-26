@@ -1,13 +1,10 @@
 import type { ApplicationStatus } from './application.js'
 
-/** What an email is about: a status that a recruiter has set, or the interview that a recruiter has assigned. */
-export type EmailStatus = ApplicationStatus | 'INTERVIEW'
-
-/** About the present status or the interview. `sentAt` is empty when it was asked for, but could not be sent. */
-export interface StatusEmail { status: EmailStatus; sentAt: string | null }
+/** About the present status. `sentAt` is empty when it was asked for, but could not be sent. */
+export interface StatusEmail { status: ApplicationStatus; sentAt: string | null }
 
 export interface StatusEmailNames { candidateName: string; jobTitle: string; organizationName: string }
-export interface EmailText { subject: string; paragraphs: string[]; link?: { label: string; url: string } }
+export interface EmailText { subject: string; paragraphs: string[] }
 
 /** For an interview without a job. The candidate did not apply, so it does not speak of an application. */
 export function openStatusEmailText(status: ApplicationStatus, { candidateName, organizationName }: Omit<StatusEmailNames, 'jobTitle'>): EmailText {
@@ -52,17 +49,5 @@ export function statusEmailText(status: ApplicationStatus, { candidateName, jobT
       subject: `Good news about your application: ${jobTitle} at ${organizationName}`,
       paragraphs: [hello, `The hiring team of ${organizationName} would like to hire you for the job "${jobTitle}". Congratulations!`, 'They will contact you about the next steps. This email is not a contract. If you have a question, reply to this email.'],
     }
-  }
-}
-
-/** Goes out when a recruiter assigns the interview. */
-export function interviewEmailText({ candidateName, jobTitle, organizationName }: StatusEmailNames, url: string): EmailText {
-  return {
-    subject: `Your interview: ${jobTitle} at ${organizationName}`,
-    paragraphs: [
-      `Hello ${candidateName},`, `Good news. The hiring team of ${organizationName} invites you to an interview for the job "${jobTitle}".`,
-      'It is a video call with an AI interviewer. You need a camera, a microphone and a quiet place. You choose when to start.', 'If you have a question, reply to this email.',
-    ],
-    link: { label: 'Go to your interview', url },
   }
 }

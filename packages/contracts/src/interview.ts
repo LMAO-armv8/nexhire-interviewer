@@ -30,13 +30,16 @@ export interface OpenInterviewState {
 
 /** Limits that the browser follows and the API enforces. */
 export const RECORDING = {
-  partSeconds: 10,
+  /** A crash of the browser loses at most this much. */
+  partSeconds: 5,
   maxPartBytes: 5 * 1024 * 1024,
-  maxParts: 150,
-  maxSegments: 5,
+  /** One hour. */
+  maxParts: 720,
+  maxSegments: 10,
   /** A lost camera starts no segment after this one. The rest are for coming back after a reload. */
   maxAutomaticSegments: 3,
-  maxQueueBytes: 50 * 1024 * 1024,
+  /** After the interview the browser can still send what is missing. The database has the same limit. */
+  uploadDays: 2,
   contentTypes: ['video/webm', 'video/mp4'],
 } as const
 export type RecordingContentType = (typeof RECORDING.contentTypes)[number]
@@ -44,12 +47,31 @@ export type RecordingContentType = (typeof RECORDING.contentTypes)[number]
 /** Where the browser sends one part, with a PUT request and these headers. */
 export interface UploadLink { url: string; headers: Record<string, string> }
 
+/** What the browser recorded in one segment. */
+export interface SegmentReport {
+  /** Bytes of each part, in order. */
+  sizes: number[]
+  milliseconds: number
+  /** The page was closed or the camera was lost, so the last seconds are missing. */
+  cutOff: boolean
+}
+/** `saved`: the whole segment is in storage and checked. Otherwise the parts in `missing` have to be sent again. */
+export interface SegmentCheck { saved: boolean; missing: number[] }
+
+/**
+ * For recruiters. UPLOADING: the browser is still sending. INCOMPLETE: something is missing, the rest can be played.
+ * FAILED: nothing arrived. DELETED: too old or withdrawn.
+ */
+export type RecordingStatus = 'NOT_STARTED' | 'RECORDING' | 'UPLOADING' | 'READY' | 'INCOMPLETE' | 'FAILED' | 'DELETED'
+
 export interface RecordingSegment {
   segment: number
   /** PROCESSING: still recording or being prepared. EMPTY: nothing arrived. DELETED: too old or withdrawn. */
   state: 'READY' | 'PROCESSING' | 'EMPTY' | 'DELETED'
   /** False when the end or a part in the middle may be missing. */
   complete: boolean
+  /** The candidate's browser can still send the rest. */
+  moreMayCome: boolean
   startedAt: string
   url: string | null
 }

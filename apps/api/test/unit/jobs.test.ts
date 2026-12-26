@@ -38,8 +38,8 @@ describe('Resume files', () => {
 
 describe('Progress of an applicant', () => {
   it('is scored only when the interview was finished', () => {
-    expect([progressOf(null, null), progressOf('PENDING', null), progressOf('IN_PROGRESS', null), progressOf('WITHDRAWN', null), progressOf('COMPLETED', null)])
-      .toEqual(['NOT_APPROVED', 'NOT_STARTED', 'NOT_FINISHED', 'CONSENT_WITHDRAWN', 'WAITING_FOR_SCORE'])
+    expect([progressOf('PENDING', null), progressOf('IN_PROGRESS', null), progressOf('WITHDRAWN', null), progressOf('COMPLETED', null)])
+      .toEqual(['NOT_STARTED', 'IN_PROGRESS', 'CONSENT_WITHDRAWN', 'WAITING_FOR_SCORE'])
     expect([progressOf('COMPLETED', assessment), progressOf('COMPLETED', unfinished), progressOf('COMPLETED', null, true)]).toEqual(['SCORED', 'NOT_FINISHED', 'NO_ANSWERS'])
   })
   it('the engine\'s results fit our schema, and their points add up', () => {

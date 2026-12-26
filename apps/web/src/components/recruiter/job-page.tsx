@@ -76,7 +76,7 @@ function JobCard({ job, onChange }: { job: Job; onChange: (job: Job) => void }) 
             <Button size="sm" onClick={copy}>Copy link</Button>
             <p role="status" className="text-sm text-muted-foreground">{copied && 'Copied. Send it to your candidates.'}</p>
           </div>
-        ) : <p className="text-muted-foreground">The link does not work while the job is closed. Approved interviews go on.</p>}
+        ) : <p className="text-muted-foreground">The link does not work while the job is closed. Applicants can still take their interview.</p>}
         <dl className="grid gap-3 sm:grid-cols-2">
           <div><dt className="text-sm text-muted-foreground">Skills to test</dt><dd className="break-words">{job.skills.join(', ')}</dd></div>
           <div><dt className="text-sm text-muted-foreground">Questions</dt><dd>{job.skills.length * job.questionsPerSkill} in total, {job.questionsPerSkill} per skill</dd></div>
@@ -106,17 +106,18 @@ function Ranking({ jobId, onAuthError }: { jobId: string; onAuthError: (e: unkno
         : data.total === 0 ? <CardContent><p className="text-muted-foreground">Nobody has applied yet.</p></CardContent> : (
           <div className="relative overflow-x-auto" tabIndex={0} role="region" aria-label="Applicants table">
             <table className="w-full text-sm">
-              <thead><tr className="border-b text-left text-muted-foreground">{['Rank', 'Name', 'Score', 'Level reached', 'Interview', 'Status', 'Applied'].map((h) => <th key={h} scope="col" className="px-5 py-3 sm:px-6 font-medium whitespace-nowrap">{h}</th>)}</tr></thead>
+              <thead><tr className="border-b text-left text-muted-foreground">{['Rank', 'Name', 'Score', 'Level reached', 'Interview', 'Evaluation', 'Status', 'Applied'].map((h) => <th key={h} scope="col" className="px-3 py-3 first:pl-5 last:pr-5 sm:first:pl-6 sm:last:pr-6 font-medium whitespace-nowrap">{h}</th>)}</tr></thead>
               <tbody>
                 {data.applicants.map((a) => (
                   <tr key={a.id} className="border-b last:border-0">
-                    <td className="px-5 py-3 sm:px-6 font-semibold">{a.rank ?? <span className="font-normal text-muted-foreground">None</span>}</td>
-                    <td className="px-5 py-3 sm:px-6"><TextLink href={`/admin/applications/${a.id}`}>{a.fullName}</TextLink></td>
-                    <td className="px-5 py-3 sm:px-6 whitespace-nowrap">{a.score !== null && `${a.score}${a.rank === null ? ' (partial)' : ''}`}</td>
-                    <td className="px-5 py-3 sm:px-6">{a.levelReached && LEVEL[a.levelReached]}</td>
-                    <td className="px-5 py-3 sm:px-6 whitespace-nowrap">{PROGRESS[a.progress]}</td>
-                    <td className="px-5 py-3 sm:px-6"><Badge strong={a.status === 'SHORTLISTED' || a.status === 'HIRED'}>{APPLICATION_STATUS[a.status]}</Badge></td>
-                    <td className="px-5 py-3 sm:px-6 whitespace-nowrap">{formatDate(a.appliedAt)}</td>
+                    <td className="px-3 py-3 first:pl-5 last:pr-5 sm:first:pl-6 sm:last:pr-6 font-semibold">{a.rank ?? <span className="font-normal text-muted-foreground">None</span>}</td>
+                    <td className="px-3 py-3 first:pl-5 last:pr-5 sm:first:pl-6 sm:last:pr-6"><TextLink href={`/admin/applications/${a.id}`}>{a.fullName}</TextLink></td>
+                    <td className="px-3 py-3 first:pl-5 last:pr-5 sm:first:pl-6 sm:last:pr-6 whitespace-nowrap">{a.score !== null && `${a.score}${a.rank === null ? ' (partial)' : ''}`}</td>
+                    <td className="px-3 py-3 first:pl-5 last:pr-5 sm:first:pl-6 sm:last:pr-6">{a.levelReached && LEVEL[a.levelReached]}</td>
+                    <td className="px-3 py-3 first:pl-5 last:pr-5 sm:first:pl-6 sm:last:pr-6 whitespace-nowrap">{PROGRESS[a.progress].interview}</td>
+                    <td className="px-3 py-3 first:pl-5 last:pr-5 sm:first:pl-6 sm:last:pr-6 whitespace-nowrap">{PROGRESS[a.progress].evaluation}</td>
+                    <td className="px-3 py-3 first:pl-5 last:pr-5 sm:first:pl-6 sm:last:pr-6"><Badge strong={a.status === 'SHORTLISTED' || a.status === 'HIRED'}>{APPLICATION_STATUS[a.status]}</Badge></td>
+                    <td className="px-3 py-3 first:pl-5 last:pr-5 sm:first:pl-6 sm:last:pr-6 whitespace-nowrap">{formatDate(a.appliedAt)}</td>
                   </tr>
                 ))}
               </tbody>

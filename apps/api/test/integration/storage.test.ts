@@ -27,20 +27,26 @@ describe('Recording storage', () => {
     expect(new URL(await storage.readLink('x')).searchParams.get('X-Goog-Expires')).toBe('300')
   })
 
-  it.each([1, 33, 150])('joins %i parts in order, keeps the type and the recording time', async (count) => {
+  it.each([1, 33, 720])('joins %i parts in order, keeps the type and the recording time', async (count) => {
     const id = randomUUID()
     await upload(id, range(count))
     const files = await storage.list(segmentFolder(id, 1))
     expect(files).toHaveLength(count)
     expect(Math.abs(Date.now() - files[0]!.savedAt.getTime())).toBeLessThan(60_000)
     const recordedAt = new Date('2026-12-01T10:00:00Z')
-    await storage.join(playableParts(files, id, 1), videoPath(id, 1), { contentType: 'video/webm', recordedAt })
+    await storage.join(playableParts(files, id, 1), videoPath(id, 1), { contentType: 'video/webm', recordedAt, size: files.reduce((sum, f) => sum + f.size, 0) })
     const res = await fetch(await storage.readLink(videoPath(id, 1)))
     expect(res.headers.get('content-type')).toBe('video/webm')
     expect(await res.text()).toBe(range(count).map(text).join(''))
     expect(new Date((await metadata(videoPath(id, 1))).customTime)).toEqual(recordedAt)
     // No helper files are left, and the parts are untouched.
     expect(await storage.list(segmentFolder(id, 1))).toHaveLength(count + 1)
+  })
+
+  it('refuses a joined file of the wrong size', async () => {
+    const id = randomUUID()
+    await upload(id, [1])
+    await expect(storage.join([partPath(id, 1, 1)], videoPath(id, 1), { contentType: 'video/webm', recordedAt: new Date(), size: 1 })).rejects.toThrow('bytes')
   })
 
   it('stops at a missing part', async () => {

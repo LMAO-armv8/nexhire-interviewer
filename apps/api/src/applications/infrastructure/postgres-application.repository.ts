@@ -1,4 +1,4 @@
-import { type ApplicantPage, type ApplicationDetails, type ApplicationStatus, type EmailStatus, type InterviewStatus, type Level } from '@app/contracts'
+import { type ApplicantPage, type ApplicationDetails, type ApplicationStatus, type InterviewStatus, type Level } from '@app/contracts'
 import type { Actor } from '../../common/actor.js'
 import { type DatabaseService, only } from '../../database/database.service.js'
 import type { ApplicationRepository, OwnApplicationRecord, StatusEmailOrder } from '../application/ports.js'
@@ -18,7 +18,7 @@ interface ApplicantRow extends ResultRow { id: string; rank: string | null; full
 interface DetailsRow extends ResultRow {
   id: string; job_id: string; title: string; organization_name: string; full_name: string; email: string; phone: string | null
   profile_data: { headline?: string; location?: string }; created_at: Date; resume_name: string; status: ApplicationStatus
-  emails: { status: EmailStatus; sentAt: number | null }[]
+  emails: { status: ApplicationStatus; sentAt: number | null }[]
   changed_by: string | null; status_changed_at: Date | null; interview_id: string | null
   points: number | null; max_points: number | null; questions: unknown; can_score: boolean | null; notes: string[] | null
 }
@@ -28,8 +28,8 @@ const progress = (r: ResultRow) => progressOf(r.interview_status, r.finished ===
 export class PostgresApplicationRepository implements ApplicationRepository {
   constructor(private readonly db: DatabaseService) {}
 
-  async add(actor: Actor, jobId: string, applicationId: string, resumeName: string): Promise<void> {
-    await this.call('select app_private.apply_to_job($1, $2, $3, $4)', [actor.id, jobId, applicationId, resumeName])
+  async add(actor: Actor, jobId: string, applicationId: string, resumeName: string): Promise<string> {
+    return only(await this.call<{ v: string }>('select app_private.apply_to_job($1, $2, $3, $4) as v', [actor.id, jobId, applicationId, resumeName])).v
   }
 
   async own(actor: Actor): Promise<OwnApplicationRecord[]> {
@@ -81,7 +81,7 @@ export class PostgresApplicationRepository implements ApplicationRepository {
          s.full_name as changed_by, a.status_changed_at, i.id as interview_id, i.status as interview_status,
          r.score, r.points, r.max_points, r.level_reached, r.finished, r.questions, p.no_answers, p.can_score, p.notes,
          (select coalesce(json_agg(json_build_object('status', e.status, 'sentAt', extract(epoch from e.sent_at) * 1000)), '[]') from public.status_emails e
-            where e.application_id = a.id and (e.status = 'INTERVIEW' or e.requested_at >= a.status_changed_at)) as emails
+            where e.application_id = a.id and e.status <> 'INTERVIEW' and e.requested_at >= a.status_changed_at) as emails
        from public.applications a
        join public.jobs j on j.id = a.job_id
        join public.organizations o on o.id = a.organization_id
@@ -104,15 +104,11 @@ export class PostgresApplicationRepository implements ApplicationRepository {
     }
   }
 
-  async approve(actor: Actor, applicationId: string, ip: string | null): Promise<void> {
-    await this.call('select app_private.approve_interview($1, $2, $3)', [actor.id, applicationId, ip])
-  }
-
   async setStatus(actor: Actor, applicationId: string, status: ApplicationStatus, ip: string | null): Promise<void> {
     await this.call('select app_private.set_application_status($1, $2, $3, $4)', [actor.id, applicationId, status, ip])
   }
 
-  async takeStatusEmail(actor: Actor, applicationId: string, status: EmailStatus): Promise<StatusEmailOrder | null> {
+  async takeStatusEmail(actor: Actor, applicationId: string, status: ApplicationStatus): Promise<StatusEmailOrder | null> {
     const [r] = await this.call<{ id: string; recipient: string; reply_to: string | null; candidate_name: string; job_title: string; organization_name: string }>(
       'select * from app_private.take_status_email($1, $2, $3)', [actor.id, applicationId, status])
     return r ? { id: r.id, to: r.recipient, replyTo: r.reply_to, candidateName: r.candidate_name, jobTitle: r.job_title, organizationName: r.organization_name } : null

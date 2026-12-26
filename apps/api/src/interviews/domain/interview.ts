@@ -18,6 +18,7 @@ export interface InterviewRecord {
   organizationName: string | null
   open: OpenInterviewState | null
   consent: { version: string; givenAt: Date } | null
+  completedAt: Date | null
   withdrawnAt: Date | null
   filesDeletedAt: Date | null
   /** The server completed the interview, and the browser may still send the last recording parts until then. */

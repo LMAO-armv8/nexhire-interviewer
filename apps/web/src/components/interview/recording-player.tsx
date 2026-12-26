@@ -1,11 +1,12 @@
 'use client'
-import type { RecordingSegment } from '@app/contracts'
+import type { RecordingSegment, RecordingStatus } from '@app/contracts'
 import { useRef, useState } from 'react'
 import { SubmitButton } from '@/components/fields'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { api, messageOf } from '@/lib/api'
+import { useLoad } from '@/lib/use-load'
 
 const NOTE: Record<Exclude<RecordingSegment['state'], 'READY'>, string> = {
   PROCESSING: 'This recording is not ready yet. Try again in a few minutes.',
@@ -13,8 +14,21 @@ const NOTE: Record<Exclude<RecordingSegment['state'], 'READY'>, string> = {
   DELETED: 'This recording was deleted. Recordings are kept for 90 days. Scores stay.',
 }
 
+const STATUS: Record<RecordingStatus, string> = {
+  NOT_STARTED: 'There is no recording for this interview yet.',
+  RECORDING: 'The interview is not finished yet, so the recording is not complete.',
+  UPLOADING: 'The recording is still being sent by the candidate\'s browser. Look again in a few minutes.',
+  READY: 'The recording is available and complete.',
+  INCOMPLETE: 'A part of this recording is missing. You can play what was saved.',
+  FAILED: 'The recording could not be saved. No video arrived from the candidate\'s browser. The scores are not affected.',
+  DELETED: NOTE.DELETED,
+}
+const NOTHING_TO_OPEN: RecordingStatus[] = ['NOT_STARTED', 'FAILED', 'DELETED']
+
 /** Show this below the score and its reasons, so that a face does not come first. */
 export function RecordingPlayer({ interviewId, area = '/interviews', onAuthError }: { interviewId: string; area?: '/interviews' | '/platform/interviews'; onAuthError: (e: unknown) => boolean }) {
+  // Platform admins see it only by opening the recording, because the consent has to be checked first.
+  const { data } = useLoad<{ status: RecordingStatus }>(`/interviews/${interviewId}/recording`, area === '/interviews', onAuthError)
   const [segments, setSegments] = useState<RecordingSegment[] | null>(null)
   const [index, setIndex] = useState(0)
   const [pending, setPending] = useState(false)
@@ -52,6 +66,7 @@ export function RecordingPlayer({ interviewId, area = '/interviews', onAuthError
       <CardHeader><CardTitle>Recording</CardTitle></CardHeader>
       <CardContent className="grid justify-items-start gap-4">
         {error && <Alert variant="destructive">{error}</Alert>}
+        {!segments && data && <p>{STATUS[data.status]}</p>}
         {segments?.length === 0 && <p className="text-muted-foreground">There is no recording for this interview yet.</p>}
         {segments && segments.length > 1 && (
           <div className="flex flex-wrap gap-2" role="group" aria-label="Parts of the recording">
@@ -66,10 +81,10 @@ export function RecordingPlayer({ interviewId, area = '/interviews', onAuthError
               onEnded={() => { if (index + 1 < segments.length) show(index + 1, true) }}
               onError={(e) => onVideoError(e.currentTarget.currentTime)}
             />
-            {!current.complete && <p className="text-sm text-muted-foreground">This part is incomplete. The connection was lost or the page was closed, so the end may be missing.</p>}
+            {!current.complete && <p className="text-sm text-muted-foreground">This part is incomplete. The connection was lost or the page was closed, so the end may be missing.{current.moreMayCome && ' The rest can still arrive. Open the recording again later.'}</p>}
           </>
         ) : current.state !== 'READY' && <Alert>{NOTE[current.state]}</Alert>)}
-        {(!segments || segments.some((s) => s.state === 'PROCESSING')) && (
+        {(segments ? segments.some((s) => s.state === 'PROCESSING') : !data || !NOTHING_TO_OPEN.includes(data.status)) && (
           <SubmitButton type="button" variant="outline" pending={pending} onClick={open}>{segments ? 'Try again' : 'Open recording'}</SubmitButton>
         )}
         <p className="text-sm text-muted-foreground">Each time a recording is opened, your name and the time are logged. The AI score does not use the video.</p>

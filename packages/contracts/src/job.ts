@@ -14,12 +14,12 @@ export interface Job {
   skills: string[]
   questionsPerSkill: number
   status: JobStatus
-  /** An interview was approved, so only the title can change. */
+  /** Somebody applied and can take the interview, so only the title can change. */
   locked: boolean
   createdAt: string
   applicants: number
-  /** New applicants without an approved interview. */
-  toRead: number
+  /** New applicants whose interview is completed. */
+  toReview: number
 }
 
 /** The same limits as in the engine. */

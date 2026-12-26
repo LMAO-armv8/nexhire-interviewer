@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import type { Assessment, Applicant } from '@app/contracts'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { GcsResumeStorage } from '../../src/applications/infrastructure/gcs-resume.storage.js'
@@ -15,12 +17,13 @@ const newJob = async (change = {}, by = recA, organizationId = orgA): Promise<st
   expect([r.status, r.body.status]).toEqual([201, 'OPEN'])
   return r.body.id
 }
-const apply = async (jobId: string, who = asha): Promise<string> => {
+const applyFor = async (jobId: string, who = asha): Promise<{ id: string; interviewId: string }> => {
   const r = await applyWith(who.client, jobId, pdf())
   expect(r.status).toBe(201)
-  return r.body.id
+  return r.body
 }
-const approve = (id: string, by = recA) => by.client.post(`/applications/${id}/approval`)
+const apply = async (jobId: string, who = asha) => (await applyFor(jobId, who)).id
+const rowsOf = async (job: string) => (await admin.query('select a.id, i.id as interview from public.applications a left join public.interviews i on i.application_id = a.id where a.job_id = $1', [job])).rows
 const own = async (who: Signed, id: string) => (await who.client.get('/candidate/applications')).body.find((a: { id: string }) => a.id === id)
 const code = (r: { status: number; body: { error: { code: string } } }) => [r.status, r.body.error.code]
 const audit = async (action: string, key: string, id: string) => (await admin.query('select actor_user_id, metadata from public.audit_logs where action = $1 and metadata ->> $2 = $3', [action, key, id])).rows
@@ -37,7 +40,7 @@ afterAll(() => admin.end())
 describe('Jobs', () => {
   it('are created for the recruiter\'s own organization only', async () => {
     const id = await newJob()
-    expect((await recA2.client.get(`/jobs/${id}`)).body).toMatchObject({ ...JOB, organizationId: orgA, status: 'OPEN', locked: false, applicants: 0, toRead: 0 })
+    expect((await recA2.client.get(`/jobs/${id}`)).body).toMatchObject({ ...JOB, organizationId: orgA, status: 'OPEN', locked: false, applicants: 0, toReview: 0 })
     expect(code(await recA.client.post('/jobs', { organizationId: orgB, ...JOB }))).toEqual([404, 'ORGANIZATION_NOT_FOUND'])
     const bad = await recA.client.post('/jobs', { organizationId: orgA, ...JOB, skills: ['SQL', 'sql'] })
     expect([bad.status, bad.body.error.fields]).toEqual([400, { skills: 'A skill is listed twice.' }])
@@ -76,11 +79,11 @@ describe('Jobs', () => {
     expect((await publicJob(id)).status).toBe(404)
     expect(code(await applyWith(asha.client, id, pdf()))).toEqual([409, 'JOB_NOT_OPEN'])
   })
-  it('keep the test the same after the first approval', async () => {
+  it('keep the test the same after the first application', async () => {
     const id = await newJob()
     const skills = ['Go', 'SQL']
     expect((await recA.client.patch(`/jobs/${id}`, { ...JOB, skills })).body.skills).toEqual(skills)
-    await approve(await apply(id))
+    await apply(id)
     for (const change of [{ skills: ['Go', 'Rust'] }, { skills, questionsPerSkill: 3 }, { skills, description: 'Other work.' }]) {
       expect(code(await recA.client.patch(`/jobs/${id}`, { ...JOB, ...change }))).toEqual([409, 'JOB_LOCKED'])
     }
@@ -89,7 +92,6 @@ describe('Jobs', () => {
   it('closing stops applications, not interviews', async () => {
     const id = await newJob()
     const application = await apply(id)
-    await approve(application)
     await recA.client.patch(`/jobs/${id}/status`, { status: 'CLOSED' })
     expect(code(await applyWith(bela.client, id, pdf()))).toEqual([409, 'JOB_NOT_OPEN'])
     expect(await stored(`resumes/${id}/`)).toEqual([`resumes/${id}/${application}`])
@@ -99,7 +101,6 @@ describe('Jobs', () => {
   it('deleting one removes its data and files', async () => {
     const id = await newJob()
     const application = await apply(id)
-    await approve(application)
     const { interview } = await own(asha, application)
     await new GcsResumeStorage({ bucket: env.STORAGE_BUCKET!, endpoint: env.STORAGE_ENDPOINT! }).uploadLink(`recordings/${interview.id}/1/0001`, 'video/webm')
       .then(({ url, headers }) => fetch(url, { method: 'PUT', headers, body: 'x' }))
@@ -141,9 +142,9 @@ describe('Applying', () => {
     const job = await newJob()
     const r = await applyWith(asha.client, job, file, name)
     expect(r.status).toBe(201)
-    expect(await own(asha, r.body.id)).toMatchObject({ jobId: job, jobTitle: JOB.title, status: 'NEW', withdrawn: false, interview: null })
+    expect(await own(asha, r.body.id)).toMatchObject({ jobId: job, jobTitle: JOB.title, status: 'NEW', withdrawn: false, interview: { id: r.body.interviewId, status: 'PENDING' } })
     const details = (await recA.client.get(`/applications/${r.body.id}`)).body
-    expect(details).toMatchObject({ job: { id: job }, resumeName: saved, status: 'NEW', statusChange: null, progress: 'NOT_APPROVED', interviewId: null, result: null, candidate: { fullName: 'Asha Rao', email: asha.email, phone: null } })
+    expect(details).toMatchObject({ job: { id: job }, resumeName: saved, status: 'NEW', statusChange: null, progress: 'NOT_STARTED', interviewId: r.body.interviewId, result: null, candidate: { fullName: 'Asha Rao', email: asha.email, phone: null } })
     const { url } = (await recA.client.post(`/applications/${r.body.id}/resume/open`)).body
     const got = await fetch(url)
     expect(got.headers.get('content-type')).toBe(type)
@@ -158,12 +159,14 @@ describe('Applying', () => {
     expect(code(await applyWith(asha.client, job, file))).toEqual([400, 'RESUME_NOT_ACCEPTED'])
     expect([await stored(`resumes/${job}/`), await stored(`resume-uploads/${asha.id}/`)]).toEqual([[], []])
     expect((await recA.client.get(`/jobs/${job}/applicants`)).body.total).toBe(0)
+    expect(await rowsOf(job)).toEqual([])
   })
   it('works once per job and leaves the first resume alone', async () => {
     const job = await newJob()
-    const id = await apply(job)
+    const { id, interviewId } = await applyFor(job)
     expect(code(await applyWith(asha.client, job, pdf('Second')))).toEqual([409, 'ALREADY_APPLIED'])
     expect(await stored(`resumes/${job}/`)).toEqual([`resumes/${job}/${id}`])
+    expect(await rowsOf(job)).toEqual([{ id, interview: interviewId }])
   })
   it('a used upload link cannot change the resume, and an upload belongs to one candidate', async () => {
     const job = await newJob()
@@ -191,13 +194,12 @@ describe('Applicants', () => {
     const id = await apply(await newJob())
     const missing = await recB.client.get(`/applications/${randomUUID()}`)
     for (const r of [
-      await recB.client.get(`/applications/${id}`), await approve(id, recB), await recB.client.post(`/applications/${id}/resume/open`),
+      await recB.client.get(`/applications/${id}`), await recB.client.post(`/applications/${id}/resume/open`),
       await recB.client.patch(`/applications/${id}/status`, { status: 'HIRED' }), await bela.client.post(`/applications/${id}/withdrawal`), await recA.client.get('/applications/nonsense'),
     ]) expect([r.status, r.body]).toEqual([404, missing.body])
     for (const c of [asha.client, boss.client]) {
       expect((await c.get(`/applications/${id}`)).status).toBe(403)
       expect((await c.post(`/applications/${id}/resume/open`)).status).toBe(403)
-      expect((await c.post(`/applications/${id}/approval`)).status).toBe(403)
     }
     expect(await audit('application.resume_opened', 'applicationId', id)).toEqual([])
     const off = await newRecruiter(boss, orgA)
@@ -210,30 +212,75 @@ describe('Applicants', () => {
     await admin.query(`alter table public.audit_logs add constraint block_test check (action <> 'application.resume_opened') not valid`)
     try { expect((await recA.client.post(`/applications/${id}/resume/open`)).status).toBe(500) } finally { await admin.query('alter table public.audit_logs drop constraint block_test') }
   })
-  it('get one interview, even when two recruiters approve at once', async () => {
+  it('can start the interview at once, without any step of a recruiter', async () => {
+    const who = await newCandidate()
+    const before = (await mailsTo(who.email, '')).length
     const job = await newJob()
-    const id = await apply(job)
-    expect((await recA.client.get(`/jobs/${job}`)).body).toMatchObject({ applicants: 1, toRead: 1, locked: false })
-    const both = await Promise.all([approve(id), approve(id, recA2), approve(id), approve(id, recA2)])
-    expect(new Set(both.map((r) => r.body.interviewId)).size).toBe(1)
-    expect(both.map((r) => [r.status, r.body.progress])).toEqual(both.map(() => [200, 'NOT_STARTED']))
-    expect(await own(asha, id)).toMatchObject({ interview: { id: both[0].body.interviewId, status: 'PENDING' } })
-    expect(await audit('application.interview_approved', 'applicationId', id)).toHaveLength(1)
-    expect((await recA.client.get(`/jobs/${job}`)).body).toMatchObject({ applicants: 1, toRead: 0, locked: true })
+    const { id, interviewId } = await applyFor(job, who)
+    const interview = (await who.client.get(`/interviews/${interviewId}`)).body
+    expect(interview).toMatchObject({ status: 'PENDING', consentText: { version: expect.any(String) } })
+    expect((await who.client.post(`/interviews/${interviewId}/consent`, { version: interview.consentText.version })).body).toMatchObject({ status: 'PENDING', consentText: null })
+    expect(await mailsTo(who.email, '')).toHaveLength(before)
+    // Recruiters see the applicant without doing anything, and there is nothing left to approve.
+    expect((await recA.client.get(`/jobs/${job}/applicants`)).body.applicants).toMatchObject([{ id, status: 'NEW', progress: 'NOT_STARTED', rank: null }])
+    expect((await recA.client.post(`/applications/${id}/approval`)).status).toBe(404)
+    expect((await recA.client.post(`/applications/${id}/status-email`, { status: 'INTERVIEW' })).status).toBe(400)
+    expect((await recA.client.get(`/jobs/${job}`)).body).toMatchObject({ applicants: 1, toReview: 0, locked: true })
+    await scoreInterview(interviewId, assessment)
+    expect((await recA.client.get(`/jobs/${job}`)).body).toMatchObject({ toReview: 1 })
+    await recA.client.patch(`/applications/${id}/status`, { status: 'SHORTLISTED' })
+    expect((await recA.client.get(`/jobs/${job}`)).body).toMatchObject({ toReview: 0 })
   })
-  it('a change of skills and an approval at the same moment cannot both win', async () => {
+  it('keep their interview to themselves', async () => {
+    const { interviewId } = await applyFor(await newJob())
+    const missing = await bela.client.get(`/interviews/${randomUUID()}`)
+    expect(missing.status).toBe(404)
+    for (const c of [bela, recB]) expect((await c.client.get(`/interviews/${interviewId}`)).body).toEqual(missing.body)
+    expect((await bela.client.post(`/interviews/${interviewId}/consent`, { version: 'x' })).status).not.toBe(200)
+    expect((await new Client().get(`/interviews/${interviewId}`)).status).toBe(401)
+  })
+  it('get one application with one interview when the request arrives several times at once', async () => {
+    const job = await newJob()
+    const all = await Promise.all([1, 2, 3, 4].map(() => applyWith(asha.client, job, pdf())))
+    expect(all.map((r) => r.status).sort()).toEqual([201, 409, 409, 409])
+    const { id, interviewId } = all.find((r) => r.status === 201)!.body
+    expect(await rowsOf(job)).toEqual([{ id, interview: interviewId }])
+    expect(await stored(`resumes/${job}/`)).toEqual([`resumes/${job}/${id}`])
+  })
+  it('are not stored when the interview cannot be stored', async () => {
+    const job = await newJob()
+    await admin.query(`alter table public.interviews add constraint block_test check (status <> 'PENDING') not valid`)
+    try { expect((await applyWith(asha.client, job, pdf())).status).toBe(500) } finally { await admin.query('alter table public.interviews drop constraint block_test') }
+    expect([await rowsOf(job), await stored(`resumes/${job}/`)]).toEqual([[], []])
+    await apply(job)
+  })
+  it('a change of skills and an application at the same moment cannot both win', async () => {
     for (let n = 0; n < 5; n++) {
       const job = await newJob()
-      const id = await apply(job)
-      const [change] = await Promise.all([recA.client.patch(`/jobs/${job}`, { ...JOB, skills: ['Go', 'Rust'] }), approve(id)])
-      const { rows: [r] } = await admin.query('select j.skills, i.created_at is not null as approved from public.jobs j join public.applications a on a.job_id = j.id join public.interviews i on i.application_id = a.id where j.id = $1', [job])
-      expect(r).toEqual({ approved: true, skills: change.status === 200 ? ['Go', 'Rust'] : JOB.skills })
+      const [change, applied] = await Promise.all([recA.client.patch(`/jobs/${job}`, { ...JOB, skills: ['Go', 'Rust'] }), applyWith(asha.client, job, pdf())])
+      expect(applied.status).toBe(201)
       expect([200, 409]).toContain(change.status)
+      expect((await recA.client.get(`/jobs/${job}`)).body).toMatchObject({ locked: true, skills: change.status === 200 ? ['Go', 'Rust'] : JOB.skills })
     }
   })
+  it('who waited for an approval get an interview from the migration, and nothing else changes', async () => {
+    const job = await newJob()
+    const waiting = ['Waiting', 'Rejected', 'Left']
+    await addApplicants(job, orgA, [...waiting.map((name) => ({ name })), { name: 'Done', interview: 'COMPLETED', result: assessment }])
+    const all = async () => new Map((await admin.query('select u.full_name as name, a.id, a.status, i.id as interview, i.status as state from public.applications a join public.candidates c on c.id = a.candidate_id join public.users u on u.id = c.user_id left join public.interviews i on i.application_id = a.id where a.job_id = $1', [job])).rows.map((r) => [r.name, r]))
+    const before = await all()
+    await admin.query(`update public.applications set status = 'REJECTED' where id = $1`, [before.get('Rejected').id])
+    await admin.query('update public.applications set withdrawn_at = now() where id = $1', [before.get('Left').id])
+    const file = readFileSync(resolve(import.meta.dirname, '../../../../supabase/migrations/20270103000001_interview_without_approval.sql'), 'utf8')
+    const [statement] = file.match(/^insert into public\.interviews[\s\S]*?;/m)!
+    // Twice, to show that repeating it adds nothing.
+    for (let n = 0; n < 2; n++) await admin.query(statement)
+    const after = await all()
+    expect(['Waiting', 'Rejected', 'Left', 'Done'].map((name) => after.get(name)).map((r) => [r.status, r.state])).toEqual([['NEW', 'PENDING'], ['REJECTED', 'PENDING'], ['NEW', null], ['NEW', 'COMPLETED']])
+    expect(after.get('Done').interview).toBe(before.get('Done').interview)
+  })
   it('keep their status until a recruiter changes it, and the log holds both values', async () => {
-    const id = await apply(await newJob())
-    const interviewId = (await approve(id)).body.interviewId
+    const { id, interviewId } = await applyFor(await newJob())
     await scoreInterview(interviewId, { ...assessment, score: 0 })
     expect((await recA.client.get(`/applications/${id}`)).body).toMatchObject({ status: 'NEW', statusChange: null, progress: 'SCORED' })
     const r = await recA.client.patch(`/applications/${id}/status`, { status: 'REJECTED' })
@@ -290,24 +337,6 @@ describe('Status emails', () => {
     expect((await mailsTo(who.email, 'Good news')).map((m) => m.ReplyTo)).toEqual([recA2.email])
     expect((await recA.client.get(`/applications/${id}`)).body.emails).toEqual([{ status: 'HIRED', sentAt: expect.any(String) }])
   })
-  it('tell the candidate about an assigned interview, also later when the mail service refused', async () => {
-    const { who, id } = await applicant('Assigned job')
-    const invitations = () => mailsTo(who.email, 'Your interview: Assigned job at Acme')
-    expect(code(await sendAgain(id, 'INTERVIEW'))).toEqual([409, 'STATUS_CHANGED'])
-    const approve = () => recA.client.post(`/applications/${id}/approval`)
-    await refuseMail(true)
-    try { expect((await approve()).body).toMatchObject({ progress: 'NOT_STARTED', emails: [{ status: 'INTERVIEW', sentAt: null }] }) } finally { await refuseMail(false) }
-    expect(await invitations()).toEqual([])
-    expect((await sendAgain(id, 'INTERVIEW')).body.emails).toEqual([{ status: 'INTERVIEW', sentAt: expect.any(String) }])
-    // Approving again changes nothing.
-    await approve()
-    const [mail, ...more] = await invitations()
-    expect(more).toEqual([])
-    expect(mail).toMatchObject({ ReplyTo: recA.email })
-    expect(mail!.HTML).toContain(`href="${env.WEB_ORIGIN}/candidate/dashboard"`)
-    // It stays visible next to the email about a status.
-    expect((await set(id, 'SHORTLISTED', true)).body.emails.map((e: { status: string }) => e.status).sort()).toEqual(['INTERVIEW', 'SHORTLISTED'])
-  })
   it('are refused for others, for another status and after a withdrawal', async () => {
     const { who, id } = await applicant('Closed job')
     await set(id, 'REJECTED', false)
@@ -342,14 +371,13 @@ describe('Status emails', () => {
 describe('Withdrawing an application', () => {
   it('ends access, deletes the files and closes the interview', async () => {
     const job = await newJob()
-    const id = await apply(job)
-    const { interviewId } = (await approve(id)).body
+    const { id, interviewId } = await applyFor(job)
     await scoreInterview(interviewId, assessment)
     const mine = (await asha.client.post(`/applications/${id}/withdrawal`)).body.find((a: { id: string }) => a.id === id)
     expect(mine).toMatchObject({ withdrawn: true, deletionPending: false, interview: { status: 'WITHDRAWN' } })
     expect(await stored(`resumes/${job}/`)).toEqual([])
     expect((await recA.client.get(`/jobs/${job}/applicants`)).body).toMatchObject({ total: 0, applicants: [] })
-    for (const r of [await recA.client.get(`/applications/${id}`), await recA.client.post(`/applications/${id}/resume/open`), await approve(id), await recA.client.get(`/interviews/${interviewId}`), await recA.client.post(`/interviews/${interviewId}/recording/open`)]) expect(r.status).toBe(404)
+    for (const r of [await recA.client.get(`/applications/${id}`), await recA.client.post(`/applications/${id}/resume/open`), await recA.client.get(`/interviews/${interviewId}`), await recA.client.post(`/interviews/${interviewId}/recording/open`)]) expect(r.status).toBe(404)
     expect(code(await applyWith(asha.client, job, pdf()))).toEqual([409, 'ALREADY_APPLIED'])
   })
   it('blocks access at once when storage is down, and deletes with the next dashboard', async () => {
@@ -373,7 +401,7 @@ describe('Ranking', () => {
   it('orders by score, shares equal ranks, and lists the rest apart with the reason', async () => {
     const job = await newJob()
     await addApplicants(job, orgA, [
-      { name: 'New' }, { name: 'Third', interview: 'COMPLETED', result: scored(65) }, { name: 'Invited', interview: 'PENDING' },
+      { name: 'New', interview: 'PENDING' }, { name: 'Third', interview: 'COMPLETED', result: scored(65) }, { name: 'Invited', interview: 'PENDING' },
       { name: 'Cut off', interview: 'COMPLETED', result: { ...unfinished, score: 99 } }, { name: 'First', interview: 'COMPLETED', result: scored(80) },
       { name: 'Unscored', interview: 'COMPLETED' }, { name: 'Last', interview: 'COMPLETED', result: scored(40) }, { name: 'Started', interview: 'IN_PROGRESS' },
       { name: 'Withdrawn', interview: 'WITHDRAWN', result: scored(100) }, { name: 'Second', interview: 'COMPLETED', result: scored(65) },
@@ -382,8 +410,8 @@ describe('Ranking', () => {
     expect(total).toBe(10)
     expect(list.map((a) => [a.fullName, a.rank, a.score, a.progress])).toEqual([
       ['First', 1, 80, 'SCORED'], ['Third', 2, 65, 'SCORED'], ['Second', 2, 65, 'SCORED'], ['Last', 4, 40, 'SCORED'],
-      ['New', null, null, 'NOT_APPROVED'], ['Invited', null, null, 'NOT_STARTED'], ['Cut off', null, 99, 'NOT_FINISHED'],
-      ['Unscored', null, null, 'WAITING_FOR_SCORE'], ['Started', null, null, 'NOT_FINISHED'], ['Withdrawn', null, null, 'CONSENT_WITHDRAWN'],
+      ['New', null, null, 'NOT_STARTED'], ['Invited', null, null, 'NOT_STARTED'], ['Cut off', null, 99, 'NOT_FINISHED'],
+      ['Unscored', null, null, 'WAITING_FOR_SCORE'], ['Started', null, null, 'IN_PROGRESS'], ['Withdrawn', null, null, 'CONSENT_WITHDRAWN'],
     ])
     expect(list.every((a) => a.status === 'NEW')).toBe(true)
   })
@@ -397,8 +425,7 @@ describe('Ranking', () => {
     expect(all.map((a) => a.rank)).toEqual([...Array.from({ length: 110 }, (_, n) => n + 1), ...Array.from({ length: 10 }, () => null)])
   })
   it('shows recruiters the reasons, and candidates nothing', async () => {
-    const id = await apply(await newJob())
-    const { interviewId } = (await approve(id)).body
+    const { id, interviewId } = await applyFor(await newJob())
     await scoreInterview(interviewId, assessment)
     const { result } = (await recA.client.get(`/applications/${id}`)).body
     expect(result).toMatchObject({ score: assessment.score, maxPoints: 18, levelReached: assessment.level_reached, finished: true })

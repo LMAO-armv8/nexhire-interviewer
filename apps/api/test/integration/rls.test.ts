@@ -143,8 +143,8 @@ describe('RLS: interviews, consent and recordings', () => {
     await expect(admin.query('select app_private.withdraw_interview_consent($1, $2)', [people.alice!.id, interviews.bobB])).rejects.toThrow('INTERVIEW_NOT_FOUND')
     await admin.query('select app_private.withdraw_interview_consent($1, $2)', [people.bob!.id, interviews.bobB])
     await expect(admin.query(`select app_private.start_recording_segment($1, $2, 'video/webm')`, [people.bob!.id, interviews.bobB])).rejects.toThrow('INTERVIEW_CLOSED')
-    const { rows } = await admin.query('select app_private.claim_recording_join(id) as claimed, app_private.finish_recording_join(id, 1) as finished from public.interview_recordings where interview_id = $1', [interviews.bobB])
-    expect(rows).toEqual([{ claimed: false, finished: false }])
+    const { rows } = await admin.query('select app_private.claim_recording_join(id) as claimed, app_private.store_recording_file(id, 1, 1, null) as stored from public.interview_recordings where interview_id = $1', [interviews.bobB])
+    expect(rows).toEqual([{ claimed: false, stored: 'WITHDRAWN' }])
   })
 })
 

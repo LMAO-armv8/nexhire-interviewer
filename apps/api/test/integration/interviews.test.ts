@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { CURRENT_CONSENT } from '@app/contracts'
@@ -26,6 +26,9 @@ async function upload(id: string, segment: number, parts: number[]) {
     expect((await fetch(r.body.url, { method: 'PUT', headers: r.body.headers, body: `${segment}.${part};` })).status).toBe(200)
   }
 }
+const end = (id: string, segment: number, sizes: number[], more = {}, client = asha.client) =>
+  client.post(`/interviews/${id}/recording/segments/${segment}/end`, { sizes, milliseconds: 0, cutOff: false, ...more })
+const status = async (id: string, client = recA.client) => (await client.get(`/interviews/${id}/recording`)).body.status
 const finish = (id: string, segment: number, parts: number | null) => asha.client.post(`/interviews/${id}/recording/finish`, { segment, parts })
 const open = (id: string, client = recA.client) => client.post(`/interviews/${id}/recording/open`)
 const text = async (url: string) => (await fetch(url)).text()
@@ -136,24 +139,28 @@ describe('Uploading', () => {
   it('refuses parts beyond the limit and unknown segments', async () => {
     const id = await consented()
     expect((await start(id)).body).toEqual({ segment: 1 })
-    expect((await link(id, 1, 150)).status).toBe(200)
-    for (const [segment, part] of [[1, 151], [1, 0], [6, 1]] as const) expect((await link(id, segment, part)).status).toBe(400)
+    expect((await link(id, 1, 720)).status).toBe(200)
+    for (const [segment, part] of [[1, 721], [1, 0], [11, 1]] as const) expect((await link(id, segment, part)).status).toBe(400)
     expect((await link(id, 2, 1)).status).toBe(404)
   })
-  it('allows five segments', async () => {
+  it('allows ten segments', async () => {
     const id = await consented()
-    for (let n = 1; n <= 5; n++) expect((await start(id)).body).toEqual({ segment: n })
-    const sixth = await start(id)
-    expect([sixth.status, sixth.body.error.code]).toEqual([409, 'SEGMENT_LIMIT'])
+    for (let n = 1; n <= 10; n++) expect((await start(id)).body).toEqual({ segment: n })
+    const next = await start(id)
+    expect([next.status, next.body.error.code]).toEqual([409, 'SEGMENT_LIMIT'])
   })
-  it('closes with the interview, and finishing twice is harmless', async () => {
+  it('starts nothing new after the interview, and finishing twice is harmless', async () => {
     const id = await consented()
     await start(id)
     await upload(id, 1, [1])
     expect((await finish(id, 1, 1)).status).toBe(204)
     expect((await finish(id, 1, 1)).status).toBe(204)
-    for (const r of [await link(id, 1, 2), await start(id)]) expect([r.status, r.body.error.code]).toEqual([409, 'INTERVIEW_CLOSED'])
-    expect(await stored(id)).toEqual([`recordings/${id}/1/video`])
+    const r = await start(id)
+    expect([r.status, r.body.error.code]).toEqual([409, 'INTERVIEW_CLOSED'])
+    // What is missing can still arrive, for 2 days.
+    expect((await link(id, 1, 2)).status).toBe(200)
+    await admin.query(`update public.interviews set completed_at = completed_at - interval '2 days' where id = $1`, [id])
+    for (const late of [await link(id, 1, 2), await end(id, 1, [4])]) expect([late.status, late.body.error.code]).toEqual([409, 'INTERVIEW_CLOSED'])
   })
   it('explains when storage is not set up', async () => {
     const id = await consented()
@@ -162,6 +169,92 @@ describe('Uploading', () => {
       const r = await link(id, 1, 1, through(asha.client, base))
       expect([r.status, r.body.error.code]).toEqual([503, 'STORAGE_NOT_CONFIGURED'])
     })
+  })
+})
+
+describe('A complete recording', () => {
+  /** A small but real file: 12 seconds of blocks in 3 clusters, cut into parts at any byte. */
+  const webm = () => {
+    const element = (id: string, content: Buffer) => Buffer.concat([Buffer.from(id, 'hex'), Buffer.from([0x10 | (content.length >> 24), content.length >> 16, content.length >> 8, content.length]), content])
+    const cluster = (at: number) => Buffer.concat([Buffer.from('1f43b67501ffffffffffffff', 'hex'), element('e7', Buffer.from([at >> 8, at])),
+      ...Array.from({ length: 41 }, (_, i) => element('a3', Buffer.concat([Buffer.from([0x81, (i * 100) >> 8, i * 100, 0x80]), randomBytes(200)])))])
+    return Buffer.concat([element('1a45dfa3', element('4282', Buffer.from('webm'))), Buffer.from('1853806701ffffffffffffff', 'hex'),
+      element('1549a966', element('2ad7b1', Buffer.from([0x0f, 0x42, 0x40]))), element('1654ae6b', randomBytes(50)), cluster(0), cluster(4000), cluster(8000)])
+  }
+  const send = async (id: string, part: number, data: Buffer) => {
+    const { url, headers } = (await link(id, 1, part)).body
+    expect((await fetch(url, { method: 'PUT', headers, body: new Uint8Array(data) })).status).toBe(200)
+  }
+  const pieces = (file: Buffer) => [file.subarray(0, 9000), file.subarray(9000, 17_001), file.subarray(17_001)]
+
+  it('takes parts after the interview, says which are missing, and checks the joined file', async () => {
+    const id = await consented()
+    expect(await status(id)).toBe('NOT_STARTED')
+    await start(id)
+    const file = webm()
+    const parts = pieces(file)
+    const sizes = parts.map((p) => p.length)
+    await send(id, 1, parts[0]!)
+    expect(await status(id)).toBe('RECORDING')
+    await finish(id, 1, 3)
+    expect(await status(id)).toBe('UPLOADING')
+    // A damaged upload has the wrong size, so it counts as missing.
+    await send(id, 3, parts[2]!.subarray(1))
+    expect((await end(id, 1, sizes, { milliseconds: 12_000 })).body).toEqual({ saved: false, missing: [2, 3] })
+    // A recruiter who looks now gets the start, and that does not close it.
+    expect((await open(id)).body).toMatchObject([{ state: 'READY', complete: false, moreMayCome: true }])
+    await send(id, 2, parts[1]!)
+    await send(id, 3, parts[2]!)
+    const both = await Promise.all([end(id, 1, sizes, { milliseconds: 12_000 }), end(id, 1, sizes, { milliseconds: 12_000 })])
+    expect(both.map((r) => r.status)).toEqual([200, 200])
+    expect((await end(id, 1, sizes, { milliseconds: 12_000 })).body).toEqual({ saved: true, missing: [] })
+    expect(await status(id)).toBe('READY')
+    const [segment] = (await open(id)).body
+    expect(segment).toMatchObject({ state: 'READY', complete: true, moreMayCome: false })
+    const video = Buffer.from(await (await fetch(segment.url)).arrayBuffer())
+    // Everything after the header is untouched, and the header now has the length.
+    expect(video.subarray(-(file.length - 200)).equals(file.subarray(-(file.length - 200)))).toBe(true)
+    expect(video.readDoubleBE(video.indexOf(Buffer.from('448988', 'hex')) + 3)).toBe(12_000)
+    const { rows: [row] } = await admin.query('select size_bytes, duration_ms, captured_ms, closed_at from public.interview_recordings where interview_id = $1', [id])
+    expect(row).toEqual({ size_bytes: String(video.length), duration_ms: 12_000, captured_ms: 12_000, closed_at: expect.any(Date) })
+    expect(await stored(id)).toEqual([`recordings/${id}/1/video`])
+  })
+  it.each([['too short', 60_000, webm()], ['damaged', 12_000, Buffer.concat([webm().subarray(0, 9000), randomBytes(16_000)])]])('says so when the file is %s', async (_, milliseconds, file) => {
+    const id = await consented()
+    await start(id)
+    const parts = pieces(file)
+    for (const [i, part] of parts.entries()) await send(id, i + 1, part)
+    expect((await end(id, 1, parts.map((p) => p.length), { milliseconds })).body.saved).toBe(true)
+    await finish(id, 1, 3)
+    expect(await status(id)).toBe('INCOMPLETE')
+    expect((await open(id)).body).toMatchObject([{ state: 'READY', complete: false, moreMayCome: false }])
+  })
+  it('has failed when nothing arrived within an hour', async () => {
+    const id = await consented()
+    await start(id)
+    await finish(id, 1, 3)
+    await admin.query(`update public.interviews set completed_at = completed_at - interval '61 minutes' where id = $1`, [id])
+    expect(await status(id)).toBe('FAILED')
+  })
+  it('counts a part that the closed page did not remember', async () => {
+    const id = await consented()
+    await start(id)
+    await upload(id, 1, [1, 2, 3])
+    expect((await end(id, 1, [4, 4], { cutOff: true })).body).toEqual({ saved: true, missing: [] })
+    const [segment] = (await open(id)).body
+    expect([await text(segment.url), segment.complete]).toEqual(['1.1;1.2;1.3;', false])
+  })
+  it('is ended only by its candidate, and its status is only for recruiters of the organization', async () => {
+    const id = await consented()
+    await start(id)
+    expect((await end(id, 1, [], {}, other.client)).status).toBe(404)
+    expect((await end(id, 1, [], {}, recA.client)).status).toBe(403)
+    expect((await end(id, 2, [])).status).toBe(404)
+    const read = (c: Client) => c.get(`/interviews/${id}/recording`)
+    expect((await read(recB.client)).status).toBe(404)
+    for (const c of [asha.client, other.client]) expect((await read(c)).status).toBe(403)
+    expect((await read(new Client())).status).toBe(401)
+    expect(await opened(id)).toEqual([])
   })
 })
 
@@ -203,8 +296,13 @@ describe('Opening a recording', () => {
     const { body } = await open(id)
     expect(body).toMatchObject([{ state: 'READY', complete: false }])
     expect(await text(body[0].url)).toBe('1.1;1.2;')
+    // Opening it does not stop the candidate. The missing part arrives, and the next opening has everything.
+    await upload(id, 1, [3])
+    const [all] = (await open(id)).body
+    expect([await text(all.url), all.complete, all.moreMayCome]).toEqual(['1.1;1.2;1.3;1.4;', false, true])
+    expect((await end(id, 1, [4, 4, 4, 4])).body).toEqual({ saved: true, missing: [] })
     expect(await stored(id)).toEqual([`recordings/${id}/1/video`])
-    expect((await link(id, 1, 3)).body.error.code).toBe('SEGMENT_CLOSED')
+    expect((await link(id, 1, 5)).body.error.code).toBe('SEGMENT_CLOSED')
     expect((await start(id)).body).toEqual({ segment: 2 })
   })
   it('marks a missing part, an early stop and an empty segment', async () => {

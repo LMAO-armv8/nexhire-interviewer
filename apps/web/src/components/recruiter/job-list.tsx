@@ -30,7 +30,7 @@ export function JobList({ organizations, onAuthError }: { organizations: { id: s
                 <li key={j.id} className="flex flex-wrap items-center justify-between gap-3 border-b pb-4 last:border-0 last:pb-0">
                   <div className="min-w-0">
                     <p className="break-words"><TextLink href={`/admin/jobs/${j.id}`}>{j.title}</TextLink></p>
-                    <p className="mt-1 text-sm text-muted-foreground">{j.applicants} {j.applicants === 1 ? 'applicant' : 'applicants'}{j.toRead > 0 && `, ${j.toRead} to read`}{organizations.length > 1 && `. ${j.organizationName}`}</p>
+                    <p className="mt-1 text-sm text-muted-foreground">{j.applicants} {j.applicants === 1 ? 'applicant' : 'applicants'}{j.toReview > 0 && `, ${j.toReview} to review`}{organizations.length > 1 && `. ${j.organizationName}`}</p>
                   </div>
                   <Badge strong={j.status === 'OPEN'}>{JOB_STATUS[j.status]}</Badge>
                 </li>

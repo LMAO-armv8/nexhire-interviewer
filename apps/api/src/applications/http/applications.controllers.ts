@@ -18,7 +18,7 @@ const uploadSchema = z.strictObject({ kind: z.enum(Object.keys(RESUME.types) as 
 /** A resume that the browser has uploaded. */
 export const resumeUploadSchema = z.strictObject({ uploadId: z.guid().transform((v) => v.toLowerCase()), fileName: z.string().min(1).max(255) })
 const statusSchema = z.strictObject({ status: z.enum(APPLICATION_STATUSES), email: z.boolean().default(false) })
-const emailSchema = z.strictObject({ status: z.enum([...APPLICATION_STATUSES, 'INTERVIEW']) })
+const emailSchema = z.strictObject({ status: z.enum(APPLICATION_STATUSES) })
 const page = new ZodPipe(z.coerce.number().int().min(1).max(10_000).catch(1))
 
 @Roles('CANDIDATE')
@@ -39,6 +39,8 @@ export class CandidateApplicationsController {
     return this.resumes.uploadLink(user, body.kind)
   }
 
+  // Each application opens an interview, which costs money.
+  @RateLimit({ name: 'apply', windowSeconds: 3600, perIp: 300 })
   @Post('jobs/:id/applications')
   apply(@CurrentUser() user: AuthUser, @Param('id', openJobId) id: string, @Body(new ZodPipe(resumeUploadSchema)) body: z.output<typeof resumeUploadSchema>) {
     return this.applications.apply(user, id, body)
@@ -65,12 +67,6 @@ export class ApplicantsController {
   @Get('applications/:id')
   get(@CurrentUser() user: AuthUser, @Param('id', applicationId) id: string) {
     return this.applicants.get(user, id)
-  }
-
-  @Post('applications/:id/approval')
-  @HttpCode(200)
-  approve(@CurrentUser() user: AuthUser, @Param('id', applicationId) id: string, @Req() req: Request) {
-    return this.applicants.approve(user, id, callerOf(req).ip)
   }
 
   @Patch('applications/:id/status')

@@ -162,7 +162,7 @@ test('platform admins see the interviews of all organizations, recruiters do not
   await shot(page, 'platform-interviews')
 
   await page.getByRole('button', { name: 'No interview yet (1)' }).click()
-  await expect(table.getByRole('row', { name: /Deepa Applied.*Applied, not approved/ })).toBeVisible()
+  await expect(table.getByRole('row', { name: /Deepa Applied.*Applied, no interview/ })).toBeVisible()
   await page.getByRole('button', { name: 'All interviews (3)' }).click()
   await page.getByLabel('Organization', { exact: true }).selectOption(orgs[0]!)
   await page.getByLabel('Status').selectOption('COMPLETED')

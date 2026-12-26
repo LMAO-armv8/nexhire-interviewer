@@ -4,7 +4,7 @@ import { BRAND } from '@/lib/brand'
 import type { Portal } from '@/lib/use-account'
 
 const PANEL: Record<Portal, { heading: string; body: string }> = {
-  candidate: { heading: 'Interview on your schedule.', body: 'Your account keeps your profile and interview invitations in one place.' },
+  candidate: { heading: 'Interview on your schedule.', body: 'Your account keeps your profile, applications and interviews in one place.' },
   admin: { heading: 'Hiring team workspace.', body: 'Accounts are created by a platform administrator. If you need access, ask yours for an invitation.' },
 }
 

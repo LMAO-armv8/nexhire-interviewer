@@ -18,6 +18,10 @@ const startSchema = z.strictObject({ contentType: z.enum(RECORDING.contentTypes)
 const segment = z.number().int().min(1).max(RECORDING.maxSegments)
 /** `parts` is null when the recording stopped before the interview ended. */
 const finishSchema = z.strictObject({ segment, parts: z.number().int().min(0).max(RECORDING.maxParts).nullable() })
+const reportSchema = z.strictObject({
+  sizes: z.array(z.number().int().min(1).max(RECORDING.maxPartBytes)).max(RECORDING.maxParts),
+  milliseconds: z.number().int().min(0).max(24 * 60 * 60_000), cutOff: z.boolean(),
+})
 const segmentParam = new ZodPipe(z.coerce.number().pipe(segment))
 const partParam = new ZodPipe(z.coerce.number().int().min(1).max(RECORDING.maxParts))
 
@@ -74,11 +78,26 @@ export class InterviewsController {
     return this.recordings.uploadLink(user, id, segment, part)
   }
 
+  /** Answers whether the whole segment is in storage. Reads the video, so it can take some seconds. */
+  @Roles('CANDIDATE')
+  @Post('recording/segments/:segment/end')
+  @HttpCode(200)
+  end(@CurrentUser() user: AuthUser, @Param('id', interviewId) id: string, @Param('segment', segmentParam) segment: number, @Body(new ZodPipe(reportSchema)) body: z.output<typeof reportSchema>) {
+    return this.recordings.end(user, id, segment, body)
+  }
+
   @Roles('CANDIDATE')
   @Post('recording/finish')
   @HttpCode(204)
   finish(@CurrentUser() user: AuthUser, @Param('id', interviewId) id: string, @Body(new ZodPipe(finishSchema)) body: z.output<typeof finishSchema>) {
     return this.recordings.finish(user, id, body.segment, body.parts)
+  }
+
+  /** Says only whether there is a recording, so it is not logged. */
+  @Roles('RECRUITER')
+  @Get('recording')
+  status(@CurrentUser() user: AuthUser, @Param('id', interviewId) id: string) {
+    return this.recordings.status(user, id)
   }
 
   /** POST, because every opening is logged. */

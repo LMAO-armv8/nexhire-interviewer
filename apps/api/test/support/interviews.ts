@@ -28,7 +28,7 @@ export async function newRecruiter(boss: Signed, organizationId: string): Promis
 
 export const JOB = { title: 'Backend engineer', description: 'Build and run our services.', skills: ['SQL', 'Python', 'System design'], questionsPerSkill: 2 }
 
-/** An approved interview for a new job, written straight to the database. */
+/** An interview for a new job, written straight to the database. */
 export async function newInterview(candidateUserId: string, organizationId: string): Promise<string> {
   const { rows } = await admin.query(
     `with job as (insert into public.jobs (organization_id, title, description, skills, questions_per_skill) values ($2, $3, $4, $5, $6) returning id),
@@ -42,11 +42,10 @@ export async function newInterview(candidateUserId: string, organizationId: stri
 export const applicationOf = async (interviewId: string): Promise<string> =>
   (await admin.query('select application_id from public.interviews where id = $1', [interviewId])).rows[0].application_id
 
-/** An approved interview with a real resume in storage, through the API. */
-export async function approvedInterview(recruiter: Signed, candidate: Signed, organizationId: string, resume = pdf()): Promise<{ id: string; application: string; folder: string }> {
+/** An application with a real resume in storage, through the API, and its interview. */
+export async function appliedInterview(recruiter: Signed, candidate: Signed, organizationId: string, resume = pdf()): Promise<{ id: string; application: string; folder: string }> {
   const job = (await recruiter.client.post('/jobs', { organizationId, ...JOB })).body.id
-  const application = (await applyWith(candidate.client, job, resume)).body.id
-  const id = (await recruiter.client.post(`/applications/${application}/approval`)).body.interviewId
+  const { id: application, interviewId: id } = (await applyWith(candidate.client, job, resume)).body
   return { id, application, folder: `resumes/${job}/` }
 }
 

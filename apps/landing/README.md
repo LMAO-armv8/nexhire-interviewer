@@ -6,7 +6,7 @@ finished landing page.** You need nothing else: no other code, no keys, no accou
 ## The product
 
 NexHire holds the first job interview by voice. A company creates a job and sends its link. A candidate applies with
-a resume. A recruiter approves the interview, and an AI interviewer asks questions that fit the job and the resume.
+a resume. Right after that, an AI interviewer asks questions that fit the job and the resume.
 The recruiter then sees scores with reasons, a ranking and the recording, and decides who goes on.
 
 It is live at https://interview.nexhire.space.
@@ -21,7 +21,7 @@ Many candidates speak simple English with some Telugu. Use short sentences and c
 ## What the page needs
 
 1. **Start:** what it is in one sentence, for whom, and one main button.
-2. **How it works:** job link, application, approval, interview, decision.
+2. **How it works:** job link, application, interview, decision.
 3. **For recruiters:** questions from the resume, four levels (basic, intermediate, advanced, expert), scores with reasons, ranking, recording.
 4. **For candidates:** take it when it suits you, ask the interviewer to repeat, English mixed with Telugu is fine, accent and grammar are not scored.
 5. **Fair and private:** people decide and the AI never rejects anyone, candidates agree before they are recorded, recordings are deleted after 90 days, candidates can withdraw.

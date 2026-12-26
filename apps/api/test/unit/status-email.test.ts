@@ -1,4 +1,4 @@
-import { APPLICATION_STATUSES, interviewEmailText, openStatusEmailText, statusEmailText } from '@app/contracts'
+import { APPLICATION_STATUSES, openStatusEmailText, statusEmailText } from '@app/contracts'
 import { expect, it } from 'vitest'
 import { emailHtml } from '../../src/mail/resend.sender.js'
 
@@ -21,12 +21,6 @@ it('the emails about an interview without a job do not speak of an application',
     expect(paragraphs[0]).toBe('Hello Asha Rao,')
     expect(`${subject} ${paragraphs.join(' ')}`).not.toMatch(/application|applied|score|rank|\bAI\b|\d/i)
   }
-})
-
-it('the email about an interview has a link to it', () => {
-  const text = interviewEmailText({ candidateName: 'Asha Rao', jobTitle: 'Data engineer', organizationName: 'Acme' }, 'https://x.test/a')
-  expect(text.subject).toBe('Your interview: Data engineer at Acme')
-  expect(emailHtml(text)).toContain('<a href="https://x.test/a">Go to your interview</a>')
 })
 
 it('names cannot add HTML to an email', () => {

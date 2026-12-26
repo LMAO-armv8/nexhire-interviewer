@@ -52,7 +52,8 @@ interface Options {
   camera: MediaStream
   mimeType: string
   partSeconds: number
-  onPart: (data: Blob) => void
+  /** `milliseconds`: how long it has recorded until the end of this part. */
+  onPart: (data: Blob, milliseconds: number) => void
   /** The browser stopped by itself, for example because the camera was unplugged. */
   onInterrupted: () => void
 }
@@ -70,7 +71,9 @@ export class Recorder {
     this.recorder = new MediaRecorder(new MediaStream([...camera.getVideoTracks(), ...this.mix.stream.getAudioTracks()]), {
       mimeType, videoBitsPerSecond: 440_000, audioBitsPerSecond: 60_000,
     })
-    this.recorder.addEventListener('dataavailable', ({ data }) => { if (data.size > 0) onPart(data) })
+    let startedAt = performance.now()
+    this.recorder.addEventListener('start', () => { startedAt = performance.now() })
+    this.recorder.addEventListener('dataavailable', ({ data }) => { if (data.size > 0) onPart(data, Math.round(performance.now() - startedAt)) })
     this.stopped = new Promise((done) => {
       this.recorder.addEventListener('stop', () => {
         void this.audio.close()

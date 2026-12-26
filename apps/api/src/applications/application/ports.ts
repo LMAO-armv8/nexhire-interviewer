@@ -1,4 +1,4 @@
-import type { ApplicantPage, ApplicationDetails, ApplicationStatus, EmailStatus, EmailText, InterviewStatus, ResumeKind, StatusEmailNames, UploadLink } from '@app/contracts'
+import type { ApplicantPage, ApplicationDetails, ApplicationStatus, EmailText, InterviewStatus, ResumeKind, StatusEmailNames, UploadLink } from '@app/contracts'
 import type { Actor } from '../../common/actor.js'
 import type { UploadedFile } from '../domain/resume.js'
 
@@ -15,8 +15,8 @@ export interface OwnApplicationRecord {
 }
 
 export interface ApplicationRepository {
-  /** Fails when the job is not open or this candidate applied before. */
-  add(actor: Actor, jobId: string, applicationId: string, resumeName: string): Promise<void>
+  /** Stores the application with its interview, and returns the interview. Fails when the job is not open or this candidate applied before. */
+  add(actor: Actor, jobId: string, applicationId: string, resumeName: string): Promise<string>
   own(actor: Actor): Promise<OwnApplicationRecord[]>
   withdraw(actor: Actor, applicationId: string): Promise<void>
   markFilesDeleted(applicationId: string): Promise<void>
@@ -24,10 +24,9 @@ export interface ApplicationRepository {
   applicants(actor: Actor, jobId: string, page: number): Promise<ApplicantPage | null>
   /** Null for anyone but recruiters of the organization. */
   find(actor: Actor, applicationId: string): Promise<ApplicationDetails | null>
-  approve(actor: Actor, applicationId: string, ip: string | null): Promise<void>
   setStatus(actor: Actor, applicationId: string, status: ApplicationStatus, ip: string | null): Promise<void>
-  /** The email about this status or the interview, to be sent now. Null when it was sent or is being sent. */
-  takeStatusEmail(actor: Actor, applicationId: string, status: EmailStatus): Promise<StatusEmailOrder | null>
+  /** The email about this status, to be sent now. Null when it was sent or is being sent. */
+  takeStatusEmail(actor: Actor, applicationId: string, status: ApplicationStatus): Promise<StatusEmailOrder | null>
   finishStatusEmail(emailId: string, sent: boolean): Promise<void>
   /** Returns the interview. Fails unless this recruiter may have it scored now. */
   checkScoring(actor: Actor, applicationId: string): Promise<string>

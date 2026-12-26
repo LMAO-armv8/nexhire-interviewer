@@ -6,7 +6,7 @@ import { JobError, type JobErrorCode } from '../domain/errors.js'
 const RESPONSES: Record<JobErrorCode, [number, string]> = {
   JOB_NOT_FOUND: [404, 'Job not found.'],
   JOB_NOT_OPEN: [404, 'This job is not open.'],
-  JOB_LOCKED: [409, 'An interview was already approved, so only the title can change. This keeps the test the same for everyone.'],
+  JOB_LOCKED: [409, 'Somebody already applied, so only the title can change. This keeps the test the same for everyone.'],
   JOB_OPEN: [409, 'Close the job before you delete it.'],
   ORGANIZATION_NOT_FOUND: [404, 'Organization not found.'],
 }

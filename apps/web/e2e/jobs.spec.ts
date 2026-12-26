@@ -21,7 +21,7 @@ const newJob = async (title = JOB.title): Promise<string> => (await recruiter.cl
 const resume = (name: string, buffer: Buffer) => ({ name, mimeType: 'application/pdf', buffer })
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
 
-test('the whole path: job, application, approval, interview, score, ranking', async ({ browser }) => {
+test('the whole path: job, application, interview, score, ranking', async ({ browser }) => {
   test.setTimeout(330_000)
   // The recruiter creates a job.
   const staff = await pageFor(browser, recruiter.client, '/admin/dashboard')
@@ -83,12 +83,19 @@ test('the whole path: job, application, approval, interview, score, ranking', as
   await accessible(mail)
   await mail.getByLabel('Your resume').setInputFiles(resume('Asha Rao.pdf', pdf()))
   await send.click()
+  // The interview opens by itself. Whoever leaves finds it again on the job page and the dashboard.
+  await expect(mail).toHaveURL(/\/candidate\/interviews\/[\w-]+$/)
+  await expect(mail.getByRole('button', { name: 'I agree, continue' })).toBeVisible()
+  await mail.goto(link)
   await expect(mail.getByText('You applied for this job.')).toBeVisible()
+  await expect(mail.getByRole('link', { name: 'Go to the interview' })).toBeVisible()
+  await accessible(mail)
+  await shot(mail, 'job-applied')
   await mail.getByRole('link', { name: 'Follow it on your dashboard' }).click()
-  await expect(mail.getByText('The hiring team is reading your application.')).toBeVisible()
+  await expect(mail.getByText('Your interview is ready. You can start it now.')).toBeVisible()
   await accessible(mail)
 
-  // The recruiter reads the resume and approves.
+  // The recruiter sees the applicant and the resume, and has nothing to approve.
   await staff.reload()
   await staff.getByRole('link', { name: 'Asha Rao' }).click()
   await expect(staff.getByText(email)).toBeVisible()
@@ -100,14 +107,11 @@ test('the whole path: job, application, approval, interview, score, ranking', as
   await expect(staff.getByRole('button', { name: 'Open recording' })).toHaveCount(0)
   await accessible(staff)
   await shot(staff, 'application-new')
-  await staff.getByRole('button', { name: 'Approve interview' }).click()
-  await expect(staff.getByText('Interview: not started.')).toBeVisible()
-  await expect(staff.getByText('The email about the interview was sent on')).toBeVisible()
-  expect((await mailsTo(email, 'Your interview: Data engineer at Acme')).map((m) => m.Text)).toEqual([expect.stringContaining(`${WEB}/candidate/dashboard`)])
-  await shot(staff, 'application-approved')
+  await expect(staff.getByText('Interview: not started. Evaluation: pending.')).toBeVisible()
+  await expect(staff.getByRole('button', { name: 'Approve interview' })).toHaveCount(0)
+  expect(await mailsTo(email, 'Your interview')).toEqual([])
 
   // The candidate takes the interview.
-  await mail.reload()
   await mail.getByRole('link', { name: 'Go to the interview' }).click()
   await mail.getByRole('checkbox').check()
   await mail.getByRole('button', { name: 'I agree, continue' }).click()
@@ -130,7 +134,7 @@ test('the whole path: job, application, approval, interview, score, ranking', as
   await staff.reload()
   await expect(staff.getByRole('button', { name: 'Score now' })).toHaveCount(0)
   await mail.waitForTimeout(4000)
-  // First the saving fails, so the end can be seen and tried again.
+  // First the connection fails, so the end can be seen. The page tries again by itself.
   await mail.route('**/recording/finish', (route) => route.abort())
   await speak(mail)
 
@@ -138,6 +142,10 @@ test('the whole path: job, application, approval, interview, score, ranking', as
   // The words follow the voice, and the call ends with the last one.
   await expect(mail.getByText(/^That was the last question\./)).toBeVisible({ timeout: 30_000 })
   await expect(mail.getByRole('heading', { name: 'Your interview is over' })).toBeVisible({ timeout: 15_000 })
+  await expect(mail.getByText('Saving your recording')).toBeVisible()
+  // After a refusal it waits for the candidate.
+  await mail.unroute('**/recording/finish')
+  await mail.route('**/recording/finish', (route) => route.fulfill({ status: 409, json: {} }))
   await expect(mail.getByRole('button', { name: 'Try again' })).toBeVisible({ timeout: 30_000 })
   await accessible(mail)
   await shot(mail, 'call-over')
@@ -148,7 +156,7 @@ test('the whole path: job, application, approval, interview, score, ranking', as
   // The score arrives by itself. The recruiter sees the reasons above the recording.
   await expect(async () => {
     await staff.reload()
-    await expect(staff.getByText('Interview: scored.')).toBeVisible({ timeout: 2000 })
+    await expect(staff.getByText('Interview: completed. Evaluation: completed.')).toBeVisible({ timeout: 2000 })
   }).toPass({ timeout: 30_000 })
   await staff.getByRole('link', { name: 'Back to Data engineer' }).click()
   const row = staff.getByRole('row', { name: /Asha Rao/ })
@@ -190,18 +198,18 @@ test('ranking: ranked first, others with the reason, over several pages', async 
   const id = await newJob('Ranked job')
   const scored = (score: number) => ({ ...assessment, score })
   await addApplicants(id, organization, [
-    { name: 'Open One' }, { name: 'Low One', interview: 'COMPLETED', result: scored(40) }, { name: 'Cut Off', interview: 'COMPLETED', result: unfinished },
+    { name: 'Open One', interview: 'PENDING' }, { name: 'Low One', interview: 'COMPLETED', result: scored(40) }, { name: 'Cut Off', interview: 'COMPLETED', result: unfinished },
     { name: 'Top One', interview: 'COMPLETED', result: scored(80) }, { name: 'No Score', interview: 'COMPLETED' },
     ...Array.from({ length: 50 }, (_, n) => ({ name: `Later ${n}` })),
   ])
   const page = await pageFor(browser, recruiter.client, `/admin/jobs/${id}`)
   const rows = page.getByRole('region', { name: 'Applicants table' }).getByRole('row')
   await expect(rows).toHaveCount(51)
-  const cells = async (n: number) => (await rows.nth(n).getByRole('cell').allInnerTexts()).slice(0, 6)
+  const cells = async (n: number) => (await rows.nth(n).getByRole('cell').allInnerTexts()).slice(0, 7)
   expect([await cells(1), await cells(2), await cells(3), await cells(4), await cells(5)]).toEqual([
-    ['1', 'Top One', '80', 'Advanced', 'Scored', 'New'], ['2', 'Low One', '40', 'Advanced', 'Scored', 'New'],
-    ['None', 'Open One', '', '', 'Not approved', 'New'], ['None', 'Cut Off', `${unfinished.score} (partial)`, 'Basic', 'Not finished', 'New'],
-    ['None', 'No Score', '', '', 'Waiting for a score', 'New'],
+    ['1', 'Top One', '80', 'Advanced', 'Completed', 'Completed', 'New'], ['2', 'Low One', '40', 'Advanced', 'Completed', 'Completed', 'New'],
+    ['None', 'Open One', '', '', 'Not started', 'Pending', 'New'], ['None', 'Cut Off', `${unfinished.score} (partial)`, 'Basic', 'Partially completed', 'Completed', 'New'],
+    ['None', 'No Score', '', '', 'Completed', 'Pending', 'New'],
   ])
   await expect(page.getByText('Nobody is rejected automatically.')).toBeVisible()
   await accessible(page)
@@ -213,20 +221,19 @@ test('ranking: ranked first, others with the reason, over several pages', async 
   expect(await fits(page)).toBe(true)
 })
 
-test('job: the test locks after an approval, closing stops the link, deleting asks first', async ({ browser, page: visitor }) => {
+test('job: the test locks after an application, closing stops the link, deleting asks first', async ({ browser, page: visitor }) => {
   const id = await newJob('Short job')
   const candidate = await newCandidate()
-  const application = (await applyWith(candidate.client, id, pdf())).body.id
   const page = await pageFor(browser, recruiter.client, `/admin/jobs/${id}`)
   await page.getByRole('button', { name: 'Edit' }).click()
   await page.getByLabel('Questions per skill').fill('3')
   await page.getByRole('button', { name: 'Save job' }).click()
   await expect(page.getByText('9 in total, 3 per skill')).toBeVisible()
 
-  await recruiter.client.post(`/applications/${application}/approval`)
+  await applyWith(candidate.client, id, pdf())
   await page.reload()
   await page.getByRole('button', { name: 'Edit' }).click()
-  await expect(page.getByText('An interview was already approved')).toBeVisible()
+  await expect(page.getByText('Somebody already applied')).toBeVisible()
   await expect(page.getByLabel('Skills to test')).not.toBeEditable()
   await accessible(page)
   await page.getByLabel('Title').fill('Longer job')
@@ -251,17 +258,16 @@ test('job: the test locks after an approval, closing stops the link, deleting as
 test('the candidate sees each status as soon as it is set, without an email', async ({ browser }) => {
   const candidate = await newCandidate()
   const id = (await applyWith(candidate.client, await newJob('Status job'), pdf())).body.id
-  await recruiter.client.post(`/applications/${id}/approval`)
   const staff = await pageFor(browser, recruiter.client, `/admin/applications/${id}`)
   const page = await pageFor(browser, candidate.client, '/candidate/dashboard')
   const interview = page.getByRole('link', { name: 'Go to the interview' })
-  await expect(page.getByText('You are invited to an interview.', { exact: true })).toBeVisible()
+  await expect(page.getByText('Your interview is ready. You can start it now.', { exact: true })).toBeVisible()
   await expect(staff.getByText('The candidate sees a change at once.')).toBeVisible()
   for (const [status, text, open] of [
     ['Rejected', 'The hiring team has decided not to go on with your application.', false],
-    ['Shortlisted', 'You are shortlisted. You are invited to an interview.', true],
+    ['Shortlisted', 'You are shortlisted. Your interview is ready. You can start it now.', true],
     ['Hired', 'Good news. The hiring team would like to hire you and will contact you.', true],
-    ['New', 'You are invited to an interview.', true],
+    ['New', 'Your interview is ready. You can start it now.', true],
   ] as const) {
     await staff.getByRole('button', { name: status, exact: true }).click()
     await expect(staff.getByRole('dialog').getByText('even if you send no email')).toBeVisible()
@@ -322,15 +328,6 @@ test('status emails: the recruiter reads the email first, and a failed one can b
   await expect(page.getByText('The candidate was told by email on')).toBeVisible()
   expect((await mailsTo(candidate.email, 'You are shortlisted'))).toHaveLength(2)
 
-  // An interview whose email failed.
-  await refuseMail(true)
-  try {
-    await page.getByRole('button', { name: 'Approve interview' }).click()
-    await expect(page.getByText('The candidate can take the interview, but got no email about it.')).toBeVisible()
-    await accessible(page)
-  } finally { await refuseMail(false) }
-  await page.getByRole('button', { name: 'Send interview email' }).click()
-  await expect(page.getByText('The email about the interview was sent on')).toBeVisible()
   await page.setViewportSize({ width: 360, height: 740 })
   await status('Rejected').click()
   expect(await fits(page)).toBe(true)

@@ -7,7 +7,7 @@ import { JobError, type JobErrorCode } from '../domain/errors.js'
 interface PublicRow { id: string; title: string; description: string; organization_name: string }
 interface JobRow extends PublicRow {
   organization_id: string; skills: string[]; questions_per_skill: number; status: JobStatus; created_at: Date
-  applicants: number; interviews: number; to_read: number
+  applicants: number; interviews: number; to_review: number
 }
 
 export class PostgresJobRepository implements JobRepository {
@@ -60,14 +60,14 @@ export class PostgresJobRepository implements JobRepository {
        join public.organizations o on o.id = j.organization_id
        cross join lateral (
          select count(*)::integer as applicants, count(i.id)::integer as interviews,
-           (count(*) filter (where a.status = 'NEW' and i.id is null))::integer as to_read
+           (count(*) filter (where a.status = 'NEW' and i.status = 'COMPLETED'))::integer as to_review
          from public.applications a left join public.interviews i on i.application_id = a.id
          where a.job_id = j.id) n
        where ${where} order by j.created_at desc, j.id`, values))
     return rows.map((r) => ({
       id: r.id, organizationId: r.organization_id, organizationName: r.organization_name, title: r.title, description: r.description,
       skills: r.skills, questionsPerSkill: r.questions_per_skill, status: r.status, locked: r.interviews > 0,
-      createdAt: r.created_at.toISOString(), applicants: r.applicants, toRead: r.to_read,
+      createdAt: r.created_at.toISOString(), applicants: r.applicants, toReview: r.to_review,
     }))
   }
 

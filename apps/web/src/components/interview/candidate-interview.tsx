@@ -11,9 +11,11 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { api } from '@/lib/api'
 import { useAccount } from '@/lib/use-account'
 import { useLoad } from '@/lib/use-load'
+import { forgetInterview } from '@/lib/recording/local-copy'
 import { formatDate } from '@/lib/utils'
 import { ConsentForm } from './consent-form'
 import { GettingReady } from './getting-ready'
+import { UnsentRecording } from './unsent-recording'
 
 export function CandidateInterview({ id }: { id: string }) {
   const { account, error, retry, signOut, onAuthError } = useAccount<SessionUser>('candidate')
@@ -33,6 +35,7 @@ export function CandidateInterview({ id }: { id: string }) {
         <p className="mb-3 text-sm"><TextLink href="/candidate/dashboard">Your dashboard</TextLink></p>
         <h1 className="text-2xl font-semibold break-words sm:text-3xl">{open ? 'Test interview' : `Interview with ${organizationName}`}</h1>
       </div>
+      {status !== 'WITHDRAWN' && <UnsentRecording />}
       {status === 'WITHDRAWN' ? (
         <Alert>{interview.deletionPending
           ? 'This interview is closed. Nobody can open your recording, your answers or your score any more. Deleting the files is still pending. We try again each time this page is opened.'
@@ -74,7 +77,7 @@ export function CandidateInterview({ id }: { id: string }) {
             label={consent ? 'Withdraw consent' : 'Delete this interview'} title={consent ? 'Withdraw consent?' : 'Delete this interview?'} confirm="Delete and close"
             description={!open ? 'We delete your recording, your answers and your scores, and close this interview. You cannot undo this. To interview again, contact the hiring team.'
               : `We delete your resume, your recording, your answers and your scores, and close this interview. Recruiters no longer see it. You cannot undo this.${open.paid ? ' You do not get your money back.' : ''}`}
-            onConfirm={() => post('withdrawal')}
+            onConfirm={async () => { await post('withdrawal'); await forgetInterview(id) }}
           />
         </div>
       )}

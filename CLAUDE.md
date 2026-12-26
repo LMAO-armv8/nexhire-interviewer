@@ -22,16 +22,17 @@ Done in our app, tested against a real local Supabase Auth and PostgreSQL:
 
 Consent and recording are done in our app (`apps/api/src/interviews`, `apps/web/src/lib/recording`),
 tested in real Chrome against a local storage server. Rules and reasons:
-`openspec/changes/interview-recording`. Not yet done: a run on a real Google Cloud bucket, a check by
-hand in Safari, and a lawyer's review of the consent text.
+`openspec/changes/interview-recording`. Video was lost when the upload took longer than the interview; since 2026-12-27 the
+browser keeps a copy until the server has checked the whole file (`openspec/changes/reliable-recordings`), not yet on the live site. Not yet done: a run on a real Google Cloud bucket, a check by
+hand in Safari, and a lawyer's review of the consent text and of the copy on the candidate's computer (2 days at most).
 
 Jobs, applications and ranking are done in our app (`apps/api/src/jobs`, `apps/api/src/applications`).
-A recruiter creates a job and sends its link, the candidate applies with a resume, a recruiter approves
-the interview. Rules and reasons: `openspec/changes/jobs-applications-ranking`. Not yet done:
+A recruiter creates a job and sends its link, the candidate applies with a resume and can
+start the interview at once, without an approval (`openspec/changes/interview-without-approval`). Rules and reasons: `openspec/changes/jobs-applications-ranking`. Not yet done:
 a virus scan of resumes, a lawyer's review of the resume notice.
 
 Emails to candidates are done in our app (`apps/api/src/mail`): every status sends a fixed text after the recruiter
-confirms it, and an approved interview sends a link at once. Rules and reasons: `openspec/changes/status-emails`. Live since 2026-12-26
+confirms it. Rules and reasons: `openspec/changes/status-emails`. Live since 2026-12-26
 with a second Resend key; Resend accepted a rejection email on 2026-12-26, not yet confirmed in the mailbox.
 The candidate's dashboard shows the status of an application as soon as it is set, also without an email.
 
@@ -94,7 +95,7 @@ Done in `engine/` (328 agent tests pass, no real Groq or Soniox account used yet
 | Live call and agent | LiveKit Cloud, free plan first |
 | Web and APIs | Google Cloud Run, asia-south1, must scale to zero |
 | Database and login | Supabase |
-| Applications | Link per job, no public list. A recruiter approves each interview and sets the status by hand (New, Shortlisted, Rejected, Hired) |
+| Applications | Link per job, no public list. The interview starts without an approval. A recruiter sets the status by hand (New, Shortlisted, Rejected, Hired) |
 | Interviews without a job | 299 rupees, Razorpay, one payment is one interview, refunds by hand |
 | Resumes | PDF or DOCX, 5 MB, kept until the job is deleted or the candidate withdraws |
 | Recordings | Voice and camera, required, deleted after 90 days. Candidate's browser records, uploads to Google Cloud Storage |

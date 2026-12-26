@@ -1,6 +1,7 @@
 'use client'
 import type { OwnApplication, PublicJob } from '@app/contracts'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useState } from 'react'
 import { ResumeForm } from '@/components/resume-form'
 import { TextLink } from '@/components/text-link'
@@ -12,6 +13,7 @@ import { api, ApiError, messageOf } from '@/lib/api'
 import { uploadResume } from '@/lib/apply'
 import { BRAND } from '@/lib/brand'
 import { rememberJob } from '@/lib/job-to-apply'
+import { InterviewButton, openInterviewOf } from './applications-card'
 
 type View = { job: PublicJob; applications: OwnApplication[] | null }
 
@@ -35,6 +37,7 @@ export function JobPage({ id }: { id: string }) {
   useEffect(() => { void load() }, [load])
 
   const applied = view?.applications?.find((a) => a.jobId === view.job.id)
+  const interview = applied && openInterviewOf(applied)
   return (
     <div className="min-h-dvh">
       <header className="border-b bg-card">
@@ -55,8 +58,11 @@ export function JobPage({ id }: { id: string }) {
               <CardHeader><CardTitle>Apply for this job</CardTitle></CardHeader>
               <CardContent>
                 {applied ? (
-                  <Alert>{applied.withdrawn ? 'You withdrew your application for this job. You cannot apply again.' : <>You applied for this job. <TextLink href="/candidate/dashboard">Follow it on your dashboard</TextLink>.</>}</Alert>
-                ) : view.applications ? <ApplyForm job={view.job} onApplied={load} /> : (
+                  <div className="grid justify-items-start gap-4">
+                    <Alert>{applied.withdrawn ? 'You withdrew your application for this job. You cannot apply again.' : <>You applied for this job. <TextLink href="/candidate/dashboard">Follow it on your dashboard</TextLink>.</>}</Alert>
+                    {interview && <InterviewButton interview={interview} />}
+                  </div>
+                ) : view.applications ? <ApplyForm job={view.job} onAlreadyApplied={load} /> : (
                   <div className="grid gap-4">
                     <p>You need an account to apply. After you sign in, you come back to this page.</p>
                     <div className="flex flex-wrap gap-3">
@@ -74,18 +80,21 @@ export function JobPage({ id }: { id: string }) {
   )
 }
 
-function ApplyForm({ job, onApplied }: { job: PublicJob; onApplied: () => Promise<void> }) {
+function ApplyForm({ job, onAlreadyApplied }: { job: PublicJob; onAlreadyApplied: () => Promise<void> }) {
+  const router = useRouter()
   async function apply(file: File) {
     try {
-      await api('POST', `/jobs/${job.id}/applications`, await uploadResume(file))
+      const { interviewId } = await api<{ interviewId: string }>('POST', `/jobs/${job.id}/applications`, await uploadResume(file))
+      router.push(`/candidate/interviews/${interviewId}`)
     } catch (e) {
       if (!(e instanceof ApiError && e.code === 'ALREADY_APPLIED')) throw e
+      await onAlreadyApplied()
     }
-    await onApplied()
   }
   return (
     <ResumeForm submit="Send application" onFile={apply}>
-      <p>Recruiters of <strong className="break-words">{job.organizationName}</strong> will read your resume, name, email, phone, headline and location. They decide whether to invite you to an AI interview.</p>
+      <p>After you send your application, you can start the AI interview at once or later.</p>
+      <p>Recruiters of <strong className="break-words">{job.organizationName}</strong> will read your resume, name, email, phone, headline and location. They see the result of the interview and make the decision, not the AI.</p>
       <p>Google Cloud stores the file. Supabase stores your application. We keep both until the hiring team deletes the job or you withdraw your application. You can withdraw at any time on your dashboard.</p>
     </ResumeForm>
   )

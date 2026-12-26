@@ -41,7 +41,7 @@ export class GcsStorage {
   async list(folder: string): Promise<StoredFile[]> {
     const { bucket } = this
     const [files] = await retry(() => bucket.getFiles({ prefix: folder }))
-    return files.map((f) => ({ path: f.name, savedAt: new Date(f.metadata.timeCreated ?? 0) }))
+    return files.map((f) => ({ path: f.name, savedAt: new Date(f.metadata.timeCreated ?? 0), size: Number(f.metadata.size ?? 0) }))
   }
 
   /** Files that do not exist are skipped. */

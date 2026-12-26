@@ -16,8 +16,8 @@ export type ResumeKind = keyof typeof RESUME.types
 export const APPLICATION_STATUSES = ['NEW', 'SHORTLISTED', 'REJECTED', 'HIRED'] as const
 export type ApplicationStatus = (typeof APPLICATION_STATUSES)[number]
 
-/** Only SCORED applicants have a rank. */
-export type Progress = 'NOT_APPROVED' | 'NOT_STARTED' | 'NOT_FINISHED' | 'WAITING_FOR_SCORE' | 'NO_ANSWERS' | 'CONSENT_WITHDRAWN' | 'SCORED'
+/** Only SCORED applicants have a rank. NOT_FINISHED: it ended early and has a partial score. */
+export type Progress = 'NOT_STARTED' | 'IN_PROGRESS' | 'NOT_FINISHED' | 'WAITING_FOR_SCORE' | 'NO_ANSWERS' | 'CONSENT_WITHDRAWN' | 'SCORED'
 
 export interface Applicant {
   id: string

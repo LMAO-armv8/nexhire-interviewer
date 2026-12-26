@@ -1,65 +1,113 @@
-/** Thrown by `send` when trying again cannot help, for example after the interview was closed. */
-export class UploadRefused extends Error {}
+import { RECORDING, type SegmentCheck, type SegmentReport } from '@app/contracts'
+
+/** Thrown when trying again cannot help, for example after consent was withdrawn. */
+export class UploadRefused extends Error {
+  constructor(readonly status: number) { super('The server refused the recording') }
+}
 
 interface Options {
   send: (part: number, data: Blob) => Promise<void>
-  /** The connection cannot keep up, or the server refused a part. Stop recording. */
-  onGiveUp: () => void
-  maxQueueBytes: number
+  /** Asks the server whether all of it is in storage. */
+  end: (report: SegmentReport) => Promise<SegmentCheck>
+  /** The server refused a part, or the segment is full. Stop recording. */
+  onStop: () => void
+  onProgress?: () => void
   /** Longest wait between two tries. */
   maxDelayMs?: number
 }
 
-/** Sends the parts in order, one at a time, and tries again until each one has arrived. */
-export class PartUploader {
-  private readonly queue: { part: number; data: Blob }[] = []
-  private queuedBytes = 0
-  private sending: Promise<void> | null = null
-  private gaveUp = false
-  /** Number of parts added so far. */
-  parts = 0
+/** A request that hangs must not hold up everything after it. All requests here can be repeated. */
+const REQUEST_MS = 90_000
+const wait = (ms: number) => new Promise<void>((done) => { setTimeout(done, ms) })
 
-  constructor(private readonly options: Options) {}
+/** Repeats until it works. Fails only with UploadRefused. */
+export async function untilDone<T>(work: () => Promise<T>, maxDelayMs = 10_000): Promise<T> {
+  for (let delay = Math.min(1000, maxDelayMs); ; delay = Math.min(delay * 2, maxDelayMs)) {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      return await Promise.race([work(), new Promise<never>((_, fail) => { timer = setTimeout(() => fail(new Error('No answer')), REQUEST_MS) })])
+    } catch (error) {
+      if (error instanceof UploadRefused) throw error
+    } finally { clearTimeout(timer) }
+    await wait(delay)
+  }
+}
 
-  add(data: Blob): void {
-    if (this.gaveUp) return
-    this.queue.push({ part: ++this.parts, data })
-    this.queuedBytes += data.size
-    // Parts that are already waiting are still sent.
-    if (this.queuedBytes > this.options.maxQueueBytes) this.giveUp()
-    this.sending ??= this.run().finally(() => { this.sending = null })
+/** Sends the parts of one segment in order and is done only when the server has confirmed all of them. */
+export class SegmentUpload {
+  private readonly blobs: Blob[]
+  private readonly queue: number[] = []
+  private sending: Promise<void> = Promise.resolve()
+  private refused: UploadRefused | null = null
+  private stopped = false
+  bytes = 0
+  sentBytes = 0
+
+  /** `earlier`: parts from before a reload. The server says which of them are missing. */
+  constructor(private readonly options: Options, earlier: Blob[] = []) {
+    this.blobs = [...earlier]
+    this.bytes = this.sentBytes = earlier.reduce((sum, b) => sum + b.size, 0)
   }
 
-  /** Waits until everything was sent, but not longer than this. */
-  async drain(timeoutMs: number): Promise<void> {
-    await Promise.race([this.sending ?? Promise.resolve(), wait(timeoutMs)])
+  get parts(): number { return this.blobs.length }
+
+  /** Returns what has to be kept, with the number of each part. A very large piece becomes several parts. */
+  add(data: Blob): { part: number; data: Blob }[] {
+    const added: { part: number; data: Blob }[] = []
+    for (let start = 0; start < data.size && !this.stopped; start += RECORDING.maxPartBytes) {
+      const piece = data.slice(start, start + RECORDING.maxPartBytes)
+      this.blobs.push(piece)
+      this.bytes += piece.size
+      added.push({ part: this.blobs.length, data: piece })
+      this.enqueue([this.blobs.length])
+      if (this.blobs.length === RECORDING.maxParts) this.stop()
+    }
+    return added
+  }
+
+  /** Resolves when the server has everything. Fails only with UploadRefused. */
+  async finish({ milliseconds, cutOff }: Omit<SegmentReport, 'sizes'>): Promise<void> {
+    const report = { sizes: this.blobs.map((b) => b.size), milliseconds, cutOff }
+    const maxDelay = this.options.maxDelayMs ?? 10_000
+    for (let round = 0; ; round++) {
+      await this.sending
+      if (this.refused) throw this.refused
+      const { saved, missing } = await untilDone(() => this.options.end(report), maxDelay)
+      if (saved) return
+      // The first time the parts are simply sent. After that something is slow, so do not hurry.
+      if (round > 0 || missing.length === 0) await wait(Math.min(1000 * 2 ** round, maxDelay))
+      for (const part of missing) this.sentBytes -= this.sizeOf(part)
+      this.enqueue(missing)
+    }
+  }
+
+  private readonly sizeOf = (part: number) => this.blobs[part - 1]?.size ?? 0
+
+  private enqueue(parts: number[]): void {
+    this.queue.push(...parts)
+    this.options.onProgress?.()
+    this.sending = this.sending.then(() => this.run())
   }
 
   private async run(): Promise<void> {
-    let delay = 1000
-    for (let next = this.queue[0]; next; next = this.queue[0]) {
+    for (let part = this.queue.shift(); part !== undefined && !this.refused; part = this.queue.shift()) {
+      const number = part
+      const data = this.blobs[number - 1]
+      if (!data) continue
       try {
-        await this.options.send(next.part, next.data)
-        this.queue.shift()
-        this.queuedBytes -= next.data.size
-        delay = 1000
+        await untilDone(() => this.options.send(number, data), this.options.maxDelayMs)
+        this.sentBytes += data.size
+        this.options.onProgress?.()
       } catch (error) {
-        if (error instanceof UploadRefused) {
-          this.queue.length = 0
-          this.giveUp()
-          return
-        }
-        await wait(delay)
-        delay = Math.min(delay * 2, this.options.maxDelayMs ?? 10_000)
+        this.refused = error as UploadRefused
+        this.stop()
       }
     }
   }
 
-  private giveUp(): void {
-    if (this.gaveUp) return
-    this.gaveUp = true
-    this.options.onGiveUp()
+  private stop(): void {
+    if (this.stopped) return
+    this.stopped = true
+    this.options.onStop()
   }
 }
-
-const wait = (ms: number) => new Promise<void>((done) => { setTimeout(done, ms) })

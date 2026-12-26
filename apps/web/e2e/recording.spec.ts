@@ -1,13 +1,13 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import type { RecordingSegment } from '@app/contracts'
+import { RECORDING, type RecordingSegment } from '@app/contracts'
 import { type Browser, chromium, expect, type Page, test } from '@playwright/test'
 import ts from 'typescript'
 import { admin, newCandidate } from '../../api/test/support/helpers.js'
 import { startEngine } from '../../api/test/support/engine.js'
-import { applicationOf, approvedInterview, newOrganization, newRecruiter, setUpStaff } from '../../api/test/support/interviews.js'
+import { applicationOf, appliedInterview, newOrganization, newRecruiter, setUpStaff } from '../../api/test/support/interviews.js'
 import { accessible, finish, pageFor, passCheck, shot, startCall, steadyCamera, WEB } from './support.js'
-import { PartUploader, UploadRefused } from '../src/lib/recording/uploader.js'
+import { SegmentUpload, UploadRefused } from '../src/lib/recording/uploader.js'
 
 const wait = (seconds: number) => new Promise((r) => setTimeout(r, seconds * 1000))
 
@@ -29,7 +29,7 @@ test.beforeAll(async () => {
 test.afterAll(() => engine.stop())
 
 const captures = (page: Page) => page.evaluate(() => (window as never as { captures: number }).captures)
-const interview = async () => (await approvedInterview(recruiter, candidate, organization)).id
+const interview = async () => (await appliedInterview(recruiter, candidate, organization)).id
 const candidatePage = (browser: Browser, id: string, setup?: () => void) => pageFor(browser, candidate.client, `/candidate/interviews/${id}`, setup)
 const recruiterPage = async (browser: Browser, id: string) => pageFor(browser, recruiter.client, `/admin/applications/${await applicationOf(id)}`)
 
@@ -57,8 +57,10 @@ const inspect = (page: Page) => page.locator('video').evaluate(async (v: HTMLVid
   v.muted = true
   await v.play()
   await until(() => v.currentTime > 0.5)
-  v.currentTime = 1e7
-  await until(() => Number.isFinite(v.duration))
+  // The player knows the length at once, and can jump close to the end.
+  if (!Number.isFinite(v.duration)) throw new Error('no length')
+  v.currentTime = v.duration - 0.5
+  await until(() => !v.seeking && v.readyState >= 2)
   return { width: v.videoWidth, height: v.videoHeight, seconds: v.duration }
 })
 
@@ -146,6 +148,76 @@ test('a short loss of connection leaves no gap', async ({ browser }) => {
   expect((await inspect(viewer)).seconds).toBeGreaterThan(15)
 })
 
+/** Every upload to storage fails, but the server can be reached. */
+const blockUploads = (page: Page) => page.route(/X-Goog-Signature/, (r) => (r.request().method() === 'PUT' ? r.abort() : r.continue()))
+const status = async (id: string) => (await recruiter.client.get(`/interviews/${id}/recording`)).body.status
+
+test('an upload that takes longer than the interview is still complete', async ({ browser }) => {
+  test.setTimeout(120_000)
+  const id = await interview()
+  const page = await candidatePage(browser, id, steadyCamera)
+  await record(page)
+  await blockUploads(page)
+  await wait(12)
+  await finish(page)
+  // The interview is over and can be scored, the recording is not saved yet.
+  await expect.poll(async () => (await admin.query('select status from public.interviews where id = $1', [id])).rows[0].status).toBe('COMPLETED')
+  await expect(page.getByText('Saving your recording')).toBeVisible()
+  expect(await status(id)).toBe('UPLOADING')
+  const viewer = await recruiterPage(browser, id)
+  await expect(viewer.getByText('still being sent')).toBeVisible()
+  await accessible(viewer)
+  await expect(page.getByText('Your connection is slow')).toBeVisible({ timeout: 40_000 })
+  await accessible(page)
+  await page.unrouteAll()
+  await expect(page.getByRole('heading', { name: 'Thank you' })).toBeVisible({ timeout: 30_000 })
+  expect(await status(id)).toBe('READY')
+  await viewer.reload()
+  await expect(viewer.getByText('available and complete')).toBeVisible()
+  expect(await openRecording(viewer)).toMatchObject([{ state: 'READY', complete: true, moreMayCome: false }])
+  expect((await inspect(viewer)).seconds).toBeGreaterThan(11)
+})
+
+test('the candidate hears about a recording that the server does not take any more', async ({ browser }) => {
+  const id = await interview()
+  const page = await candidatePage(browser, id, steadyCamera)
+  await record(page)
+  await blockUploads(page)
+  await wait(6)
+  await finish(page)
+  await expect.poll(async () => (await admin.query(`update public.interviews set completed_at = now() - interval '3 days' where id = $1 and status = 'COMPLETED'`, [id])).rowCount).toBe(1)
+  await expect(page.getByText('a part of your recording could not be saved')).toBeVisible({ timeout: 20_000 })
+  await accessible(page)
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await expect(page.getByRole('heading', { name: 'Thank you' })).toBeVisible()
+  const viewer = await recruiterPage(browser, id)
+  await expect(viewer.getByText('The recording could not be saved')).toBeVisible()
+  await expect(viewer.getByRole('button', { name: 'Open recording' })).toHaveCount(0)
+  await accessible(viewer)
+})
+
+test('a page that was closed before anything was sent sends it from the dashboard', async ({ browser }) => {
+  const id = await interview()
+  const page = await candidatePage(browser, id, steadyCamera)
+  await record(page)
+  await blockUploads(page)
+  await wait(12)
+  await finish(page)
+  await expect.poll(async () => (await admin.query('select status from public.interviews where id = $1', [id])).rows[0].status).toBe('COMPLETED')
+  await page.goto('/candidate/dashboard')
+  await expect(page.getByText('We are still saving the recording')).toBeVisible()
+  await accessible(page)
+  expect(await status(id)).toBe('UPLOADING')
+  await page.unrouteAll()
+  await expect(page.getByText('We are still saving the recording')).toHaveCount(0, { timeout: 30_000 })
+  expect(await status(id)).toBe('READY')
+  const viewer = await recruiterPage(browser, id)
+  expect(await openRecording(viewer)).toMatchObject([{ state: 'READY', complete: true }])
+  expect((await inspect(viewer)).seconds).toBeGreaterThan(11)
+  // Nothing stays on the computer of the candidate.
+  expect(await page.evaluate(() => new Promise((done) => { const r = indexedDB.open('recordings'); r.onsuccess = () => { const a = r.result.transaction('parts').objectStore('parts').count(); a.onsuccess = () => done(a.result) } }))).toBe(0)
+})
+
 test('a reload continues as a second segment, and withdrawing deletes everything', async ({ browser }) => {
   const id = await interview()
   const page = await candidatePage(browser, id, steadyCamera)
@@ -210,10 +282,14 @@ test('a camera that keeps failing does not lock the candidate out', async ({ bro
     await expect.poll(segments).toBe(next)
   }
   await expect(page.getByText('The recording has stopped early')).toBeVisible()
+  // The candidate can turn it on again without loading the page.
+  await page.getByRole('button', { name: 'Record again' }).click()
+  await expect(page.getByText('Recording is on')).toBeVisible()
+  expect(await segments()).toBe(4)
   await page.reload()
   await passCheck(page, 'Continue the interview')
   await expect(page.getByText('Recording is on')).toBeVisible()
-  expect(await segments()).toBe(4)
+  expect(await segments()).toBe(5)
 })
 
 test('closing the tab after 60 seconds keeps at least 45 seconds', async ({ browser }) => {
@@ -232,8 +308,8 @@ test('closing the tab after 60 seconds keeps at least 45 seconds', async ({ brow
 
   await admin.query(`update public.interview_recordings set started_at = started_at - interval '91 days', expires_at = expires_at - interval '91 days' where interview_id = $1`, [id])
   await viewer.reload()
-  expect(await openRecording(viewer)).toMatchObject([{ state: 'DELETED', url: null }])
   await expect(viewer.getByText('This recording was deleted')).toBeVisible()
+  await expect(viewer.getByRole('button', { name: 'Open recording' })).toHaveCount(0)
 })
 
 test('a blocked camera stops the start and explains what to do', async () => {
@@ -347,26 +423,29 @@ test('both voices are in the recording', async () => {
   } finally { await browser.close() }
 })
 
-test('uploads keep their order, try again, and stop at the queue limit', async () => {
-  const sent: number[] = []
-  let failures = 2, stopped = 0
-  const flaky = new PartUploader({ maxQueueBytes: 100, onGiveUp: () => stopped++, send: async (part) => { if (failures-- > 0) throw new Error('offline'); sent.push(part) }, maxDelayMs: 10 })
-  for (let i = 0; i < 3; i++) flaky.add(new Blob(['x'.repeat(20)]))
-  await flaky.drain(5000)
-  expect([sent, stopped]).toEqual([[1, 2, 3], 0])
+test('uploads keep their order, try again, and end only when the server has every part', async () => {
+  const stored = new Map<number, string>()
+  let failures = 2, stops = 0, lose = true
+  const upload = new SegmentUpload({
+    maxDelayMs: 10, onStop: () => stops++,
+    send: async (part, data) => { if (failures-- > 0) throw new Error('offline'); stored.set(part, await data.text()) },
+    end: async ({ sizes }) => {
+      // The storage has lost a part.
+      if (lose) { lose = false; stored.delete(2) }
+      const missing = sizes.flatMap((size, i) => (stored.get(i + 1)?.length === size ? [] : [i + 1]))
+      return { saved: missing.length === 0, missing }
+    },
+  })
+  for (const text of ['one', 'two', 'three']) upload.add(new Blob([text]))
+  await upload.finish({ milliseconds: 0, cutOff: false })
+  expect([[...stored].sort().map(([, text]) => text), stops, upload.sentBytes]).toEqual([['one', 'two', 'three'], 0, upload.bytes])
 
-  let online = false
-  sent.length = 0
-  const slow = new PartUploader({ maxQueueBytes: 50, onGiveUp: () => stopped++, send: async (part) => { if (!online) throw new Error('offline'); sent.push(part) }, maxDelayMs: 10 })
-  for (let i = 0; i < 5; i++) slow.add(new Blob(['x'.repeat(20)]))
-  expect(stopped).toBe(1)
-  online = true
-  await slow.drain(5000)
-  // Part 3 went over the limit. It is still sent, later ones are not taken.
-  expect([sent, slow.parts]).toEqual([[1, 2, 3], 3])
+  // A piece over the limit of one part becomes two.
+  const large = new SegmentUpload({ onStop: () => undefined, send: async () => undefined, end: async () => ({ saved: true, missing: [] }) })
+  expect(large.add(new Blob([new Uint8Array(RECORDING.maxPartBytes + 1)])).map((p) => [p.part, p.data.size])).toEqual([[1, RECORDING.maxPartBytes], [2, 1]])
 
-  const refused = new PartUploader({ maxQueueBytes: 50, onGiveUp: () => stopped++, send: async () => { throw new UploadRefused() } })
+  const refused = new SegmentUpload({ onStop: () => stops++, send: async () => { throw new UploadRefused(409) }, end: async () => ({ saved: true, missing: [] }) })
   refused.add(new Blob(['x']))
-  await refused.drain(5000)
-  expect(stopped).toBe(2)
+  await expect(refused.finish({ milliseconds: 0, cutOff: false })).rejects.toBeInstanceOf(UploadRefused)
+  expect(stops).toBe(1)
 })

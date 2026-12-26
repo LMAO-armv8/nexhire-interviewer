@@ -112,18 +112,18 @@ h3 { font-size: var(--t-sub); line-height: 1.2; letter-spacing: -.005em; text-wr
 /* Who does what */
 .how { padding: var(--gap) var(--side) 0; }
 .how .intro { display: grid; grid-template-columns: 7fr 5fr; gap: 24px 48px; align-items: end; margin-bottom: var(--block); }
-.lanes { display: grid; grid-template-columns: 104px repeat(5, 1fr); grid-template-rows: repeat(3, minmax(168px, auto)); }
+.lanes { display: grid; grid-template-columns: 104px repeat(4, 1fr); grid-template-rows: repeat(3, minmax(168px, auto)); }
 .lanes .lane { grid-column: 1 / -1; padding-top: 14px; border-top: 1px solid var(--line); font-size: var(--t-ui); font-weight: 600; }
 .lanes .lane:nth-of-type(1) { grid-row: 1; } .lanes .lane:nth-of-type(2) { grid-row: 2; } .lanes .lane:nth-of-type(3) { grid-row: 3; }
 .lanes ol { display: contents; }
 .step { position: relative; margin-right: 10px; padding: 20px 18px 22px; background: var(--green); color: #fff; }
 .step h3 { margin-bottom: 8px; }
 .step p { font-size: var(--t-ui); line-height: 1.5; }
-.step.s1 { grid-area: 1 / 2; } .step.s2 { grid-area: 2 / 3; } .step.s3 { grid-area: 1 / 4; } .step.s4 { grid-area: 2 / 5 / 4 / 6; } .step.s5 { grid-area: 1 / 6; margin-right: 0; }
-.step.s2, .step.s4 { background: #dcdfd0; color: var(--ink); }
-.step.s4 { display: grid; grid-template-rows: subgrid; padding: 0; background: none; }
-.step.s4 > div { padding: 20px 18px 22px; background: #dcdfd0; }
-.step.s4 > .by-ai { background: var(--turmeric); }
+.step.s1 { grid-area: 1 / 2; } .step.s2 { grid-area: 2 / 3; } .step.s3 { grid-area: 2 / 4 / 4 / 5; } .step.s4 { grid-area: 1 / 5; margin-right: 0; }
+.step.s2, .step.s3 { background: #dcdfd0; color: var(--ink); }
+.step.s3 { display: grid; grid-template-rows: subgrid; padding: 0; background: none; }
+.step.s3 > div { padding: 20px 18px 22px; background: #dcdfd0; }
+.step.s3 > .by-ai { background: var(--turmeric); }
 .step .by { display: none; font-weight: 600; }
 
 /* Scores */
@@ -219,9 +219,9 @@ h3 { font-size: var(--t-sub); line-height: 1.2; letter-spacing: -.005em; text-wr
   .lanes { display: block; }
   .lanes .lane { display: none; }
   .step { display: grid; margin: 0 0 8px; }
-  .step.s2, .step.s4 { margin-left: 18%; }
-  .step.s1, .step.s3, .step.s5 { margin-right: 18%; }
-  .step.s4 { display: block; }
+  .step.s2, .step.s3 { margin-left: 18%; }
+  .step.s1, .step.s4 { margin-right: 18%; }
+  .step.s3 { display: block; }
   .step .by { display: block; margin-bottom: 8px; font-size: var(--t-small); }
   .candidates ul { grid-template-columns: 1fr 1fr; }
 }

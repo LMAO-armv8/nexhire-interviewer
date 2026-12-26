@@ -1,4 +1,4 @@
-import type { ApplicationStatus, EmailStatus, Level, TalentDetails, TalentPage, TalentStatus } from '@app/contracts'
+import type { ApplicationStatus, Level, TalentDetails, TalentPage, TalentStatus } from '@app/contracts'
 import { type ResultColumns, toResult } from '../../applications/infrastructure/result.js'
 import type { Actor } from '../../common/actor.js'
 import { type DatabaseService, only } from '../../database/database.service.js'
@@ -12,7 +12,7 @@ interface EntryRow extends PersonRow { skills: string[]; score: number; level_re
 interface DetailsRow extends PersonRow, ResultColumns {
   email: string; phone: string | null; resume_id: string; resume_name: string
   /** Times are in milliseconds. */
-  decisions: (TalentStatus & { by: string | null; at: number | null; emails: { status: EmailStatus; sentAt: number | null }[] })[]
+  decisions: (TalentStatus & { by: string | null; at: number | null; emails: { status: ApplicationStatus; sentAt: number | null }[] })[]
 }
 const time = (ms: number | null) => ms === null ? null : new Date(ms).toISOString()
 

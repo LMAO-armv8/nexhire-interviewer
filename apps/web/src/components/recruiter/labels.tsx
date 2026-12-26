@@ -3,9 +3,14 @@ import { cn } from '@/lib/utils'
 
 export const JOB_STATUS: Record<JobStatus, string> = { OPEN: 'Open', CLOSED: 'Closed' }
 export const APPLICATION_STATUS: Record<ApplicationStatus, string> = { NEW: 'New', SHORTLISTED: 'Shortlisted', REJECTED: 'Rejected', HIRED: 'Hired' }
-export const PROGRESS: Record<Progress, string> = {
-  NOT_APPROVED: 'Not approved', NOT_STARTED: 'Not started', NOT_FINISHED: 'Not finished',
-  WAITING_FOR_SCORE: 'Waiting for a score', NO_ANSWERS: 'No answers', CONSENT_WITHDRAWN: 'Consent withdrawn', SCORED: 'Scored',
+export const PROGRESS: Record<Progress, { interview: string; evaluation: string }> = {
+  NOT_STARTED: { interview: 'Not started', evaluation: 'Pending' },
+  IN_PROGRESS: { interview: 'In progress', evaluation: 'Pending' },
+  NOT_FINISHED: { interview: 'Partially completed', evaluation: 'Completed' },
+  WAITING_FOR_SCORE: { interview: 'Completed', evaluation: 'Pending' },
+  NO_ANSWERS: { interview: 'Completed', evaluation: 'No answers' },
+  CONSENT_WITHDRAWN: { interview: 'Consent withdrawn', evaluation: 'None' },
+  SCORED: { interview: 'Completed', evaluation: 'Completed' },
 }
 export const LEVEL: Record<Level, string> = { basic: 'Basic', intermediate: 'Intermediate', advanced: 'Advanced', expert: 'Expert' }
 

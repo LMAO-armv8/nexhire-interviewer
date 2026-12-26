@@ -26,7 +26,7 @@ describe('Consent text', () => {
 describe('Recording rules', () => {
   const at = (seconds: number) => new Date(seconds * 1000)
   it('counts a recording as over 2 minutes after the last part, or after the start', () => {
-    const files = [{ path: 'b', savedAt: at(500) }, { path: 'a', savedAt: at(400) }]
+    const files = [{ path: 'b', savedAt: at(500), size: 1 }, { path: 'a', savedAt: at(400), size: 1 }]
     expect([619, 620].map((s) => isQuiet(files, at(0), at(s), 120_000))).toEqual([false, true])
     expect([119, 120].map((s) => isQuiet([], at(0), at(s), 120_000))).toEqual([false, true])
   })
