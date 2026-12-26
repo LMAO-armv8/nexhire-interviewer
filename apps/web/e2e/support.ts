@@ -75,8 +75,16 @@ export const speak = (page: Page) => page.evaluate(async (data) => {
 }, speech)
 
 /** Opens the page of the call from the page of the interview, and starts. */
-export async function startCall(page: Page, button = 'Start the interview') {
+export async function startCall(page: Page, button?: string) {
   await page.getByRole('link', { name: 'Open the interview room' }).click({ timeout: 40_000 })
+  await passCheck(page, button)
+}
+/** Tries camera, microphone and sound, and starts. */
+export async function passCheck(page: Page, button = 'Start the interview') {
+  await page.getByRole('button', { name: 'Check camera and microphone' }).click({ timeout: 40_000 })
+  await expect(page.getByText('We can hear you.')).toBeVisible({ timeout: 15_000 })
+  await page.getByRole('button', { name: 'Play the test sound' }).click()
+  await page.getByRole('checkbox', { name: 'I can hear the sound clearly' }).check()
   await page.getByRole('button', { name: button }).click()
 }
 /** Both sides introduce themselves. After that the first question can be read. */

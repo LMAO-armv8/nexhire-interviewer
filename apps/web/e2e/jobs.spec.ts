@@ -4,7 +4,7 @@ import { assessment, unfinished } from '../../api/test/support/assessment.js'
 import { admin, mailsTo, newCandidate, PASSWORD, refuseMail, uniqueEmail } from '../../api/test/support/helpers.js'
 import { answerCount, startEngine } from '../../api/test/support/engine.js'
 import { addApplicants, applyWith, JOB, newOrganization, newRecruiter, pdf, setUpStaff } from '../../api/test/support/interviews.js'
-import { accessible, introduce, mailLink, pageFor, register, shot, signIn, speak, startCall, steadyCamera, WEB } from './support.js'
+import { accessible, introduce, mailLink, pageFor, passCheck, register, shot, signIn, speak, startCall, steadyCamera, WEB } from './support.js'
 
 let recruiter: Awaited<ReturnType<typeof newRecruiter>>
 let organization: string
@@ -124,7 +124,7 @@ test('the whole path: job, application, approval, interview, score, ranking', as
   await answer(1)
   await answer(2)
   await mail.reload()
-  await mail.getByRole('button', { name: 'Continue the interview' }).click()
+  await passCheck(mail, 'Continue the interview')
   await expect(mail.getByText('Your interviewer is here.')).toBeVisible({ timeout: 90_000 })
   await answer(3)
   await staff.reload()

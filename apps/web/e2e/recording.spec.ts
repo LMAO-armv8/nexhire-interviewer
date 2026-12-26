@@ -6,7 +6,7 @@ import ts from 'typescript'
 import { admin, newCandidate } from '../../api/test/support/helpers.js'
 import { startEngine } from '../../api/test/support/engine.js'
 import { applicationOf, approvedInterview, newOrganization, newRecruiter, setUpStaff } from '../../api/test/support/interviews.js'
-import { accessible, finish, pageFor, shot, startCall, steadyCamera, WEB } from './support.js'
+import { accessible, finish, pageFor, passCheck, shot, startCall, steadyCamera, WEB } from './support.js'
 import { PartUploader, UploadRefused } from '../src/lib/recording/uploader.js'
 
 const wait = (seconds: number) => new Promise((r) => setTimeout(r, seconds * 1000))
@@ -82,12 +82,13 @@ test('consent first, then recording, and the recruiter can play it', async ({ br
   await page.reload()
   await agree(page)
   await page.getByRole('link', { name: 'Open the interview room' }).click({ timeout: 40_000 })
-  await expect(page.getByRole('button', { name: 'Start the interview' })).toBeVisible({ timeout: 40_000 })
+  await expect(page.getByRole('button', { name: 'Check camera and microphone' })).toBeVisible({ timeout: 40_000 })
   expect(await captures(page)).toBe(0)
   await accessible(page)
 
-  await page.getByRole('button', { name: 'Start the interview' }).click()
+  await passCheck(page)
   await expect(page.getByText('Recording is on')).toBeVisible()
+  // The recording goes on with the camera of the check.
   expect(await captures(page)).toBe(1)
   // The candidate sees a moving picture that is not black.
   await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => {
@@ -142,7 +143,7 @@ test('a reload continues as a second segment, and withdrawing deletes everything
   await record(page)
   await wait(12)
   await page.reload()
-  await page.getByRole('button', { name: 'Continue the interview' }).click()
+  await passCheck(page, 'Continue the interview')
   await expect(page.getByText('Recording is on')).toBeVisible()
   await wait(3)
   await finish(page)
@@ -201,7 +202,7 @@ test('a camera that keeps failing does not lock the candidate out', async ({ bro
   }
   await expect(page.getByText('The recording has stopped early')).toBeVisible()
   await page.reload()
-  await page.getByRole('button', { name: 'Continue the interview' }).click()
+  await passCheck(page, 'Continue the interview')
   await expect(page.getByText('Recording is on')).toBeVisible()
   expect(await segments()).toBe(4)
 })
@@ -232,11 +233,61 @@ test('a blocked camera stops the start and explains what to do', async () => {
     const id = await interview()
     const page = await candidatePage(blocked, id)
     await agree(page)
-    await startCall(page)
+    await page.getByRole('link', { name: 'Open the interview room' }).click({ timeout: 40_000 })
+    await page.getByRole('button', { name: 'Check camera and microphone' }).click({ timeout: 40_000 })
     await expect(page.getByText('The browser blocked your camera or microphone.')).toBeVisible()
     await accessible(page)
     expect((await admin.query('select 1 from public.interview_recordings where interview_id = $1', [id])).rowCount).toBe(0)
   } finally { await blocked.close() }
+})
+
+test('the candidate can choose another microphone', async ({ browser }) => {
+  const page = await candidatePage(browser, await interview())
+  await agree(page)
+  await page.getByRole('link', { name: 'Open the interview room' }).click({ timeout: 40_000 })
+  await page.getByRole('button', { name: 'Check camera and microphone' }).click({ timeout: 40_000 })
+  const choice = page.getByLabel('Microphone', { exact: true })
+  const other = await choice.locator('option').last().getAttribute('value')
+  await expect(choice).not.toHaveValue(other!)
+  await choice.selectOption(other)
+  await expect.poll(() => captures(page)).toBe(2)
+  // The page shows the microphone that is really in use.
+  await expect(choice).toBeEnabled()
+  await expect(choice).toHaveValue(other!)
+  await expect(page.getByText('We can hear you.')).toBeVisible({ timeout: 15_000 })
+})
+
+test('the check before the start finds a microphone that sends nothing, and records nothing', async ({ browser }) => {
+  const id = await interview()
+  const page = await candidatePage(browser, id, steadyCamera)
+  await agree(page)
+  await page.getByRole('link', { name: 'Open the interview room' }).click({ timeout: 40_000 })
+  await page.evaluate(() => {
+    const open = navigator.mediaDevices.getUserMedia
+    navigator.mediaDevices.getUserMedia = async () => {
+      navigator.mediaDevices.getUserMedia = open
+      const stream = await open()
+      await (window as never as { audio: AudioContext }).audio.suspend()
+      return stream
+    }
+  })
+  const segments = async () => (await admin.query('select 1 from public.interview_recordings where interview_id = $1', [id])).rowCount
+  const start = page.getByRole('button', { name: 'Start the interview' })
+  await page.getByRole('button', { name: 'Check camera and microphone' }).click({ timeout: 40_000 })
+  await expect(page.getByText('sends no sound')).toBeVisible({ timeout: 10_000 })
+  await expect(start).toHaveCount(0)
+  await accessible(page)
+  // With another microphone the same page goes on. Hearing the sound is still needed.
+  await page.getByRole('button', { name: 'Check camera and microphone' }).click()
+  await expect(page.getByText('We can hear you.')).toBeVisible()
+  await expect(start).toBeDisabled()
+  await accessible(page)
+  await shot(page, 'device-check')
+  await page.getByRole('checkbox', { name: 'I can hear the sound clearly' }).check()
+  expect(await segments()).toBe(0)
+  await start.click()
+  await expect(page.getByText('Recording is on')).toBeVisible()
+  expect(await segments()).toBe(1)
 })
 
 test('both voices are in the recording', async () => {

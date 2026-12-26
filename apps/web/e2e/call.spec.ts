@@ -7,7 +7,7 @@ import { addAnswers, answerCount, change, engine as engineDb, startEngine } from
 import { admin, env, newCandidate } from '../../api/test/support/helpers.js'
 import { approvedInterview, newOrganization, newRecruiter, pdf, setUpStaff, takeAway } from '../../api/test/support/interviews.js'
 import { CURRENT_CONSENT } from '@app/contracts'
-import { accessible, finish, introduce, pageFor, shot, speak, startCall, steadyCamera } from './support.js'
+import { accessible, finish, introduce, pageFor, passCheck, shot, speak, startCall, steadyCamera } from './support.js'
 
 // Real calls on LiveKit with the engine's real worker. Only the language model, speech to text and voice are stand-ins.
 let candidate: Awaited<ReturnType<typeof newCandidate>>
@@ -69,7 +69,7 @@ test('every segment has both voices, also after a reload and with another camera
   // A reload loses the part of 10 seconds that is not sent yet, so the greeting must be in the first one or two.
   await page.waitForTimeout(16_000)
   await page.reload()
-  await page.getByRole('button', { name: 'Continue the interview' }).click()
+  await passCheck(page, 'Continue the interview')
   await here(page)
   await page.waitForTimeout(8000)
   await page.evaluate(() => {
@@ -198,9 +198,9 @@ test('an interviewer that does not come can be called again', async ({ browser }
   const { id } = await agreed()
   const page = await open(browser, id)
   await page.getByRole('link', { name: 'Open the interview room' }).click({ timeout: 40_000 })
-  await expect(page.getByRole('button', { name: 'Start the interview' })).toBeVisible({ timeout: 40_000 })
+  await expect(page.getByRole('button', { name: 'Check camera and microphone' })).toBeVisible({ timeout: 40_000 })
   await engine.stop()
-  await page.getByRole('button', { name: 'Start the interview' }).click()
+  await passCheck(page)
   await expect(page.getByText('Your interviewer is coming.')).toBeVisible()
   await accessible(page)
   await expect(page.getByText('Your interviewer did not come.')).toBeVisible({ timeout: 25_000 })

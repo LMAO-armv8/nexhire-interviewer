@@ -50,6 +50,21 @@ If the browser ends the camera or microphone during a recording, for example bec
 - **WHEN** the camera is lost again and again
 - **THEN** recording stops after segment 3, the interview goes on, and the candidate can still continue after a reload
 
+### Requirement: Camera, microphone and sound are checked before the start
+Before the interview starts or goes on after a reload, the candidate SHALL see the camera, SHALL be heard through the microphone and SHALL confirm hearing a test sound. The page SHALL let the candidate choose another camera or microphone. Nothing SHALL be recorded or sent during the check.
+
+#### Scenario: Everything works
+- **WHEN** the candidate has spoken and has confirmed the test sound
+- **THEN** the interview can be started, and the browser does not ask for the camera again
+
+#### Scenario: Nobody is heard
+- **WHEN** the microphone works but the candidate has not spoken
+- **THEN** the interview cannot be started, and the page asks the candidate to speak or to choose another microphone
+
+#### Scenario: Microphone sends nothing
+- **WHEN** a connected microphone sends no data at all for 5 seconds, for example a Bluetooth device. Chrome would end it after 15 seconds, and the recording with it
+- **THEN** no segment starts, and the page names the microphone, says what to do and offers to try again
+
 ### Requirement: Uploads are limited
 An upload link SHALL work only for one part of the candidate's own interview, for at most 10 minutes, and for at most 5 MB. A segment SHALL have at most 150 parts.
 

@@ -60,7 +60,9 @@ Windows goes to sleep in the middle, which it does on battery. A run
 that stops early can leave Python programs that hold ports 4200 and 4201; the log is in `ENGINE_TEST_LOG`.
 
 The call has a page of its own, `/candidate/interviews/:id/call` (`apps/web/src/components/interview/interview-room.tsx`):
-interviewer and candidate side by side, the last words of the interviewer in large letters below. Both introduce
+interviewer and candidate side by side, the last words of the interviewer in large letters below. Before the start the candidate
+has to pass a check of camera, microphone and sound (`device-check.tsx`). Chrome ends a microphone that sends no data after 15 seconds,
+which happened with a Bluetooth device on 2026-12-26, so the check refuses it. Both introduce
 themselves first, which is not scored. The candidate can ask back, the interviewer never helps. The greeting and the goodbye
 are fixed texts, not written by the model. Rules and reasons: `openspec/changes/interview-room`. Live since 2026-12-26, not yet tried
 with the real Groq model. In the first full real interview on 2026-12-25 the interviewer left after 7 of 10 answers. The likely cause

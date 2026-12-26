@@ -9,10 +9,43 @@ const TYPES = [
 export const recordingType = () =>
   typeof MediaRecorder === 'undefined' ? null : TYPES.find((t) => MediaRecorder.isTypeSupported(t.mimeType)) ?? null
 
+/** The microphone is connected but sends no data, not even silence. Chrome ends such a microphone after 15 seconds. */
+export class DeadMicrophone extends Error {
+  constructor(readonly label: string) { super() }
+}
+const MICROPHONE_MS = 5000
+
+/** What the candidate chose. Another device is used when the chosen one is gone. */
+export interface Devices { camera?: string; microphone?: string }
+
 /** Asks for the camera and the microphone. Only call this after consent. */
-export const openCamera = () => navigator.mediaDevices.getUserMedia({
-  video: { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 15, max: 15 } },
-  audio: { echoCancellation: true, noiseSuppression: true },
+export async function openCamera(chosen: Devices): Promise<MediaStream> {
+  // Without `exact`, Chrome silently takes another device.
+  const only = (id?: string) => (id ? { exact: id } : undefined)
+  const camera = await navigator.mediaDevices.getUserMedia({
+    video: { deviceId: only(chosen.camera), width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 15, max: 15 } },
+    audio: { deviceId: only(chosen.microphone), echoCancellation: true, noiseSuppression: true },
+  }).catch((e: unknown) => {
+    if ((e as Error).name === 'OverconstrainedError' && (chosen.camera ?? chosen.microphone)) return null
+    throw e
+  })
+  if (!camera) return openCamera({})
+  const [microphone] = camera.getAudioTracks()
+  if (microphone && !await sendsData(microphone)) {
+    for (const track of camera.getTracks()) track.stop()
+    throw new DeadMicrophone(microphone.label)
+  }
+  return camera
+}
+
+/** A recorder of the microphone alone writes nothing until the first data arrives. */
+const sendsData = (microphone: MediaStreamTrack) => new Promise<boolean>((done) => {
+  const probe = new MediaRecorder(new MediaStream([microphone]))
+  const stop = () => { if (probe.state !== 'inactive') probe.stop() }
+  const timer = window.setTimeout(stop, MICROPHONE_MS)
+  probe.addEventListener('dataavailable', ({ data }) => { if (data.size > 0) { done(true); stop() } })
+  probe.addEventListener('stop', () => { window.clearTimeout(timer); done(false) })
+  probe.start(100)
 })
 
 interface Options {

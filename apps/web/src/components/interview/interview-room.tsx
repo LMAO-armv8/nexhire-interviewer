@@ -2,7 +2,7 @@
 import type { Interview, SessionUser } from '@app/contracts'
 import { Bot, LoaderCircle, VideoOff } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useState } from 'react'
 import { PageLoading } from '@/components/app-shell'
 import { ConfirmButton } from '@/components/confirm-button'
 import { SubmitButton } from '@/components/fields'
@@ -15,6 +15,8 @@ import { useRecording } from '@/lib/recording/use-recording'
 import { useAccount } from '@/lib/use-account'
 import { useLoad } from '@/lib/use-load'
 import { cn } from '@/lib/utils'
+import { CameraView } from './camera-view'
+import { DeviceCheck } from './device-check'
 import { GettingReady } from './getting-ready'
 
 const TALK: Partial<Record<CallState, string>> = {
@@ -80,17 +82,16 @@ function Room({ id, started, back, onFinished }: { id: string; started: boolean;
       </Middle>
     )
   }
-  if (state === 'idle' || state === 'starting') {
+  if (state === 'idle' || state === 'checking' || state === 'ready' || state === 'starting') {
     return (
       <Middle title={started ? 'Continue your interview' : 'Check your camera and microphone'}>
-        {error && <Alert variant="destructive">{error}</Alert>}
-        {started ? <p>The page was closed or loaded again. Your answers and your earlier recording are saved. Press the button to go on.</p> : (
+        {started ? <p>The page was closed or loaded again. Your answers and your earlier recording are saved. Check your camera and microphone again to go on.</p> : (
           <>
-            <p>Sit in a quiet place with some light on your face. Use headphones if you have them. Your browser will ask to use your camera and microphone. Choose &quot;Allow&quot;.</p>
-            <p>The recording starts when you press the button, and then your interviewer joins. First you both introduce yourselves. You can always ask the interviewer to repeat a question or to say it in simpler words.</p>
+            <p>Sit in a quiet place with some light on your face. Use headphones if you have them. Your browser will ask to use your camera and microphone. Choose &quot;Allow&quot;. Nothing is recorded during this check.</p>
+            <p>The recording starts when you press &quot;Start the interview&quot;, and then your interviewer joins. First you both introduce yourselves. You can always ask the interviewer to repeat a question or to say it in simpler words.</p>
           </>
         )}
-        <SubmitButton type="button" pending={state === 'starting'} onClick={async () => { if (await start()) await call.connect() }}>{started ? 'Continue the interview' : 'Start the interview'}</SubmitButton>
+        <DeviceCheck recording={recording} startLabel={started ? 'Continue the interview' : 'Start the interview'} onStart={async () => { if (await start()) await call.connect() }} />
         <p className="text-sm"><TextLink href={back}>Back</TextLink></p>
       </Middle>
     )
@@ -110,7 +111,7 @@ function Room({ id, started, back, onFinished }: { id: string; started: boolean;
           <span className={cn('grid size-20 place-items-center rounded-full bg-primary sm:size-32', speaking && 'animate-pulse')}><Bot aria-hidden className="size-10 sm:size-16" /></span>
         </Tile>
         <Tile name="You">
-          {camera ? <Camera stream={camera} /> : <VideoOff aria-hidden className="size-10 text-panel-muted" />}
+          {camera ? <CameraView stream={camera} /> : <VideoOff aria-hidden className="size-10 text-panel-muted" />}
         </Tile>
       </div>
 
@@ -154,12 +155,6 @@ function Tile({ name, note, active, children }: { name: string; note?: string; a
       <figcaption className="absolute bottom-2 left-2 rounded-md bg-black/80 px-2 py-1 text-sm font-semibold text-white">{name}{note && <span className="font-normal">: {note}</span>}</figcaption>
     </figure>
   )
-}
-
-function Camera({ stream }: { stream: MediaStream }) {
-  const video = useRef<HTMLVideoElement>(null)
-  useEffect(() => { if (video.current) video.current.srcObject = stream }, [stream])
-  return <video ref={video} autoPlay muted playsInline aria-label="Your camera" className="absolute size-full -scale-x-100 object-cover" />
 }
 
 /** The last words of the interviewer stay in large letters until the next ones, so the question can be read while answering. */
