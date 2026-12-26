@@ -9,7 +9,7 @@ Most candidates speak imperfect English with some Telugu.
 - `apps/`, `packages/`, `supabase/` - our app: NestJS API, Next.js web, shared packages, migrations.
   Everything up to the live interview and its scores is done. Read `README.md` first.
 - `apps/landing` - the public website, a static starter that someone else finishes. Its README is the brief. It is published at
-  `landing.nexhire.space`, never at `nexhire.space` without the owner's yes: an old WordPress website is there.
+  `nexhire.space` since 2026-12-26, as the owner asked. It hides the old WordPress website, which is still at its host.
 - `engine/` - interview engine, Apache 2.0, copied from github.com/ngoanpv/DeepInterview at
   commit bd6d136 with our changes already applied. Keep its LICENSE and NOTICE. Its web app, CLI,
   LightRAG service and ee package are left out. It has its own tooling; our lint does not cover it.

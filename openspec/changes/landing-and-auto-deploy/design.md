@@ -4,7 +4,7 @@
 
 **1. The landing page is static and stands alone.** Cloudflare serves static files for free and without a server that wakes up. The folder has its own settings and imports nothing from `packages/`, so a builder needs neither our code nor our keys.
 
-**2. Own preview address first.** `nexhire.space` shows a WordPress site for job training with its own pages. A route for `nexhire.space/*` would hide all of them at once. So the page starts at `landing.nexhire.space`. The switch is one line in `apps/landing/wrangler.json`, and removing the line brings the old site back, because its server and the DNS entries stay as they are. Mail is not touched.
+**2. Own preview address first.** `nexhire.space` shows a WordPress site for job training with its own pages. A route for `nexhire.space/*` would hide all of them at once. So the page starts at `landing.nexhire.space`. The switch is one line in `apps/landing/wrangler.json`, and removing the line brings the old site back, because its server and the DNS entries stay as they are. Mail is not touched. The owner asked for the switch on 2026-12-26.
 
 **3. GitHub gets no key.** It proves to Google who it is, and gets a login for one hour as `deployer`. Google accepts only this repository of this owner, only `main`, and only a push or a start by hand. All other keys are read from Secret Manager with that login. The alternative, keys in GitHub, means more copies of each key.
 

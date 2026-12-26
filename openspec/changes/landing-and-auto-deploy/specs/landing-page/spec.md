@@ -13,9 +13,13 @@ The folder `apps/landing` SHALL build with its own commands, without keys and wi
 - **WHEN** a builder copies only this folder, and runs `npm install` and `npm run check`
 - **THEN** the page builds and its checks pass
 
-### Requirement: The old website stays until the owner decides
-The landing page SHALL be published at `landing.nexhire.space` and SHALL NOT be indexed there by search engines. It SHALL replace `nexhire.space` only after the owner approves it.
+### Requirement: The landing page replaces the old website
+The landing page SHALL be published at `nexhire.space`. The old website SHALL stay unchanged at its host, so that it can come back.
 
-#### Scenario: Preview
-- **WHEN** the landing page is deployed before that approval
-- **THEN** `nexhire.space` still shows the old website
+#### Scenario: A visitor opens the domain
+- **WHEN** a visitor opens `nexhire.space`
+- **THEN** the landing page is shown and not the old website
+
+#### Scenario: The owner wants the old website back
+- **WHEN** the route of the landing page is removed
+- **THEN** `nexhire.space` shows the old website again

@@ -7,14 +7,14 @@ The product has no page that explains it. Someone else will build that page and 
 ## What Changes
 
 - `apps/landing`: a small static website with a working first page, and a README that is the brief for its builder. It uses nothing else of this repository, so the folder alone can be sent to someone.
-- It is published at `landing.nexhire.space`, hidden from search engines, until the owner approves the finished page for `nexhire.space`.
+- It was first published at `landing.nexhire.space`. Since the owner asked for it on 2026-12-26, it is at `nexhire.space` instead.
 - GitHub Actions run all checks on each change. After a push to `main` that passes, they deploy everything that changed.
 - The deploy commands read keys from Google Secret Manager and no longer from files on the laptop. GitHub stores no key.
 
 Out of scope:
 
 - The finished landing page and its texts, and the pages about price, refunds, terms and contact.
-- Moving or changing the WordPress site that is at `nexhire.space` today.
+- Moving or changing the old WordPress site. It is only hidden.
 - Supabase login rules and email texts. They stay a command by hand.
 
 ## Capabilities

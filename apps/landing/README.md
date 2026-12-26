@@ -67,15 +67,11 @@ Send the folder back without `node_modules` and `dist`.
 
 ## For the owner: publishing
 
-A push to `main` publishes this folder at https://landing.nexhire.space, which search engines do not list.
+A push to `main` publishes this folder at https://nexhire.space.
 
-`nexhire.space` itself still shows the old WordPress website. To show this page there instead, add this line to
-`routes` in `wrangler.json` and push:
-
-    { "pattern": "nexhire.space/*", "zone_name": "nexhire.space" }
-
-This hides **all** pages of the old website, also its administration. Nothing is deleted there: take the line out again
-and the old website is back.
+It stands in front of the old WordPress website, which is still at its host. **All** pages of the old website are
+hidden, also its administration. Nothing was deleted there: take the line out of `routes` in `wrangler.json` and remove
+the route in Cloudflare, and the old website is back. Mail to the domain is not affected.
 
 ## Pictures and fonts
 
