@@ -405,7 +405,8 @@ test('both voices are in the recording', async () => {
       const parts: Blob[] = []
       const recorder = new Recorder({ camera, mimeType: recordingType().mimeType, partSeconds: 1, onPart: (p: Blob) => parts.push(p), onInterrupted: () => undefined })
       recorder.addVoice(voice.stream)
-      await new Promise((r) => setTimeout(r, 4000))
+      // Chrome hands over the parts later when the computer is busy.
+      for (let n = 0; n < 40 || (parts.length < 3 && n < 200); n++) await new Promise((r) => setTimeout(r, 100))
       await recorder.stop()
       const sound = await audio.decodeAudioData(await new Blob(parts).arrayBuffer())
       const from = Math.floor(sound.sampleRate * 2)

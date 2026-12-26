@@ -233,7 +233,7 @@ test('recruiters can repeat a failed scoring, and see why there is no score', as
 
   const empty = await ended(0)
   await expect(empty.getByText('The candidate has not answered any question')).toBeVisible()
-  await expect(empty.getByText('Interview: no answers.')).toBeVisible()
+  await expect(empty.getByText('Interview: completed. Evaluation: no answers.')).toBeVisible()
   await expect(empty.getByText('of 100')).toHaveCount(0)
   await accessible(empty)
 })

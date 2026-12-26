@@ -180,7 +180,10 @@ describe('Paying', () => {
   })
   it('stores and logs nothing about cards or people', async () => {
     const { rows } = await admin.query('select (select json_agg(p) from public.interview_payments p)::text || (select json_agg(e) from app_private.payment_events e)::text as all')
-    for (const text of [rows[0].all, log()]) expect(text).not.toMatch(/Secret Cardholder|1111|payer@example|9999999999|local-(key|webhook)-secret/)
+    // The end of the card number stands alone. Inside a random id the same digits mean nothing.
+    const secret = /.{0,40}(Secret Cardholder|\b1111\b|payer@example|9999999999|local-(key|webhook)-secret).{0,40}/g
+    expect('"card":{"last4":"1111"} a1111b').toMatch(secret)
+    for (const text of [rows[0].all, log()]) expect(text.match(secret) ?? []).toEqual([])
   })
   it('says clearly when Razorpay cannot be reached', async () => {
     const who = await newCandidate()
