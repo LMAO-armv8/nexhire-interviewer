@@ -33,6 +33,8 @@ export const RECORDING = {
   maxPartBytes: 5 * 1024 * 1024,
   maxParts: 150,
   maxSegments: 5,
+  /** A lost camera starts no segment after this one. The rest are for coming back after a reload. */
+  maxAutomaticSegments: 3,
   maxQueueBytes: 50 * 1024 * 1024,
   contentTypes: ['video/webm', 'video/mp4'],
 } as const

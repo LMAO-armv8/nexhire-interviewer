@@ -185,6 +185,27 @@ test('a camera that is lost for a moment comes back as a new segment', async ({ 
   expect(await openRecording(viewer)).toMatchObject([{ segment: 1, state: 'READY', complete: false }, { segment: 2, state: 'READY', complete: true }])
 })
 
+test('a camera that keeps failing does not lock the candidate out', async ({ browser }) => {
+  const id = await interview()
+  const page = await candidatePage(browser, id, steadyCamera)
+  const segments = async () => (await admin.query('select 1 from public.interview_recordings where interview_id = $1', [id])).rowCount
+  await record(page)
+  for (const next of [2, 3, 3]) {
+    await wait(1)
+    await page.evaluate(() => {
+      const [track] = (window as never as { camera: MediaStream }).camera.getVideoTracks()
+      track!.stop()
+      track!.dispatchEvent(new Event('ended'))
+    })
+    await expect.poll(segments).toBe(next)
+  }
+  await expect(page.getByText('The recording has stopped early')).toBeVisible()
+  await page.reload()
+  await page.getByRole('button', { name: 'Continue the interview' }).click()
+  await expect(page.getByText('Recording is on')).toBeVisible()
+  expect(await segments()).toBe(4)
+})
+
 test('closing the tab after 60 seconds keeps at least 45 seconds', async ({ browser }) => {
   test.setTimeout(150_000)
   const id = await interview()

@@ -87,8 +87,8 @@ export function useRecording(interviewId: string) {
       })
       const recorder = new Recorder({
         camera: stream, mimeType: type.mimeType, partSeconds: RECORDING.partSeconds, onPart: (data) => uploader.add(data),
-        // The camera was lost for a moment. If it does not come back, the interview goes on without it.
-        onInterrupted: () => void stopEarly().then(() => (closed.current ? undefined : next())).catch(() => undefined),
+        // The camera was lost for a moment. If it does not come back or keeps failing, the interview goes on without it.
+        onInterrupted: () => void stopEarly().then(() => (closed.current || segment >= RECORDING.maxAutomaticSegments ? undefined : next())).catch(() => undefined),
       })
       if (voice.current) recorder.addVoice(voice.current)
       session.current = { camera: stream, recorder, uploader, segment, early: false }
