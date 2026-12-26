@@ -14,7 +14,7 @@ const NOTE: Record<Exclude<RecordingSegment['state'], 'READY'>, string> = {
 }
 
 /** Show this below the score and its reasons, so that a face does not come first. */
-export function RecordingPlayer({ interviewId, onAuthError }: { interviewId: string; onAuthError: (e: unknown) => boolean }) {
+export function RecordingPlayer({ interviewId, area = '/interviews', onAuthError }: { interviewId: string; area?: '/interviews' | '/platform/interviews'; onAuthError: (e: unknown) => boolean }) {
   const [segments, setSegments] = useState<RecordingSegment[] | null>(null)
   const [index, setIndex] = useState(0)
   const [pending, setPending] = useState(false)
@@ -28,7 +28,7 @@ export function RecordingPlayer({ interviewId, onAuthError }: { interviewId: str
     setPending(true)
     setError(null)
     try {
-      const next = await api<RecordingSegment[]>('POST', `/interviews/${interviewId}/recording/open`)
+      const next = await api<RecordingSegment[]>('POST', `${area}/${interviewId}/recording/open`)
       openedAt.current = Date.now()
       setSegments(next)
     } catch (e) { if (!onAuthError(e)) setError(messageOf(e)) } finally { setPending(false) }

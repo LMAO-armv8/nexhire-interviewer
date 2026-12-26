@@ -9,6 +9,7 @@ describe('Consent text', () => {
   it.each([
     ['the interviewer is an AI', /interviewer is an AI/], ['voice and camera are recorded', /record your voice and your camera/],
     ['who can see it', /Recruiters of the hiring organization can see your recording, your answers and your scores/],
+    ['platform admins can see it', /administrators of this platform can see your name, your email address, your scores and your recording/],
     ['people decide', /People make the hiring decision/], ['deletion after 90 days', /delete the recording after 90 days/],
     ['how to withdraw', /Withdraw consent/],
   ])('says %s', (_, pattern) => expect(all).toMatch(pattern))

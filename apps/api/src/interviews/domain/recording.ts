@@ -1,4 +1,4 @@
-import type { RecordingContentType } from '@app/contracts'
+import type { InterviewStatus, RecordingContentType } from '@app/contracts'
 import type { StoredFile } from '../../storage/files.js'
 
 export interface Recording {
@@ -13,6 +13,9 @@ export interface Recording {
   /** Null until the parts are joined into one file. */
   joinedParts: number | null
 }
+
+/** A recording with what says whether more can arrive. */
+export interface OpenedRecording { recording: Recording; status: InterviewStatus; uploadsUntil: Date | null }
 
 export const interviewFolder = (interviewId: string) => `recordings/${interviewId}/`
 export const segmentFolder = (interviewId: string, segment: number) => `${interviewFolder(interviewId)}${segment}/`

@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { AppShell, PageLoading } from '@/components/app-shell'
 import { SelectField, TextField } from '@/components/fields'
+import { RecordingPlayer } from '@/components/interview/recording-player'
 import { Badge, LEVEL } from '@/components/recruiter/labels'
 import { TextLink } from '@/components/text-link'
 import { Alert } from '@/components/ui/alert'
@@ -36,6 +37,7 @@ export function PlatformInterviews({ organizationId }: { organizationId: string 
   const { data, error: loadError, load } = useLoad<PlatformInterviewPage>(`/platform/interviews?${new URLSearchParams({ ...query, page: String(query.page) })}`, account !== null, onAuthError)
   const { register, handleSubmit, reset } = useForm({ defaultValues: { ...NO_FILTER, organizationId } })
   const [opened, setOpened] = useState<{ entry: PlatformInterview; result: PlatformResult } | null>(null)
+  const [watched, setWatched] = useState<PlatformInterview | null>(null)
   const { pending, error: openError, run } = useAction(onAuthError)
   if (!account) return <PageLoading error={error} retry={retry} />
 
@@ -46,7 +48,7 @@ export function PlatformInterviews({ organizationId }: { organizationId: string 
       <div>
         <p className="mb-3 text-sm"><TextLink href="/admin/dashboard">People and organizations</TextLink></p>
         <h1 className="text-2xl font-semibold sm:text-3xl">Interviews of all organizations</h1>
-        <p className="mt-1 text-muted-foreground">Only platform admins see this page. Your visits are logged. Recordings, resumes and answers stay with the recruiters.</p>
+        <p className="mt-1 text-muted-foreground">Only platform admins see this page. Your visits are logged. Resumes and answers stay with the recruiters.</p>
       </div>
       {(loadError ?? openError) && <Alert variant="destructive" className="flex flex-wrap items-center justify-between gap-3">{loadError ?? openError}{loadError && <Button variant="outline" size="sm" onClick={load}>Try again</Button>}</Alert>}
 
@@ -94,7 +96,7 @@ export function PlatformInterviews({ organizationId }: { organizationId: string 
           : data.entries.length === 0 ? <CardContent><p className="text-muted-foreground">Nothing matches.</p></CardContent> : (
             <div className="relative overflow-x-auto" tabIndex={0} role="region" aria-label="Interviews table">
               <table className="w-full text-sm">
-                <Head names={['Candidate', 'Organization', 'Job', 'Type', 'Status', 'Score', 'Created', 'Completed', 'Interview ID']} />
+                <Head names={['Candidate', 'Organization', 'Job', 'Type', 'Status', 'Score', 'Video', 'Created', 'Completed', 'Interview ID']} />
                 <tbody>
                   {data.entries.map((e) => (
                     <tr key={e.id} className="border-b align-top last:border-0">
@@ -107,6 +109,11 @@ export function PlatformInterviews({ organizationId }: { organizationId: string 
                         {e.score === null ? <span className="text-muted-foreground">None</span> : (
                           <>{e.score}{!e.finished && ' (partial)'} <Button size="sm" variant="outline" className="ml-2" disabled={pending} onClick={() => open(e)} aria-label={`Points of ${e.candidate.fullName}`}>Points</Button></>
                         )}
+                      </td>
+                      <td className={cell}>
+                        {e.status === 'IN_PROGRESS' || e.status === 'COMPLETED'
+                          ? <Button size="sm" variant="outline" onClick={() => setWatched(e)} aria-label={`Video of ${e.candidate.fullName}`}>Video</Button>
+                          : <span className="text-muted-foreground">None</span>}
                       </td>
                       <td className={`${cell} whitespace-nowrap`}>{formatDate(e.createdAt)}</td>
                       <td className={`${cell} whitespace-nowrap`}>{e.completedAt ? formatDate(e.completedAt) : <span className="text-muted-foreground">Not yet</span>}</td>
@@ -147,6 +154,13 @@ export function PlatformInterviews({ organizationId }: { organizationId: string 
 
       <Dialog open={opened !== null} onOpenChange={(v) => !v && setOpened(null)}>
         {opened && <DialogContent title={`Points of ${opened.entry.candidate.fullName}`} description="An AI gave these points. It can be wrong. The reasons stay with the recruiters."><Points result={opened.result} /></DialogContent>}
+      </Dialog>
+      <Dialog open={watched !== null} onOpenChange={(v) => !v && setWatched(null)}>
+        {watched && (
+          <DialogContent wide title={`Video of ${watched.candidate.fullName}`} description="You can open it only if the candidate agreed to a text that names platform admins.">
+            <RecordingPlayer interviewId={watched.id} area="/platform/interviews" onAuthError={onAuthError} />
+          </DialogContent>
+        )}
       </Dialog>
     </AppShell>
   )

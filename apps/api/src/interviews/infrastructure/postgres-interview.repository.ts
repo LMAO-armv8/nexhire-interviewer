@@ -5,7 +5,7 @@ import { type DatabaseService, only } from '../../database/database.service.js'
 import type { InterviewRepository } from '../application/ports.js'
 import { InterviewError, type InterviewErrorCode } from '../domain/errors.js'
 import type { InterviewOrder, InterviewRecord } from '../domain/interview.js'
-import type { Recording } from '../domain/recording.js'
+import type { OpenedRecording, Recording } from '../domain/recording.js'
 
 interface InterviewRow {
   id: string; status: InterviewStatus; organization_name: string | null; text_version: string | null; given_at: Date | null
@@ -99,6 +99,11 @@ export class PostgresInterviewRepository implements InterviewRepository {
   async recordings(actor: Actor, interviewId: string): Promise<Recording[]> {
     return (await this.db.asUser(actor, (query) => query<RecordingRow>(
       'select * from public.interview_recordings where interview_id = $1 order by segment', [interviewId]))).map(toRecording)
+  }
+
+  async openForPlatform(actor: Actor, interviewId: string, ip: string | null): Promise<OpenedRecording[]> {
+    const rows = await this.call<RecordingRow & { status: InterviewStatus; uploads_until: Date | null }>('select * from app_private.open_platform_recordings($1, $2, $3)', [actor.id, interviewId, ip])
+    return rows.map((r) => ({ recording: toRecording(r), status: r.status, uploadsUntil: r.uploads_until }))
   }
 
   async claimJoin(recordingId: string): Promise<boolean> {

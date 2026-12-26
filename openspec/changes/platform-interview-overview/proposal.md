@@ -10,10 +10,11 @@ Platform admins manage the accounts of all organizations, but they cannot see wh
 - Each entry shows name, email, interview id, organization, job title, type, status, score, creation and completion date.
 - Search, filters, counts, and numbers for each organization.
 - The points of a scored interview can be opened. Every opening and every look at the list is in the audit log.
+- The recording can be played if the candidate agreed to a consent text that names the administrators of the platform. The current texts do.
 
 Out of scope:
 
-- Recordings, resumes, phone numbers, transcripts and the written reasons of the AI. Candidates agreed that recruiters see those.
+- Resumes, phone numbers, transcripts and the written reasons of the AI. Candidates agreed that recruiters see those.
 - Changing anything: no status, score or approval by a platform admin.
 - New rights for recruiters or organization admins.
 
@@ -29,6 +30,6 @@ None in `openspec/specs`, which is still empty. Until now platform admins saw no
 
 ## Impact
 
-- `supabase/migrations`: two functions. No table, policy or stored row changes.
-- `apps/api/src/platform`: two addresses. `apps/web`: one page and a link to it.
+- `supabase/migrations`: functions. No table, policy or stored row changes.
+- `apps/api/src/platform`: three addresses. `apps/web`: one page and a link to it.
 - Cost: none.

@@ -39,6 +39,10 @@ describe('Payment events', () => {
 it('the version of a consent text says which kind of interview it is for', () => {
   expect(OPEN_CONSENT_TEXTS.every((t) => t.version.startsWith('open-'))).toBe(true)
   expect(CONSENT_TEXTS.some((t) => t.version.startsWith('open-'))).toBe(false)
+  // The database opens recordings to platform admins by this date.
+  for (const { version, points } of [...CONSENT_TEXTS, ...OPEN_CONSENT_TEXTS]) {
+    expect(points.some((p) => p.includes('administrators of this platform')), version).toBe(version.replace('open-', '') >= '2026-12-30')
+  }
   // The owner wants no names of outside companies.
   expect(JSON.stringify(OPEN_CONSENT_TEXTS)).not.toMatch(/livekit|groq|soniox|google|supabase|razorpay/i)
 })

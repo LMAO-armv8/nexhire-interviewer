@@ -17,11 +17,12 @@ test.use({ launchOptions: { args: [...devices, '--use-fake-ui-for-media-stream',
 
 let candidate: Awaited<ReturnType<typeof newCandidate>>
 let recruiter: typeof candidate
+let boss: typeof candidate
 let organization: string
 let engine: Awaited<ReturnType<typeof startEngine>>
 
 test.beforeAll(async () => {
-  const boss = await setUpStaff()
+  boss = await setUpStaff()
   organization = await newOrganization(boss, 'Acme')
   ;[candidate, recruiter, engine] = await Promise.all([newCandidate(), newRecruiter(boss, organization), startEngine()])
 })
@@ -118,6 +119,14 @@ test('consent first, then recording, and the recruiter can play it', async ({ br
   await viewer.locator('video').dispatchEvent('error')
   expect((await again).status()).toBe(200)
   await expect.poll(() => viewer.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThanOrEqual(6)
+
+  // The consent text names platform admins, so they can play it too.
+  const chief = await pageFor(browser, boss.client, '/admin/interviews')
+  await chief.getByRole('button', { name: /^Video of/ }).first().click()
+  await openRecording(chief)
+  expect((await inspect(chief)).seconds).toBeGreaterThan(5)
+  await accessible(chief)
+  await shot(chief, 'platform-video')
 })
 })
 

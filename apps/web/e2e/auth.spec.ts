@@ -177,6 +177,13 @@ test('platform admins see the interviews of all organizations, recruiters do not
   await accessible(page)
   await shot(page, 'platform-interview-points')
   await page.getByRole('button', { name: 'Close' }).click()
+  // This candidate has agreed to no text that names platform admins.
+  await page.getByRole('button', { name: 'Video of Asha Scored' }).click()
+  await dialog.getByRole('button', { name: 'Open recording' }).click()
+  await expect(dialog.getByText('You cannot open this recording.')).toBeVisible()
+  await accessible(page)
+  await shot(page, 'platform-interview-video')
+  await page.getByRole('button', { name: 'Close' }).click()
   await page.getByRole('button', { name: 'Clear' }).click()
   await expect(page.getByRole('button', { name: 'All interviews (3)' })).toBeVisible()
   await page.setViewportSize({ width: 360, height: 740 })

@@ -44,8 +44,8 @@ messages were refused (401). The owner replaced the webhook secret and it is liv
 The payment page has to be loaded fully, never through `<Link>`, because only it may load Razorpay's script.
 
 Platform admins see all interviews of all organizations, read-only, at `/admin/interviews` (`apps/api/src/platform/platform-interviews.*`), without
-phone, resume, recording, answers and the AI's reasons. Rules and reasons: `openspec/changes/platform-interview-overview`. Not yet done: a
-lawyer's answer whether the consent texts must name platform admins.
+phone, resume, answers and the AI's reasons. They can play a recording only if the candidate agreed to a consent text from 2026-12-30 or later, which names them. Rules and reasons: `openspec/changes/platform-interview-overview`. Not yet done: a
+lawyer's review of these texts, and of showing names and scores of candidates who agreed to an earlier one.
 
 The live interview is connected (`apps/api/src/live`, `packages/engine-client`,
 `apps/web/src/lib/call`). After consent the page has the questions prepared, then joins the LiveKit

@@ -13,6 +13,8 @@
 - [x] 3.1 Page `/admin/interviews` with views, filters, numbers and results. Verify: browser test, also on a small screen
 - [ ] 3.2 Update README and CLAUDE.md, run all checks of the README. Verify: all pass
 
+- [ ] 3.3 Recordings with consent: new consent texts, a database function, an address and the player. Verify: tests that a new text opens it, that an earlier text, a withdrawal and every other role do not, and a browser test
+
 ## 4. Before real candidates
 
 - [ ] 4.1 A lawyer decides whether the consent texts must name platform admins. Verify: written answer

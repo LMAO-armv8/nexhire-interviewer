@@ -29,11 +29,26 @@ Recruiters, organization admins, candidates, disabled platform admins and visito
 - **THEN** the database refuses
 
 ### Requirement: Only the needed data
-The overview SHALL be read-only. It SHALL NOT contain phone numbers, resumes, recordings, transcripts or the reasons of the AI.
+The overview SHALL be read-only. It SHALL NOT contain phone numbers, resumes, transcripts or the reasons of the AI.
 
 #### Scenario: Result of an interview
 - **WHEN** a platform admin opens the result of a scored interview
 - **THEN** the score, the level and the points for each question are shown, without the reasons
+
+### Requirement: Recordings only with consent
+A platform admin SHALL be able to play the recording of an interview only if the candidate agreed to a consent text that says that the administrators of the platform can see it. The database SHALL decide this by the stored version of the text. The current consent texts SHALL say it.
+
+#### Scenario: Candidate agreed to the new text
+- **WHEN** a platform admin opens the video of an interview whose candidate agreed to a text from 2026-12-30 or later
+- **THEN** it plays through links that work for 5 minutes, and the opening is in the audit log
+
+#### Scenario: Earlier text
+- **WHEN** the candidate agreed to an earlier text or has not agreed yet
+- **THEN** no link is given, and the page says why
+
+#### Scenario: Withdrawn or too old
+- **WHEN** the candidate withdrew or the 90 days are over
+- **THEN** the page says that the recording was deleted
 
 ### Requirement: Search, filters and counts
 The overview SHALL filter by organization, status, type, job title and creation date, and search by name, email and the start of the interview id. It SHALL show how many interviews match each view and the numbers of each organization.

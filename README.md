@@ -200,15 +200,16 @@ New features go in `apps/api/src/<feature>/` with four folders. Lint enforces th
 - **Session tokens are httpOnly cookies.** The browser never receives a Supabase key.
 - **CSRF:** state-changing requests must carry the `WEB_ORIGIN` origin.
 - **Existing emails are not revealed** by registration, login or password reset.
-- **Recordings:** only recruiters of the interview's organization can open them, not platform admins.
+- **Recordings:** recruiters of the interview's organization can open them. Platform admins can too, but only if the candidate
+  agreed to a consent text that names them (version 2026-12-30 or later). The database checks the stored version.
   Links work for 5 minutes, and every opening is in the audit log.
 - **Consent** is stored once per interview and cannot be changed. Without it nothing is recorded.
 - **Applicants:** recruiters see a candidate's profile and resume only while that candidate has an
   application to their organization. Withdrawing ends it at once. Every opened resume is in the audit log.
 - **Interviews without a job** are the exception: recruiters of all organizations see them once they are completed and
   scored, because the candidate agreed to a consent text that says so. Each organization sees only its own status.
-- **Platform admins** see a read-only list of all interviews with name, email, status and score, but no phone, resume, recording,
-  answers or reasons. It comes from two database functions that check the role again. The table rules give them nothing.
+- **Platform admins** see a read-only list of all interviews with name, email, status and score, but no phone, resume,
+  answers or reasons. It comes from database functions that check the role again. The table rules give them nothing.
   Every look at the list and every opened result is in the audit log.
 - **A payment counts** only after a check of Razorpay's signature or a question to Razorpay. The webhook is the only
   address that accepts writes without our origin. No card, bank or UPI details are stored or logged.
@@ -237,7 +238,7 @@ All paths start with `/api/v1`.
 | POST /platform/admins, /platform/recruiters | Platform admin |
 | GET /platform/users, PATCH /platform/users/:id/status | Platform admin |
 | GET, POST /platform/organizations | Platform admin |
-| GET /platform/interviews?view=&organizationId=&type=&status=&job=&from=&to=&search=&page=, POST /platform/interviews/:id/result/open | Platform admin |
+| GET /platform/interviews?view=&organizationId=&type=&status=&job=&from=&to=&search=&page=, POST /platform/interviews/:id/result/open, /platform/interviews/:id/recording/open | Platform admin |
 | GET /organizations/:organizationId, /organizations/:organizationId/members | Members, platform admin |
 | GET /public/jobs/:id | Public, open jobs only |
 | GET, POST /jobs, GET, PATCH /jobs/:id, PATCH /jobs/:id/status, POST /jobs/:id/deletion | Recruiters of its organization |

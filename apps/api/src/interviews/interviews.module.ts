@@ -36,6 +36,6 @@ const report = reportTo('Interviews')
         new RecordingService(access, interviews, storage, calls, report, env.RECORDING_QUIET_SECONDS * 1000),
     },
   ],
-  exports: [InterviewService],
+  exports: [InterviewService, RecordingService],
 })
 export class InterviewsModule {}

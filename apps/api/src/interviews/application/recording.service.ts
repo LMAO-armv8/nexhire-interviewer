@@ -1,6 +1,6 @@
 import type { RecordingContentType, RecordingSegment, UploadLink } from '@app/contracts'
 import type { Actor, Report } from '../../common/actor.js'
-import { isComplete, isExpired, isQuiet, partPath, playableParts, type Recording, segmentFolder, videoPath } from '../domain/recording.js'
+import { isComplete, isExpired, isQuiet, type OpenedRecording, partPath, playableParts, type Recording, segmentFolder, videoPath } from '../domain/recording.js'
 import type { InterviewService } from './interview.service.js'
 import type { InterviewRepository, LiveCalls, RecordingStorage } from './ports.js'
 
@@ -30,18 +30,32 @@ export class RecordingService {
 
   async open(actor: Actor, id: string, ip: string | null): Promise<RecordingSegment[]> {
     const { status, uploadsUntil } = await this.access.load(actor, id)
+    const opened = await this.current((await this.interviews.recordings(actor, id)).map((recording) => ({ recording, status, uploadsUntil })))
+    if (opened.some((r) => r.state === 'READY')) await this.interviews.logOpened(actor, id, ip)
+    return this.withLinks(opened)
+  }
+
+  /** The database checks the consent and logs the opening. */
+  async openForPlatform(actor: Actor, id: string, ip: string | null): Promise<RecordingSegment[]> {
+    return this.withLinks(await this.current(await this.interviews.openForPlatform(actor, id, ip)))
+  }
+
+  /** What can be played now. Joins what is complete. */
+  private current(opened: OpenedRecording[]) {
     const now = new Date()
-    const over = status === 'COMPLETED' && (uploadsUntil === null || uploadsUntil <= now)
-    const recordings = await Promise.all((await this.interviews.recordings(actor, id)).map(async (recording) => {
+    return Promise.all(opened.map(async ({ recording, status, uploadsUntil }) => {
+      const over = status === 'COMPLETED' && (uploadsUntil === null || uploadsUntil <= now)
       if (status === 'WITHDRAWN' || isExpired(recording, now)) return { recording, state: 'DELETED' as const }
       const joined = await this.joinIfDone(recording, over, now)
       if (joined.joinedParts === null) return { recording: joined, state: 'PROCESSING' as const }
       return { recording: joined, state: joined.joinedParts === 0 ? 'EMPTY' as const : 'READY' as const }
     }))
-    if (recordings.some((r) => r.state === 'READY')) await this.interviews.logOpened(actor, id, ip)
-    return Promise.all(recordings.map(async ({ recording, state }) => ({
+  }
+
+  private withLinks(opened: { recording: Recording; state: RecordingSegment['state'] }[]): Promise<RecordingSegment[]> {
+    return Promise.all(opened.map(async ({ recording, state }) => ({
       segment: recording.segment, state, complete: isComplete(recording), startedAt: recording.startedAt.toISOString(),
-      url: state === 'READY' ? await this.storage.readLink(videoPath(id, recording.segment)) : null,
+      url: state === 'READY' ? await this.storage.readLink(videoPath(recording.interviewId, recording.segment)) : null,
     })))
   }
 

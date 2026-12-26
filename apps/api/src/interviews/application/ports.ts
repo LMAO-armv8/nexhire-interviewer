@@ -2,7 +2,7 @@ import type { CallTicket, Preparation, RecordingContentType, UploadLink } from '
 import type { Actor } from '../../common/actor.js'
 import type { StoredFile } from '../../storage/files.js'
 import type { InterviewOrder, InterviewRecord } from '../domain/interview.js'
-import type { Recording } from '../domain/recording.js'
+import type { OpenedRecording, Recording } from '../domain/recording.js'
 
 export interface InterviewRepository {
   /** Null when it does not exist or this user may not see it. */
@@ -21,6 +21,8 @@ export interface InterviewRepository {
   complete(actor: Actor, interviewId: string, segment: number, expectedParts: number | null): Promise<Recording[]>
   /** Empty for anyone but recruiters of the organization. */
   recordings(actor: Actor, interviewId: string): Promise<Recording[]>
+  /** For platform admins. Logs the opening. Fails unless the candidate's consent text named them. */
+  openForPlatform(actor: Actor, interviewId: string, ip: string | null): Promise<OpenedRecording[]>
   /** False when another request is already joining, or consent was withdrawn. */
   claimJoin(recordingId: string): Promise<boolean>
   /** False when consent was withdrawn meanwhile. */

@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import type { PlatformInterview, PlatformInterviewPage } from '@app/contracts'
+import { CURRENT_CONSENT, CURRENT_OPEN_CONSENT, type PlatformInterview, type PlatformInterviewPage } from '@app/contracts'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { assessment, unfinished } from '../support/assessment.js'
 import { acceptInvite, admin, Client, newCandidate, uniqueEmail } from '../support/helpers.js'
-import { addApplicants, JOB, newOrganization, newRecruiter, scoreInterview, setUpStaff } from '../support/interviews.js'
+import { addApplicants, JOB, newInterview, newOrganization, newRecruiter, scoreInterview, setUpStaff } from '../support/interviews.js'
 
 type Signed = Awaited<ReturnType<typeof acceptInvite>>
 let boss: Signed
@@ -120,6 +120,54 @@ describe('results', () => {
       { action: 'platform.interviews_listed', actor_user_id: boss.id, candidate: false, ip: true, metadata: { view: 'ALL', page: '1', filters: 'search', organizationId: null } },
       { action: 'platform.result_opened', actor_user_id: boss.id, candidate: true, ip: true, metadata: { interviewId: id, organizationId: orgs.A } },
     ])
+  })
+})
+
+describe('recordings', () => {
+  const watch = (id: string, client = boss.client) => client.post(`/platform/interviews/${id}/recording/open`)
+  const code = ({ status, body }: Awaited<ReturnType<typeof watch>>) => [status, body.error?.code]
+  /** An interview of organization B with a recording, agreed to with this version. */
+  const recorded = async (version: string) => {
+    const person = await newCandidate()
+    const id = await newInterview(person.id, orgs.B!)
+    await admin.query('select app_private.give_interview_consent($1, $2, $3)', [person.id, id, version])
+    await person.client.post(`/interviews/${id}/recording/segments`, { contentType: 'video/webm' })
+    const { url, headers } = (await person.client.post(`/interviews/${id}/recording/segments/1/parts/1`)).body
+    await fetch(url, { method: 'PUT', headers, body: 'video' })
+    expect((await person.client.post(`/interviews/${id}/recording/finish`, { segment: 1, parts: 1 })).status).toBe(204)
+    return { id, person }
+  }
+  // These interviews must not change the numbers of the other tests.
+  const made: string[] = []
+  const make = async (version: string) => { const r = await recorded(version); made.push(r.id); return r }
+  afterAll(() => admin.query('delete from public.interviews where id = any($1)', [made]))
+
+  it('can be played, and each opening is logged', async () => {
+    const { id, person } = await make(CURRENT_CONSENT.version)
+    const { status, body } = await watch(id)
+    expect([status, body]).toEqual([200, [{ segment: 1, state: 'READY', complete: true, startedAt: expect.any(String), url: expect.any(String) }]])
+    expect(await (await fetch(body[0].url)).text()).toBe('video')
+    expect(new URL(body[0].url).searchParams.get('X-Goog-Expires')).toBe('300')
+    const { rows } = await admin.query(`select actor_user_id, target_user_id, ip is not null as ip, metadata from public.audit_logs where action = 'platform.recording_opened'`)
+    expect(rows).toEqual([{ actor_user_id: boss.id, target_user_id: person.id, ip: true, metadata: { interviewId: id, organizationId: orgs.B } }])
+
+    for (const [client, expected] of [[recruiterA.client, 403], [chiefA.client, 403], [person.client, 403], [new Client(), 401]] as const) expect((await watch(id, client)).status).toBe(expected)
+    await person.client.post(`/interviews/${id}/withdrawal`)
+    expect((await watch(id)).body).toMatchObject([{ state: 'DELETED', url: null }])
+  })
+  it('stay closed when the candidate agreed to a text that does not name platform admins', async () => {
+    const { id } = await make('2026-12-28')
+    expect(code(await watch(id))).toEqual([409, 'RECORDING_NOT_SHARED'])
+    expect(code(await watch((await find('A Pending')).id))).toEqual([409, 'RECORDING_NOT_SHARED'])
+    for (const missing of [randomUUID(), 'x']) expect(code(await watch(missing))).toEqual([404, 'INTERVIEW_NOT_FOUND'])
+    const { rows } = await admin.query(`select 1 from public.audit_logs where action = 'platform.recording_opened' and metadata ->> 'interviewId' = $1`, [id])
+    expect(rows).toEqual([])
+  })
+  it('the database decides by the version of the text, and only for platform admins', async () => {
+    const versions = [CURRENT_CONSENT.version, CURRENT_OPEN_CONSENT.version, '2026-12-28', 'open-2026-12-29', 'open-1', 'zzz', '2027-01-01x']
+    const { rows } = await admin.query('select app_private.consent_names_platform_admins(v) as named from unnest($1::text[]) with ordinality u (v, n) order by n', [versions])
+    expect(rows.map((r) => r.named)).toEqual([true, true, false, false, false, false, false])
+    await expect(admin.query('select * from app_private.open_platform_recordings($1, $2, null)', [recruiterA.id, made[0]])).rejects.toThrow('NOT_PLATFORM_ADMIN')
   })
 })
 
