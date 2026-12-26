@@ -6,7 +6,7 @@ A person can only take the interview when a recruiter has a matching job. People
 
 ## What Changes
 
-- A signed-in candidate can upload a resume without a job, agree to the interview, pay 1 rupee and take one interview.
+- A signed-in candidate can upload a resume without a job, agree to the interview, pay 299 rupees and take one interview.
 - The questions come from the resume: the engine picks 3 skills from it and asks 2 questions for each, with the same levels and points as in job interviews.
 - Payment runs through Razorpay. Our API creates the order, and the interview opens only after our API has checked Razorpay's signature or received Razorpay's webhook.
 - Recruiters of all organizations see finished open interviews in a new list "Talent": name, contact details, resume, score with reasons, and recording.
@@ -40,5 +40,5 @@ None in `openspec/specs`, which is still empty. The rules for jobs, applications
 - `engine`: `PrepRequest` can ask for skills from the resume. `packages/shared` and `shared_models.py` change together.
 - Keys: Razorpay key id, key secret and webhook secret in Google Secret Manager.
 - Depends on `status-emails`.
-- Cost: no fixed cost. Razorpay's page names 2 percent plus 18 percent GST on that fee, about 2 paise of each rupee.
+- Cost: no fixed cost. Razorpay's page names 2 percent plus 18 percent GST on that fee, about 7 rupees of each 299.
 - Needs from the owner: a Razorpay account with finished identity check, and a lawyer's review of the texts, the refund rule and charging candidates.

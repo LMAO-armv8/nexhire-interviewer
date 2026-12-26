@@ -37,7 +37,7 @@ The candidate's dashboard shows the status of an application as soon as it is se
 
 Paid interviews without a job are built (`apps/api/src/open-interviews`) and on since 2026-12-26 on the live site with Razorpay's
 test keys, so nobody pays real money (`OPEN_INTERVIEWS` in `infra/cloud-run/app.yaml`). A candidate
-uploads a resume, agrees, pays 1 rupee through Razorpay, and is asked about 3 skills of the resume. Recruiters of all
+uploads a resume, agrees, pays 299 rupees through Razorpay, and is asked about 3 skills of the resume. Recruiters of all
 organizations see the scored result in "Talent" and set their own status. Tested only with a stand-in for Razorpay in
 `tools/test-stack`. Rules, reasons and open tasks: `openspec/changes/paid-open-interviews`. A test payment on the live site worked on 2026-12-26, but Razorpay's
 messages were refused (401). The owner replaced the webhook secret and it is live since then; no message has arrived with it yet. Before selling: check that, live keys, and a lawyer's review of the texts, the refund rule and of charging candidates.
@@ -89,7 +89,7 @@ Done in `engine/` (328 agent tests pass, no real Groq or Soniox account used yet
 | Web and APIs | Google Cloud Run, asia-south1, must scale to zero |
 | Database and login | Supabase |
 | Applications | Link per job, no public list. A recruiter approves each interview and sets the status by hand (New, Shortlisted, Rejected, Hired) |
-| Interviews without a job | 1 rupee, Razorpay, one payment is one interview, refunds by hand |
+| Interviews without a job | 299 rupees, Razorpay, one payment is one interview, refunds by hand |
 | Resumes | PDF or DOCX, 5 MB, kept until the job is deleted or the candidate withdraws |
 | Recordings | Voice and camera, required, deleted after 90 days. Candidate's browser records, uploads to Google Cloud Storage |
 
