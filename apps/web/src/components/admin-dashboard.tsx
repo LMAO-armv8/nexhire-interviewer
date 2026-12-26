@@ -107,7 +107,7 @@ function Platform({ selfId, onAuthError }: { selfId: string; onAuthError: (e: un
         <CardHeader><CardTitle>Organizations</CardTitle><Button size="sm" variant="outline" onClick={() => setOpen('organization')}>Add organization</Button></CardHeader>
         <CardContent>
           {!data ? !error && <Skeleton className="h-12" /> : data.organizations.length === 0 ? <p className="text-muted-foreground">No organizations yet. Add one before inviting recruiters.</p> : (
-            <ul className="grid gap-3">{data.organizations.map((o) => <li key={o.id} className="flex justify-between gap-4"><span className="font-medium break-words">{o.name}</span><span className="text-muted-foreground">{o.status === 'ACTIVE' ? 'Active' : 'Suspended'}</span></li>)}</ul>
+            <ul className="grid gap-3">{data.organizations.map((o) => <li key={o.id} className="flex justify-between gap-4"><span className="min-w-0 break-words"><TextLink href={`/admin/interviews?organizationId=${o.id}`}>{o.name}</TextLink></span><span className="text-muted-foreground">{o.status === 'ACTIVE' ? 'Active' : 'Suspended'}</span></li>)}</ul>
           )}
         </CardContent>
       </Card>

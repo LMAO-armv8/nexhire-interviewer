@@ -42,6 +42,10 @@ The overview SHALL filter by organization, status, type, job title and creation 
 - **WHEN** a platform admin filters by organization A
 - **THEN** the counts of all views are those of organization A
 
+#### Scenario: From the dashboard
+- **WHEN** a platform admin clicks organization A in the list of organizations
+- **THEN** the overview opens with the interviews of organization A only
+
 ### Requirement: Access is logged
 Each look at the list and each opened result SHALL be in the audit log with person, time and address before data is returned.
 

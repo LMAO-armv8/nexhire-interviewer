@@ -29,12 +29,12 @@ const Head = ({ names }: { names: string[] }) => (
   <thead><tr className="border-b text-left text-muted-foreground">{names.map((h) => <th key={h} scope="col" className="px-5 py-3 font-medium whitespace-nowrap sm:px-6">{h}</th>)}</tr></thead>
 )
 
-/** All interviews of all organizations, read-only, for platform admins. */
-export function PlatformInterviews() {
+/** All interviews of all organizations, read-only, for platform admins. A link can choose one organization. */
+export function PlatformInterviews({ organizationId }: { organizationId: string }) {
   const { account, error, retry, signOut, onAuthError } = useAccount<SessionUser>('admin')
-  const [query, setQuery] = useState({ ...NO_FILTER, view: 'ALL' as PlatformView, page: 1 })
+  const [query, setQuery] = useState({ ...NO_FILTER, organizationId, view: 'ALL' as PlatformView, page: 1 })
   const { data, error: loadError, load } = useLoad<PlatformInterviewPage>(`/platform/interviews?${new URLSearchParams({ ...query, page: String(query.page) })}`, account !== null, onAuthError)
-  const { register, handleSubmit, reset } = useForm({ defaultValues: NO_FILTER })
+  const { register, handleSubmit, reset } = useForm({ defaultValues: { ...NO_FILTER, organizationId } })
   const [opened, setOpened] = useState<{ entry: PlatformInterview; result: PlatformResult } | null>(null)
   const { pending, error: openError, run } = useAction(onAuthError)
   if (!account) return <PageLoading error={error} retry={retry} />
@@ -55,7 +55,8 @@ export function PlatformInterviews() {
         <CardContent>
           <form role="search" onSubmit={handleSubmit((filter) => setQuery({ ...query, ...filter, page: 1 }))} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div className="sm:col-span-2"><TextField label="Name, email or interview ID" maxLength={254} registration={register('search')} /></div>
-            <SelectField label="Organization" registration={register('organizationId')}>
+            {/* A new field once the names are there, because a select cannot show a choice that it does not have yet. */}
+            <SelectField key={data ? 'names' : 'empty'} label="Organization" registration={register('organizationId')}>
               <option value="">All</option>
               {data?.organizations.map((o) => o.id && <option key={o.id} value={o.id}>{o.name}</option>)}
             </SelectField>
@@ -72,7 +73,7 @@ export function PlatformInterviews() {
             <TextField label="Created until" type="date" registration={register('to')} />
             <div className="flex flex-wrap gap-3 sm:col-span-2 lg:col-span-4">
               <Button type="submit">Search</Button>
-              <Button type="button" variant="outline" onClick={() => { reset(); setQuery({ ...NO_FILTER, view: 'ALL', page: 1 }) }}>Clear</Button>
+              <Button type="button" variant="outline" onClick={() => { reset(NO_FILTER); setQuery({ ...NO_FILTER, view: 'ALL', page: 1 }) }}>Clear</Button>
             </div>
           </form>
         </CardContent>

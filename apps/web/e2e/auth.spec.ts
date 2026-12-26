@@ -183,6 +183,18 @@ test('platform admins see the interviews of all organizations, recruiters do not
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   await shot(page, 'platform-interviews-mobile')
 
+  // An organization on the dashboard opens its interviews. The choice stays when searching again.
+  await page.getByRole('link', { name: 'People and organizations' }).click()
+  await page.getByRole('link', { name: /^Globex/ }).click()
+  await expect(page.getByRole('button', { name: 'All interviews (1)' })).toBeVisible()
+  await expect(table.getByText('Chitra Running')).toBeVisible()
+  await expect(page.getByLabel('Organization', { exact: true })).toHaveValue(orgs[1]!)
+  await page.getByLabel('Status').selectOption('PENDING')
+  await page.getByRole('button', { name: 'Search' }).click()
+  await expect(page.getByRole('button', { name: 'All interviews (0)' })).toBeVisible()
+  await page.getByRole('button', { name: 'Clear' }).click()
+  await expect(page.getByRole('button', { name: 'All interviews (3)' })).toBeVisible()
+
   const recruiter = await newRecruiter(boss, orgs[0]!)
   const other = await pageFor(browser, recruiter.client, '/admin/dashboard')
   await expect(other.getByRole('heading', { name: 'Welcome, Ravi Recruiter' })).toBeVisible()
