@@ -7,7 +7,7 @@ Decides when an open interview counts as paid.
 ## ADDED Requirements
 
 ### Requirement: Only a verified payment opens the interview
-The system SHALL open an interview only after it has verified with Razorpay's signature, webhook or server that the full price was paid for its order. The price SHALL be 299 rupees and SHALL come from the server.
+The system SHALL open an interview only after it has verified with Razorpay's signature, webhook or server that the full price was paid for its order. The price SHALL be 1 rupee and SHALL come from the server.
 
 #### Scenario: Browser claims a payment
 - **WHEN** a request says that a payment was made but its signature is wrong

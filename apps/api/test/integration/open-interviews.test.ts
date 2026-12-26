@@ -101,9 +101,9 @@ describe('Paying', () => {
     expect(code(await checkout(who, id))).toEqual([409, 'CONSENT_REQUIRED'])
     await agreeOpen(who.client, id)
     await closed(who, id)
-    const { body } = await who.client.post(`/open-interviews/${id}/checkout`, { amount: 100 })
-    expect(body).toEqual({ paid: false, keyId: env.RAZORPAY_KEY_ID, orderId: expect.stringMatching(/^order_/), amount: 29900, currency: 'INR', prefill: { name: 'Asha Rao', email: who.email, contact: '' } })
-    expect((await ordersAtRazorpay()).find((o) => o.id === body.orderId)).toMatchObject({ amount: 29900, notes: { interview_id: id } })
+    const { body } = await who.client.post(`/open-interviews/${id}/checkout`, { amount: 200 })
+    expect(body).toEqual({ paid: false, keyId: env.RAZORPAY_KEY_ID, orderId: expect.stringMatching(/^order_/), amount: 100, currency: 'INR', prefill: { name: 'Asha Rao', email: who.email, contact: '' } })
+    expect((await ordersAtRazorpay()).find((o) => o.id === body.orderId)).toMatchObject({ amount: 100, notes: { interview_id: id } })
     await closed(who, id)
   })
   it('uses one order in two tabs', async () => {
@@ -167,7 +167,7 @@ describe('Paying', () => {
   it('does not count another amount or an unknown order, and tells the owner', async () => {
     const who = await newCandidate()
     const { id, orderId } = await ordered(who.client)
-    const wrong = await payAtRazorpay(orderId, { amount: 100 })
+    const wrong = await payAtRazorpay(orderId, { amount: 200 })
     expect(await deliver(wrong.event)).toBe(200)
     expect((await checkout(who, id)).body.paid).toBe(false)
     await admin.query('delete from public.interview_payments where order_id = $1', [orderId])

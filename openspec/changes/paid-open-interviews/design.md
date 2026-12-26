@@ -8,7 +8,7 @@ Facts from Razorpay's pages, read on 2026-12-25:
 
 | Topic | Fact |
 |---|---|
-| Order | Created on the server, amount in paise: 29900 |
+| Order | Created on the server, amount in paise: 100 |
 | After checkout | The browser gets a payment id and a signature: HMAC SHA256 of order id and payment id with the key secret |
 | Webhook | Header `X-Razorpay-Signature` over the raw body with a secret of its own. Header `x-razorpay-event-id` for repeated events |
 | Delivery | At least once, in any order. No answer within 5 seconds counts as failed. Repeated for 24 hours, then the webhook is switched off |

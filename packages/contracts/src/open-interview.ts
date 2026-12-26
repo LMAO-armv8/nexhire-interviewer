@@ -4,10 +4,10 @@ import type { InterviewStatus } from './interview.js'
 import type { StatusEmail } from './status-email.js'
 
 /** In paise. The server fixes the price, and each order keeps the one it was made with. */
-export const OPEN_INTERVIEW_PRICE = { amount: 29_900, currency: 'INR' } as const
+export const OPEN_INTERVIEW_PRICE = { amount: 100, currency: 'INR' } as const
 /** How the questions are chosen. Fewer skills in the resume get more questions each. */
 export const OPEN_INTERVIEW_QUESTIONS = { skills: 3, questionsPerSkill: 2 } as const
-export const inRupees = (paise: number): string => `${paise / 100} rupees`
+export const inRupees = (paise: number): string => `${paise / 100} ${paise === 100 ? 'rupee' : 'rupees'}`
 
 /** One interview without a job, for its candidate. */
 export interface OwnOpenInterview {

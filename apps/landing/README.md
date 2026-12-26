@@ -34,7 +34,7 @@ The payment service also asks for pages about prices, refunds, terms, privacy an
 ## Rules
 
 - **Only true statements.** No invented customers, reviews, numbers, logos or awards. Ask the owner if a fact is missing.
-- Do not offer the paid test interview for 299 rupees yet. It is still being tested.
+- Do not offer the paid test interview for 1 rupee yet. It is still being tested.
 - Keep these two links: `https://interview.nexhire.space/candidate/login` and `https://interview.nexhire.space/admin/login`.
 - Use only pictures and fonts that we may use, and keep them in this folder, not on other servers.
 - No tracking, no cookies and no forms that send data without asking the owner first.
