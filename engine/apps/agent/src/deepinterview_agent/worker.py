@@ -542,15 +542,16 @@ def build_turn_handling(language: str = "en", *, leveled: bool = False) -> dict:
       silence endpointing window instead (1.2s min / 4s max) so natural
       pauses don't end the candidate's turn mid-sentence.
     * A leveled interview waits longer before an answer counts as finished. Candidates who
-      search for words in a second language pause within a sentence, and the default of
-      0.5s can submit half an answer.
+      search for words in a second language pause within a sentence. With 1.5s, half
+      answers were submitted in real interviews. The turn model does not know Telugu, so
+      then only ``min_delay`` counts.
     * A leveled interview asks the model only when the candidate has finished. Asking
       ahead at every pause multiplies the requests, and Groq limits them per minute.
     """
     handling: dict = {"interruption": {"min_words": 3}}
     if leveled:
         handling["preemptive_generation"] = {"enabled": False}
-        handling["endpointing"] = {"min_delay": 1.5, "max_delay": 5.0}
+        handling["endpointing"] = {"min_delay": 3.0, "max_delay": 8.0}
     if language in _EOU_MODEL_LANGS:
         try:
             from livekit.plugins.turn_detector.multilingual import (

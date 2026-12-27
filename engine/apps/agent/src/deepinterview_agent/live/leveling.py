@@ -84,6 +84,16 @@ def submit_answer(ud: InterviewUserdata, judgment: str, *, no_answer: bool = Fal
     return "complete" if state.is_complete(ud) else "next"
 
 
+def reopen_question(ud: InterviewUserdata) -> None:
+    """Go back to the question before: the candidate was not finished with it.
+
+    What they said stays in the transcript, so the next submit stores both parts.
+    """
+    ud.ctx.cursor -= 1
+    question = state.current_question(ud)
+    ud.ctx.answers[:] = [a for a in ud.ctx.answers if question is None or a.question_id != question.id]
+
+
 def recover_answers(ud: InterviewUserdata) -> int:
     """Keep an answer that was cut off by the end of the call, however short.
 

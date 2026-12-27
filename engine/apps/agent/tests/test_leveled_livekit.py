@@ -9,7 +9,7 @@ import pytest
 
 pytest.importorskip("livekit.agents")
 
-from livekit.agents import AgentSession, llm
+from livekit.agents import AgentSession, StopResponse, llm
 
 from deepinterview_agent.core.deps import build_deps
 from deepinterview_agent.live.leveled_interviewer import (
@@ -221,6 +221,75 @@ def test_requests_to_repeat_are_told_from_answers(said, expected) -> None:
     ud = prepare()
     ud.transcript = [{"role": "user", "text": said, "question_id": "q1"}]
     assert _asks_again(ud) is expected
+
+
+@pytest.mark.parametrize("heard", ["", "What does", None], ids=["nothing", "cut off", "in full"])
+def test_whoever_goes_on_before_the_next_question_was_asked_still_answers_the_last_one(heard) -> None:
+    ud = prepare()
+    first, second = (q.id for q in ud.ctx.plan.questions[:2])
+    submit = ("submit_answer", {"judgment": "weak"})
+    model = ScriptedLLM(["Hello. The first question.", submit, "The second question.", submit, "The next one."])
+
+    async def run():
+        async with AgentSession(llm=model, userdata=ud) as session:
+            wire_transcript_capture(session, ud)
+            agent = LeveledInterviewer(ud)
+            await session.start(agent)
+            while session.current_speech:
+                await asyncio.sleep(0.05)
+            await session.run(user_input="First one is")
+            assert ud.ctx.cursor == 1
+            # Without sound nothing can really be cut off, so the history is changed.
+            turn = agent.chat_ctx.copy()
+            if heard is not None:
+                asked = turn.items.pop()
+                assert asked.text_content == "The second question."
+                if heard:
+                    turn.add_message(role="assistant", content=heard, interrupted=True)
+            said = turn.add_message(role="user", content="the table tag.").model_copy()
+            turn.items.pop()
+            await agent.on_user_turn_completed(turn, said)
+            assert ud.ctx.cursor == (1 if heard is None else 0)
+            if heard is not None:
+                assert ud.ctx.answers == []
+                system = [m.text_content for m in turn.items if m.type == "message" and m.role == "system"]
+                assert "This is question 1 of" in system[0]
+                assert "was not finished" in system[-1]
+            await session.run(user_input="the table tag.")
+
+    asyncio.run(asyncio.wait_for(run(), timeout=30))
+    said = {a.question_id: a.transcript for a in ud.ctx.answers}
+    if heard is None:
+        assert said == {first: "First one is", second: "the table tag."}
+    else:
+        assert said == {first: "First one is the table tag."}
+
+
+def test_a_long_introduction_is_not_the_first_answer() -> None:
+    ud = prepare()
+    first = ud.ctx.plan.questions[0].text["en"]
+    model = ScriptedLLM([("start_questions", {}), "Thank you."])
+
+    async def run():
+        async with AgentSession(llm=model, userdata=ud) as session:
+            wire_transcript_capture(session, ud)
+            await session.start(first_agent(ud))
+            while session.current_speech:
+                await asyncio.sleep(0.05)
+            await session.run(user_input="I am Asha.")
+            while session.current_speech:
+                await asyncio.sleep(0.05)
+            agent = session.current_agent
+            turn = agent.chat_ctx.copy()
+            assert turn.items.pop().text_content == "Thank you."
+            with pytest.raises(StopResponse):
+                await agent.on_user_turn_completed(turn, llm.ChatMessage(role="user", content=["I build websites."]))
+            while ud.transcript[-1]["role"] != "assistant":
+                await asyncio.sleep(0.05)
+
+    asyncio.run(asyncio.wait_for(run(), timeout=30))
+    assert [(t["text"], t["question_id"]) for t in ud.transcript[-2:]] == [("I build websites.", ""), (first, "q1")]
+    assert (ud.ctx.cursor, ud.ctx.answers) == (0, [])
 
 
 def test_silence_is_reported_to_the_model() -> None:

@@ -248,7 +248,22 @@ async def no_answer_yet(engine: TestedEngine) -> None:
     await candidate.leave()
 
 
-@pytest.mark.parametrize("call", [whole_interview, return_in_time, no_return, no_answer_yet])
+async def pause_for_thought(engine: TestedEngine) -> None:
+    session_id = await engine.prepare()
+    candidate = await Candidate(session_id, wait=4).join()
+    await candidate.introduced()
+    candidate.speak()
+    while candidate.speech:
+        await asyncio.sleep(0.1)
+    # The recording itself is silent for almost a second at its end, so the pause is 2 seconds.
+    await asyncio.sleep(1)
+    await candidate.answer()
+    [answer] = (await saved(engine, session_id, 1))["context"]["answers"]
+    assert answer["transcript"].count("query plan") == 2, "both parts are one answer"
+    await candidate.leave()
+
+
+@pytest.mark.parametrize("call", [whole_interview, return_in_time, no_return, no_answer_yet, pause_for_thought])
 def test_call(engine: TestedEngine, call) -> None:
     asyncio.run(call(engine))
 

@@ -23,6 +23,8 @@ Not chosen: a second model that checks each reply. It doubles the requests.
 
 **7. The page calls another interviewer by itself,** at most 3 times in a row. After that the button "Connect again" is shown, as before.
 
+**8. An answer ends after 3 seconds of silence, or 8 when the sentence sounds unfinished.** With 1.5 and 5 seconds, real interviews of 2026-12-27 lost second halves of answers: they counted for the next question. The model that hears unfinished sentences does not know Telugu, so then only the 3 seconds count. Every reply comes 1.5 seconds later. Because some pauses are longer, whoever goes on before the next question was asked in full gets the open question back.
+
 ## Risks / Trade-offs
 
 - [100 requests a day are enough for about 3 interviews] -> The owner has to move the Groq account to the paid plan before real candidates. It has no fixed cost.

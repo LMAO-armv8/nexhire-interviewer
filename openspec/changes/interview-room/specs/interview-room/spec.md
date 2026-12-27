@@ -43,8 +43,12 @@ The interviewer SHALL answer when the candidate asks to repeat a part, to say it
 - **THEN** the interviewer says the open question again word for word, and nothing is stored as an answer
 
 #### Scenario: Pause for thought
-- **WHEN** the candidate pauses for a second in the middle of an answer
+- **WHEN** the candidate pauses for up to 3 seconds in the middle of an answer
 - **THEN** the interviewer keeps listening
+
+#### Scenario: Longer pause
+- **WHEN** the candidate goes on with the answer before the next question was asked in full
+- **THEN** the interviewer goes back to the open question, and both parts count as one answer
 
 #### Scenario: Second part again
 - **WHEN** the candidate asks to repeat the second part of the question

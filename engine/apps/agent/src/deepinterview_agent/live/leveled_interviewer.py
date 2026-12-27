@@ -8,10 +8,11 @@ there must be no tool that skips a question or changes the round.
 from __future__ import annotations
 
 import re
+import time
 from typing import NoReturn
 
 from livekit.agents import Agent, RunContext, StopResponse, function_tool
-from livekit.agents.llm import ChatContext
+from livekit.agents.llm import ChatContext, ChatMessage
 
 from ..core.logging import get_logger
 from . import leveling, state
@@ -196,14 +197,24 @@ def first_agent(ud: InterviewUserdata) -> Introduction | LeveledInterviewer:
     return Introduction(ud) if ud.introducing else LeveledInterviewer(ud)
 
 
+def _is_request_to_repeat(said: str) -> bool:
+    return len(said.split()) <= _ASKS_AGAIN_MAX_WORDS and _ASKS_AGAIN.search(said) is not None
+
+
 def _asks_again(ud: InterviewUserdata) -> bool:
     """Whether the last thing the candidate said only asks to hear the question again."""
     last = ud.transcript[-1] if ud.transcript else {}
-    said = (last.get("text") or "").strip()
-    return (
-        last.get("role") == "user"
-        and len(said.split()) <= _ASKS_AGAIN_MAX_WORDS
-        and _ASKS_AGAIN.search(said) is not None
+    return last.get("role") == "user" and _is_request_to_repeat((last.get("text") or "").strip())
+
+
+def _said_in_full(chat_ctx: ChatContext, since: float) -> bool:
+    """Whether the interviewer has said something since then without being cut off."""
+    return any(
+        item.type == "message"
+        and item.role == "assistant"
+        and not item.interrupted
+        and item.created_at >= since
+        for item in chat_ctx.items
     )
 
 
@@ -213,12 +224,49 @@ class LeveledInterviewer(_CallAgent):
             instructions=build_instructions(userdata),
             **({"chat_ctx": chat_ctx} if chat_ctx else {}),
         )
+        # When the interviewer went on to a question, until the candidate speaks.
+        self._moved_on_at: float | None = None
+
+    async def on_user_turn_completed(
+        self, turn_ctx: ChatContext, new_message: ChatMessage
+    ) -> None:
+        """Go back when the candidate was only pausing.
+
+        Whoever talks before the next question was asked in full is still answering the
+        one before.
+        """
+        ud = self.session.userdata
+        said = (new_message.text_content or "").strip()
+        since = self._moved_on_at
+        if since is None or _is_request_to_repeat(said):
+            return
+        self._moved_on_at = None
+        if _said_in_full(turn_ctx, since):
+            return
+        if ud.ctx.cursor == 0:
+            # They were still introducing themselves.
+            ud.transcript.append({"role": "user", "text": said, "question_id": ""})
+            self.session.say(_question_text(ud))
+            raise StopResponse
+        leveling.reopen_question(ud)
+        await self.update_instructions(build_instructions(ud))
+        # The copy for this turn was made before.
+        turn_ctx.items[:] = self.chat_ctx.copy().items
+        turn_ctx.add_message(
+            role="system",
+            content=(
+                "The candidate was not finished and goes on with the answer to this question: "
+                f"{_question_text(ud)}. Judge everything they said about it together."
+            ),
+            created_at=new_message.created_at - 0.001,
+        )
 
     async def on_enter(self) -> None:
         ud = self.session.userdata
         if any(turn.get("question_id") for turn in ud.transcript):
             self.welcome_back()
             return
+        self._moved_on_at = time.time()
         self.session.generate_reply(
             instructions=(
                 "The candidate has introduced themselves. Thank them in one short sentence "
@@ -278,6 +326,7 @@ class LeveledInterviewer(_CallAgent):
             return _NO_SPEECH
         if outcome == "complete":
             self._end(GOODBYE_LINE)
+        self._moved_on_at = time.time()
         try:
             await self.update_instructions(build_instructions(ud))
         except Exception:
