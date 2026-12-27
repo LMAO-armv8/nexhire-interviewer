@@ -242,7 +242,9 @@ async def _fetch_url_bytes(cv_url: str) -> tuple[bytes, str] | None:
         log.warning("fetch_cv: refusing non-public URL %r", _without_query(cv_url))
         return None
     try:
-        async with httpx.AsyncClient(timeout=_CV_FETCH_TIMEOUT_SEC) as client:
+        # A connection that hangs once must not fail the whole preparation.
+        transport = httpx.AsyncHTTPTransport(retries=2)
+        async with httpx.AsyncClient(transport=transport, timeout=_CV_FETCH_TIMEOUT_SEC) as client:
             url = cv_url
             for _ in range(_MAX_CV_REDIRECTS + 1):
                 resp = await client.get(url, follow_redirects=False)

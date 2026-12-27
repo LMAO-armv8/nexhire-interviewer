@@ -11,6 +11,8 @@ from __future__ import annotations
 import asyncio
 import base64
 
+import httpcore
+
 from deepinterview_agent.core.config import Settings
 from deepinterview_agent.core.deps import build_deps
 from deepinterview_agent.prep import cv_extract
@@ -149,3 +151,32 @@ def test_fetch_cv_node_is_idempotent_even_when_text_empty(monkeypatch) -> None:
 
     assert result == {}
     assert called["extract"] == 0
+
+
+def test_a_connection_that_fails_once_is_tried_again(monkeypatch) -> None:
+    tries = []
+
+    async def scenario() -> tuple[bytes, str] | None:
+        async def answer(reader, writer) -> None:
+            await reader.readuntil(b"\r\n\r\n")
+            writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nCV")
+            await writer.drain()
+            writer.close()
+
+        server = await asyncio.start_server(answer, "127.0.0.1", 0)
+        origin = f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}"
+        monkeypatch.setattr(cv_extract, "_cv_origins", lambda: {origin})
+        open_stream = httpcore.AnyIOBackend.connect_tcp
+
+        async def hangs_once(self, *args, **kwargs):
+            tries.append(args)
+            if len(tries) == 1:
+                raise httpcore.ConnectTimeout()
+            return await open_stream(self, *args, **kwargs)
+
+        monkeypatch.setattr(httpcore.AnyIOBackend, "connect_tcp", hangs_once)
+        async with server:
+            return await cv_extract._fetch_url_bytes(f"{origin}/cv.pdf")
+
+    assert asyncio.run(scenario())[0] == b"CV"
+    assert len(tries) == 2
