@@ -22,7 +22,8 @@ const record = (id: string) => asha.client.post(`/interviews/${id}/recording/seg
 const finish = (id: string, client: Client = asha.client) => client.post(`/interviews/${id}/recording/finish`, { segment: 1, parts: 0 })
 const session = async (id: string) => (await admin.query('select * from engine.sessions where id = $1', [id])).rows[0]
 const result = (r: { status: number; body: { error?: { code: string } } }) => [r.status, r.body.error?.code]
-const roomOf = async (id: string) => (await rooms.listRooms([`interview-${id}`])).length
+const roomOf = async (id: string) => (await rooms.listRooms()).filter((r) => r.name.startsWith(`interview-${id}-`)).length
+const roomIn = (ticket: { body: { token: string } }) => (decodeJwt(ticket.body.token) as { video: { room: string } }).video.room
 
 beforeAll(async () => {
   boss = await setUpStaff()
@@ -118,24 +119,25 @@ describe('Joining', () => {
     const { sub, video, roomConfig, exp, nbf } = decodeJwt(token) as Record<string, unknown> & { exp: number; nbf: number }
     expect(exp - nbf).toBe(600)
     expect(sub).toBe('candidate')
-    expect(video).toEqual({ room: `interview-${id}`, roomJoin: true, canPublish: true, canPublishSources: ['microphone'], canPublishData: false, canSubscribe: true })
+    expect(video).toEqual({ room: expect.stringMatching(new RegExp(`^interview-${id}-[0-9a-f]{8}$`)), roomJoin: true, canPublish: true, canPublishSources: ['microphone'], canPublishData: false, canSubscribe: true })
     expect(roomConfig).toMatchObject({ departureTimeout: 300, agents: [{ agentName: 'deepinterview-interviewer', metadata: JSON.stringify({ session_id: id }) }] })
   })
   it('replaces a room whose interviewer did not come, but not while one may still come', async () => {
     const id = await recording()
-    await rooms.createRoom({ name: `interview-${id}` })
-    await call(id)
+    await rooms.createRoom({ name: `interview-${id}-1` })
+    expect(roomIn(await call(id))).toBe(`interview-${id}-1`)
     expect(await roomOf(id)).toBe(1)
     await new Promise((r) => setTimeout(r, 3000))
-    await call(id)
+    // LiveKit Cloud may send nobody into a room with a name that was just used.
+    expect(roomIn(await call(id))).not.toBe(`interview-${id}-1`)
     expect(await roomOf(id)).toBe(0)
   })
   it('replaces a room at once when its interviewer has failed, but not when none was free yet', async () => {
     const [failed, waiting] = [await recording(), await recording()]
-    const open = (id: string, agentName: string) => rooms.createRoom({ name: `interview-${id}`, departureTimeout: 300, agents: [new RoomAgentDispatch({ agentName, metadata: JSON.stringify({ session_id: id }) })] })
+    const open = (id: string, agentName: string) => rooms.createRoom({ name: `interview-${id}-1`, departureTimeout: 300, agents: [new RoomAgentDispatch({ agentName, metadata: JSON.stringify({ session_id: id }) })] })
     await Promise.all([open(failed, 'deepinterview-interviewer'), open(waiting, 'nobody')])
     // The real interviewer cannot read the questions of this interview. It tries for a minute, then it leaves.
-    const people = async () => (await rooms.listParticipants(`interview-${failed}`)).length
+    const people = async () => (await rooms.listParticipants(`interview-${failed}-1`)).length
     await expect.poll(people, { timeout: 90_000, interval: 250 }).toBe(1)
     await expect.poll(people, { timeout: 90_000, interval: 250 }).toBe(0)
     expect(await roomOf(failed)).toBe(1)
@@ -154,7 +156,7 @@ describe('Ending', () => {
     ['withdrawing the application', async (id: string) => asha.client.post(`/applications/${await applicationOf(id)}/withdrawal`)],
   ])('%s closes the call', async (_, end) => {
     const id = await recording()
-    await rooms.createRoom({ name: `interview-${id}` })
+    await rooms.createRoom({ name: `interview-${id}-1` })
     expect((await end(id)).status).toBeLessThan(300)
     expect(await roomOf(id)).toBe(0)
   })

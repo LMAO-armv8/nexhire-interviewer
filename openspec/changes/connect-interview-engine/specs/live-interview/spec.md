@@ -68,7 +68,7 @@ If the candidate leaves the call without finishing, the interview SHALL wait 5 m
 
 #### Scenario: Interviewer fails
 - **WHEN** the interviewer drops out because of a technical fault
-- **THEN** the page says so and offers to connect again, and the interview goes on at the open question
+- **THEN** the page says so and offers to connect again, another interviewer comes into a new call, and the interview goes on at the open question
 
 ### Requirement: The interview ends in a clear way
 The interview SHALL end when all questions are answered, when the candidate asks to stop, or after 20 minutes in one call. The page SHALL then save the recording and show that the interview is over, without a click.

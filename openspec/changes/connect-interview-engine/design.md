@@ -32,7 +32,9 @@ See proposal.md for the motivation. Facts that shape the approach, read in the c
 
 **5. The engine greets by the account name and the job's title.** `PrepRequest` gets an optional `candidate_name` and `job_title`. Otherwise the model guesses both and may invent a name when the resume is unreadable.
 
-**6. Our API gives out the call.** `POST /interviews/:id/call` checks owner, consent, recording and preparation, then returns the LiveKit address and a token: room `interview-<id>`, 10 minutes to join, microphone only, no data messages, at most one candidate, and the interviewer's start settings. A second tab replaces the first.
+**6. Our API gives out the call.** `POST /interviews/:id/call` checks owner, consent, recording and preparation, then returns the LiveKit address and a token: room `interview-<id>-<random>`, 10 minutes to join, microphone only, no data messages, at most one candidate, and the interviewer's start settings. A second tab replaces the first.
+
+Every new call has a new room name. LiveKit Cloud often sends no interviewer into a room whose name belonged to a room closed seconds before, so after a fault nobody could come back. In a test on 2026-12-27 nobody came in 9 of 9 repeated calls; with new names one came in 9 of 9. The LiveKit server on our computers does not show this.
 
 **7. Waiting is LiveKit's job.** The worker stops ending the interview when the candidate leaves. The room stays open for 5 minutes after the candidate has gone (`departure_timeout`), then closes, and closing starts saving and scoring. No code of ours counts time.
 

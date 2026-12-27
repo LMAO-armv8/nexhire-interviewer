@@ -166,7 +166,8 @@ test('a lost connection, a second tab and an interviewer that fails can all be c
   // The question stays while the candidate's own words appear.
   await expect(page.getByText(/First I look at the query plan\.$/)).toBeVisible()
   await expect.poll(() => answerCount(id), { timeout: 20_000 }).toBe(1)
-  await rooms.removeParticipant(`interview-${id}`, 'candidate')
+  const room = (await rooms.listRooms()).find((r) => r.name.startsWith(`interview-${id}-`))
+  await rooms.removeParticipant(room!.name, 'candidate')
   await expect(page.getByText('The connection was lost.')).toBeVisible()
   await accessible(page)
   await shot(page, 'connection-lost')
