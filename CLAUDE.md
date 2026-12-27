@@ -31,6 +31,10 @@ A recruiter creates a job and sends its link, the candidate applies with a resum
 start the interview at once, without an approval (`openspec/changes/interview-without-approval`). Rules and reasons: `openspec/changes/jobs-applications-ranking`. Not yet done:
 a virus scan of resumes, a lawyer's review of the resume notice.
 
+Both staff roles have a workspace with a sidebar (`apps/web/src/components/workspace`, `recruiter`, `platform`): recruiters get
+overview, jobs, candidates, interviews, results, shortlisted and settings; platform admins get organizations, people, jobs, analytics, plans and
+the audit log. Rules, and what is left out because there is no data for it: `openspec/changes/dashboard-workspaces`. Live since 2026-12-27.
+
 Emails to candidates are done in our app (`apps/api/src/mail`): every status sends a fixed text after the recruiter
 confirms it. Rules and reasons: `openspec/changes/status-emails`. Live since 2026-12-26
 with a second Resend key; Resend accepted a rejection email on 2026-12-26, not yet confirmed in the mailbox.

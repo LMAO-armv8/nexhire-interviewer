@@ -94,18 +94,20 @@ test('admin: first admin, organization, recruiter, disable and enable', async ({
   await accessible(page)
   await shot(page, 'admin-login')
   await signIn(page, 'admin', boss)
-  await expect(page.getByRole('heading', { name: 'People and organizations' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Platform overview' })).toBeVisible()
 
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Organizations' }).click()
   await page.getByRole('button', { name: 'Add organization' }).click()
   await page.getByLabel('Organization name').fill('Acme Hiring')
   await page.getByRole('dialog').getByRole('button', { name: 'Add organization' }).click()
   await expect(page.getByText('Acme Hiring was added.')).toBeVisible()
 
   const recruiter = uniqueEmail('recruiter')
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Recruiters' }).click()
   await page.getByRole('button', { name: 'Invite recruiter' }).click()
   await page.getByLabel('Full name').fill('Ravi Recruiter')
   await page.getByLabel('Work email').fill(boss)
-  await page.getByLabel('Organization', { exact: true }).selectOption({ label: 'Acme Hiring' })
+  await page.getByRole('dialog').getByLabel('Organization', { exact: true }).selectOption({ label: 'Acme Hiring' })
   await page.getByRole('button', { name: 'Send invitation' }).click()
   await expect(page.getByText('An account with this email already exists.')).toBeVisible()
   await accessible(page)
@@ -153,11 +155,10 @@ test('platform admins see the interviews of all organizations, recruiters do not
     await addApplicants(rows[0].id, org, people[n]!)
   }
   await signIn(page, 'admin', boss.email)
-  await page.getByRole('link', { name: 'See the interviews of all organizations' }).click()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'AI interviews' }).click()
   const table = page.getByRole('region', { name: 'Interviews table' })
   for (const name of ['Asha Scored', 'Bala Pending', 'Chitra Running']) await expect(table.getByText(name)).toBeVisible()
   await expect(table.getByText('Deepa Applied')).toHaveCount(0)
-  await expect(page.getByRole('row', { name: /^Globex/ }).last()).toContainText('1010')
   await accessible(page)
   await shot(page, 'platform-interviews')
 
@@ -190,8 +191,8 @@ test('platform admins see the interviews of all organizations, recruiters do not
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   await shot(page, 'platform-interviews-mobile')
 
-  // An organization on the dashboard opens its interviews. The choice stays when searching again.
-  await page.getByRole('link', { name: 'People and organizations' }).click()
+  // An organization opens its interviews. The choice stays when searching again.
+  await page.goto('/admin/organizations')
   await page.getByRole('link', { name: /^Globex/ }).click()
   await expect(page.getByRole('button', { name: 'All interviews (1)' })).toBeVisible()
   await expect(table.getByText('Chitra Running')).toBeVisible()
@@ -205,7 +206,6 @@ test('platform admins see the interviews of all organizations, recruiters do not
   const recruiter = await newRecruiter(boss, orgs[0]!)
   const other = await pageFor(browser, recruiter.client, '/admin/dashboard')
   await expect(other.getByRole('heading', { name: 'Welcome, Ravi Recruiter' })).toBeVisible()
-  await expect(other.getByRole('link', { name: 'See the interviews of all organizations' })).toHaveCount(0)
   await other.goto('/admin/interviews')
   await expect(other).toHaveURL(/\/admin\/login\?reason=portal$/)
 })

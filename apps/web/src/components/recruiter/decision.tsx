@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { useAction } from '@/lib/use-action'
 import { formatDate } from '@/lib/utils'
-import { APPLICATION_STATUS } from './labels'
+import { APPLICATION_STATUS, Badge } from './labels'
 import { StatusEmailDialog } from './status-email-dialog'
 
 interface Props {
@@ -31,7 +31,7 @@ export function Decision({ title, current: { status, statusChange, emails }, tex
   const send = (s: ApplicationStatus) => run(async () => { await onEmail(s); setAsking(null) })
   return (
     <Card>
-      <CardHeader><CardTitle>{title}</CardTitle></CardHeader>
+      <CardHeader><CardTitle>{title}</CardTitle><Badge>Decided by people</Badge></CardHeader>
       <CardContent className="grid justify-items-start gap-5">
         {error && !asking && <Alert variant="destructive">{error}</Alert>}
         {children}

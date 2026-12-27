@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common'
+import type { PlatformOrganization } from '@app/contracts'
 import { AuditService } from '../audit/audit.service.js'
 import { AppError, forbidden } from '../common/errors.js'
 import type { AuthUser, Caller } from '../common/request.js'
@@ -78,8 +79,21 @@ export class PlatformService {
     }
   }
 
-  listOrganizations(actor: AuthUser) {
-    return this.db.asUser(actor, (q) => q('select id, name, status from public.organizations order by name limit 500'))
+  /** People and candidates are counted once for each organization. */
+  async listOrganizations(actor: AuthUser): Promise<PlatformOrganization[]> {
+    const [all, numbers] = await Promise.all([
+      this.db.asUser(actor, (q) => q<{ id: string; name: string; status: PlatformOrganization['status']; created_at: Date; recruiters: number }>(
+        `select o.id, o.name, o.status, o.created_at, (select count(*)::integer from public.organization_members m where m.organization_id = o.id) as recruiters
+         from public.organizations o order by o.name limit 500`)),
+      this.db.system<{ id: string; jobs: number; candidates: number; interviews: number }>(
+        `select id, sum(jobs)::integer as jobs, sum(candidates)::integer as candidates, sum(interviews)::integer as interviews from (
+           select organization_id as id, count(*) as jobs, 0 as candidates, 0 as interviews from app_private.platform_jobs($1) group by 1
+           union all
+           select organization_id, 0, count(distinct candidate_id), count(interview_id) from app_private.platform_interviews($1) where organization_id is not null group by 1) n
+         group by 1`, [actor.id], (code) => code === 'NOT_PLATFORM_ADMIN' ? forbidden() : new Error(code)),
+    ])
+    const found = new Map(numbers.map((n) => [n.id, n]))
+    return all.map(({ created_at, ...o }) => ({ jobs: 0, candidates: 0, interviews: 0, ...found.get(o.id), ...o, createdAt: created_at.toISOString() }))
   }
 
   listUsers(actor: AuthUser) {

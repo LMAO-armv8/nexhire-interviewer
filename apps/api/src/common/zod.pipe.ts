@@ -1,5 +1,5 @@
 import { Injectable, type PipeTransform } from '@nestjs/common'
-import type { z } from 'zod'
+import { z } from 'zod'
 import { AppError } from './errors.js'
 
 @Injectable()
@@ -17,3 +17,6 @@ export class ZodPipe<T extends z.ZodType> implements PipeTransform<unknown, z.ou
     throw new AppError(400, 'VALIDATION_FAILED', 'Check the highlighted fields.', { fields })
   }
 }
+
+/** An empty field of a form is no filter. */
+export const none = <T extends z.ZodType>(schema: T) => z.preprocess((v) => (v === '' || v === undefined ? null : v), schema.nullable())

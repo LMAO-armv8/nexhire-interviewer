@@ -1,4 +1,4 @@
-import type { ApplicantPage, ApplicationDetails, ApplicationStatus, EmailText, InterviewStatus, ResumeKind, StatusEmailNames, UploadLink } from '@app/contracts'
+import type { ApplicantPage, ApplicationDetails, ApplicationStatus, CandidatePage, CandidateSort, EmailText, InterviewStatus, RecruiterOverview, ResumeKind, Stage, StatusEmailNames, UploadLink } from '@app/contracts'
 import type { Actor } from '../../common/actor.js'
 import type { UploadedFile } from '../domain/resume.js'
 
@@ -32,6 +32,18 @@ export interface ApplicationRepository {
   checkScoring(actor: Actor, applicationId: string): Promise<string>
   /** Fails if the entry cannot be stored. */
   logResumeOpened(actor: Actor, applicationId: string, ip: string | null): Promise<void>
+}
+
+export interface CandidateFilter {
+  search: string; jobId: string | null; stage: Stage | null; interview: InterviewStatus | null
+  /** Only those with a score. */
+  scored: boolean
+  sort: CandidateSort; page: number
+}
+/** Reads over all jobs of the recruiter's organizations. */
+export interface CandidateRepository {
+  search(actor: Actor, filter: CandidateFilter): Promise<CandidatePage>
+  overview(actor: Actor): Promise<RecruiterOverview>
 }
 
 export interface StatusEmailOrder extends StatusEmailNames { id: string; to: string; replyTo: string | null }

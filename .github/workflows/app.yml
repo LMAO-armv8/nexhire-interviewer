@@ -42,7 +42,7 @@ jobs:
         include:
           - { name: engine, run: npm run test:engine }
           - { name: integration, run: npm run test:integration }
-          - { name: browser-jobs, run: npm run test:e2e -- jobs open-interviews }
+          - { name: browser-jobs, run: npm run test:e2e -- jobs open-interviews workspaces }
           - { name: browser-calls, run: npm run test:e2e -- auth call recording }
     name: ${{ matrix.name }}
     env:

@@ -244,6 +244,8 @@ All paths start with `/api/v1`.
 | GET /platform/users, PATCH /platform/users/:id/status | Platform admin |
 | GET, POST /platform/organizations | Platform admin |
 | GET /platform/interviews?view=&organizationId=&type=&status=&job=&from=&to=&search=&page=, POST /platform/interviews/:id/result/open, /platform/interviews/:id/recording/open | Platform admin |
+| GET /platform/overview, /platform/analytics?organizationId=, /platform/people?role=&status=&organizationId=&search=&page=, /platform/jobs?status=&organizationId=&search=&page=, /platform/audit?group=&search=&page= | Platform admin |
+| GET /recruiter/overview, /recruiter/candidates?search=&jobId=&stage=&interview=&scored=&sort=&page= | Recruiters, about their organizations |
 | GET /organizations/:organizationId, /organizations/:organizationId/members | Members, platform admin |
 | GET /public/jobs/:id | Public, open jobs only |
 | GET, POST /jobs, GET, PATCH /jobs/:id, PATCH /jobs/:id/status, POST /jobs/:id/deletion | Recruiters of its organization |
@@ -261,10 +263,11 @@ All paths start with `/api/v1`.
 | GET /interviews/:id/recording (its status) | Recruiters of its organization, or all recruiters without a job |
 | POST /interviews/:id/recording/open | Recruiters of its organization, or all recruiters without a job |
 
-Pages: `/jobs/:id` is the link that recruiters send to candidates. Recruiters use `/admin/dashboard`,
-`/admin/jobs/:id` and `/admin/applications/:id`; candidates use `/candidate/dashboard` and
-`/candidate/interviews/:id` with the call at `/candidate/interviews/:id/call`. Interviews without a job add `/candidate/interviews/:id/payment` and, for recruiters,
-`/admin/talent` and `/admin/talent/:id`. Platform admins have `/admin/interviews`. An interview with a job is created together with the application. Results are
+Pages: `/jobs/:id` is the link that recruiters send to candidates. Staff start at `/admin/dashboard`; the sidebar
+of each role is in `apps/web/src/components/workspace/navigation.ts`. Details of a job, an application and a talent are at
+`/admin/jobs/:id`, `/admin/applications/:id` and `/admin/talent/:id`. Candidates use `/candidate/dashboard` and
+`/candidate/interviews/:id` with the call at `/candidate/interviews/:id/call`. Interviews without a job add
+`/candidate/interviews/:id/payment`. An interview with a job is created together with the application. Results are
 stored by the database trigger `sessions_result`.
 
 ## Deploy

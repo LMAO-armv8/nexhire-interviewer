@@ -106,9 +106,9 @@ test('the whole path: resume, consent, payment, interview, score, Talent', async
 
   // Recruiters of two organizations find it, and each decides alone.
   const a = await pageFor(browser, recA.client, '/admin/dashboard')
-  await a.getByRole('link', { name: 'See their results and contact them' }).click()
+  await a.getByRole('link', { name: 'Talent' }).click()
   await a.getByLabel('Tested skill').fill('python')
-  await a.getByRole('button', { name: 'Search' }).click()
+  await expect(a).toHaveURL(/skill=python/)
   await expect(a.getByRole('row', { name: /Asha Rao.*SQL, Python/ })).toBeVisible()
   await accessible(a)
   await shot(a, 'talent')

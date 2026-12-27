@@ -8,17 +8,19 @@ import { ResendSender } from '../mail/resend.sender.js'
 import { ApplicantService, CandidateApplicationService } from './application/application.service.js'
 import type { AnswerScorer, ApplicationRepository, EmailSender, ResumeStorage } from './application/ports.js'
 import { ResumeIntake } from './application/resume-intake.js'
-import { ApplicantsController, CandidateApplicationsController } from './http/applications.controllers.js'
+import { ApplicantsController, CandidateApplicationsController, RecruiterController } from './http/applications.controllers.js'
 import { GcsResumeStorage } from './infrastructure/gcs-resume.storage.js'
 import { PostgresApplicationRepository } from './infrastructure/postgres-application.repository.js'
+import { PostgresCandidateRepository } from './infrastructure/postgres-candidate.repository.js'
 
 const report = reportTo('Applications')
 
 /** The services are plain classes, so they are put together here. */
 @Module({
-  controllers: [CandidateApplicationsController, ApplicantsController],
+  controllers: [CandidateApplicationsController, ApplicantsController, RecruiterController],
   providers: [
     { provide: PostgresApplicationRepository, inject: [DatabaseService], useFactory: (db: DatabaseService) => new PostgresApplicationRepository(db) },
+    { provide: PostgresCandidateRepository, inject: [DatabaseService], useFactory: (db: DatabaseService) => new PostgresCandidateRepository(db) },
     { provide: GcsResumeStorage, inject: [ENV], useFactory: (env: Env) => new GcsResumeStorage({ bucket: env.STORAGE_BUCKET, endpoint: env.STORAGE_ENDPOINT }) },
     { provide: ResumeIntake, inject: [GcsResumeStorage], useFactory: (storage: ResumeStorage) => new ResumeIntake(storage, report) },
     { provide: InterviewEngine, inject: [ENV], useFactory: (env: Env) => new InterviewEngine(env, report) },

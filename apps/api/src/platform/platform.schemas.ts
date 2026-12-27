@@ -1,7 +1,8 @@
-import { INTERVIEW_STATUSES, INTERVIEW_TYPES, PLATFORM_VIEWS } from '@app/contracts'
+import { AUDIT_GROUPS, INTERVIEW_STATUSES, INTERVIEW_TYPES, JOB_STATUSES, PLATFORM_VIEWS, ROLES } from '@app/contracts'
 import { z } from 'zod'
 import { email, fullName } from '../auth/dto/auth.schemas.js'
 import { line } from '../common/text.js'
+import { none } from '../common/zod.pipe.js'
 
 export const createAdminSchema = z.strictObject({ email, fullName })
 export const createRecruiterSchema = z.strictObject({
@@ -16,22 +17,31 @@ export const createOrganizationSchema = z.strictObject({
 export const updateStatusSchema = z.strictObject({ status: z.enum(['ACTIVE', 'DISABLED']) })
 export const uuidParam = z.uuid('Not a valid ID.')
 
-/** An empty field of the form is no filter. */
-const none = <T extends z.ZodType>(schema: T) => z.preprocess((v) => (v === '' || v === undefined ? null : v), schema.nullable())
+const organizationId = none(z.guid('Not a valid ID.'))
+const search = line(254).default('')
+const page = z.coerce.number().int().min(1).max(10_000).default(1)
+
+export const peopleFilterSchema = z.strictObject({ role: z.enum(ROLES), status: none(z.enum(['INVITED', 'ACTIVE', 'DISABLED'])), organizationId, search, page })
+export const jobFilterSchema = z.strictObject({ status: none(z.enum(JOB_STATUSES)), organizationId, search, page })
+export const auditFilterSchema = z.strictObject({ group: none(z.enum(AUDIT_GROUPS)), search, page })
+export const analyticsFilterSchema = z.strictObject({ organizationId })
 export const interviewFilterSchema = z.strictObject({
   view: z.enum(PLATFORM_VIEWS).default('ALL'),
-  organizationId: none(z.guid('Not a valid ID.')),
+  organizationId,
   type: none(z.enum(INTERVIEW_TYPES)),
   status: none(z.enum(INTERVIEW_STATUSES)),
   job: line(120).default(''),
   from: none(z.iso.date('Not a valid date.')),
   to: none(z.iso.date('Not a valid date.')),
-  search: line(254).default(''),
-  page: z.coerce.number().int().min(1).max(10_000).default(1),
+  search,
+  page,
 })
 
 export type CreateAdmin = z.output<typeof createAdminSchema>
 export type CreateRecruiter = z.output<typeof createRecruiterSchema>
 export type CreateOrganization = z.output<typeof createOrganizationSchema>
 export type UpdateStatus = z.output<typeof updateStatusSchema>
+export type PeopleFilter = z.output<typeof peopleFilterSchema>
+export type JobFilter = z.output<typeof jobFilterSchema>
+export type AuditFilter = z.output<typeof auditFilterSchema>
 export type InterviewFilter = z.output<typeof interviewFilterSchema>
