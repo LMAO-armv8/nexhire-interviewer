@@ -40,7 +40,7 @@ export function JobForm({ organizations, job, submit, onSave }: { organizations:
         </SelectField>
       )}
       <TextField label="Title" autoComplete="off" error={errors.title?.message} registration={form.register('title')} />
-      <TextAreaField label="Description" rows={6} readOnly={locked} error={errors.description?.message} registration={form.register('description')} />
+      <TextAreaField label="Description" rows={6} readOnly={locked} hint="Name the daily tasks and tools. The interviewer asks about the skills below with examples from this text." error={errors.description?.message} registration={form.register('description')} />
       <TextAreaField label="Skills to test" rows={4} readOnly={locked} hint="One skill on each line. Every candidate is tested on the same skills." error={errors.skills?.message} registration={form.register('skills')} />
       <TextField label="Questions per skill" type="number" min={1} max={maxQuestions} readOnly={locked} hint={`An interview has ${minQuestions} to ${maxQuestions} questions in total.`} error={errors.questionsPerSkill?.message} registration={form.register('questionsPerSkill', { valueAsNumber: true })} />
       <SubmitButton pending={pending}>{submit}</SubmitButton>

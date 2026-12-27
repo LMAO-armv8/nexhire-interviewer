@@ -129,6 +129,7 @@ async def _skill_versions(
         count=count,
         candidate=candidate,
         job=job,
+        jd_text=req.jd_text,
         language_mode=req.language_mode,
     )
     reply = await deps.llm.complete_json(system=system, user=user, schema=_SkillQuestions)
