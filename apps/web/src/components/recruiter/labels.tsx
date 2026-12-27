@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils'
 export const JOB_STATUS: Record<JobStatus, string> = { OPEN: 'Open', CLOSED: 'Closed' }
 export const APPLICATION_STATUS: Record<ApplicationStatus, string> = { NEW: 'New', SHORTLISTED: 'Shortlisted', REJECTED: 'Rejected', HIRED: 'Hired' }
 export const STAGE: Record<Stage, { name: string; about: string; tone: Tone }> = {
-  APPLIED: { name: 'Applied', about: 'Interview not started', tone: 'plain' },
+  APPLIED: { name: 'Applied', about: 'No AI interview yet', tone: 'plain' },
   INTERVIEW: { name: 'AI interview', about: 'Interview is running', tone: 'info' },
   REVIEW: { name: 'Under review', about: 'Waits for your decision', tone: 'warning' },
   SHORTLISTED: { name: 'Shortlisted', about: 'Chosen by your team', tone: 'info' },
@@ -15,6 +15,7 @@ export const INTERVIEW: Record<InterviewStatus, { name: string; tone: Tone }> = 
   PENDING: { name: 'Not started', tone: 'plain' }, IN_PROGRESS: { name: 'In progress', tone: 'info' }, COMPLETED: { name: 'Completed', tone: 'good' }, WITHDRAWN: { name: 'Withdrawn', tone: 'bad' },
 }
 export const PROGRESS: Record<Progress, { interview: string; evaluation: string }> = {
+  NOT_PAID: { interview: 'Waits for manual interview', evaluation: 'None' },
   NOT_STARTED: { interview: 'Not started', evaluation: 'Pending' },
   IN_PROGRESS: { interview: 'In progress', evaluation: 'Pending' },
   NOT_FINISHED: { interview: 'Partially completed', evaluation: 'Completed' },

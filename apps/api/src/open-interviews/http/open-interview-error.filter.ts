@@ -8,7 +8,7 @@ const RESPONSES: Record<OpenInterviewErrorCode, [number, string]> = {
   INTERVIEW_CLOSED: [409, 'This interview is closed.'],
   CONSENT_REQUIRED: [409, 'Your consent is needed first.'],
   RESUME_IN_USE: [409, 'Your questions are already prepared from the present resume.'],
-  NOT_AVAILABLE: [409, 'Test interviews are not open at the moment.'],
+  NOT_AVAILABLE: [409, 'New AI interviews cannot be paid at the moment. Please try again later.'],
   PAYMENT_NOT_VERIFIED: [409, 'We could not confirm the payment yet. If you paid, wait a few minutes and open this page again. You do not have to pay twice.'],
   PAYMENT_UNAVAILABLE: [503, 'We cannot take a payment right now. Please try again later. You have not paid anything.'],
   WEBHOOK_REFUSED: [401, 'The signature is missing or wrong.'],

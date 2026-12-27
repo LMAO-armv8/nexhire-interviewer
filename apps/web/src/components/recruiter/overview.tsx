@@ -63,8 +63,8 @@ export function RecruiterHome() {
             <CardContent className="grid gap-4"><Scores scores={data.scores} />{data.scores.count > 0 && <p className="text-xs text-muted-foreground">Over all jobs. Jobs test different skills, so compare people only inside one job.</p>}</CardContent>
           </Card>
           <Card>
-            <CardHeader><CardTitle>Interview not started</CardTitle><p className="text-sm"><TextLink href="/admin/ai-interviews?interview=PENDING">See all</TextLink></p></CardHeader>
-            {data.notStarted.length === 0 ? <CardContent><p className="text-sm text-muted-foreground">Nobody is waiting. Every new applicant has started the interview.</p></CardContent> : (
+            <CardHeader><CardTitle>AI interview not started</CardTitle><p className="text-sm"><TextLink href="/admin/ai-interviews?interview=PENDING">See all</TextLink></p></CardHeader>
+            {data.notStarted.length === 0 ? <CardContent><p className="text-sm text-muted-foreground">Nobody is waiting. Every new applicant has started the AI interview.</p></CardContent> : (
               <>
                 <ul className="divide-y">
                   {data.notStarted.map((n) => (
@@ -74,7 +74,7 @@ export function RecruiterHome() {
                     </li>
                   ))}
                 </ul>
-                <p className="border-t px-5 py-3 text-sm text-muted-foreground sm:px-6">There are no appointments. Candidates start whenever they want.</p>
+                <p className="border-t px-5 py-3 text-sm text-muted-foreground sm:px-6">Candidates who do not pay for the AI interview wait until you contact them.</p>
               </>
             )}
           </Card>

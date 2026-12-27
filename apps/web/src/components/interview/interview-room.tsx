@@ -42,7 +42,7 @@ export function InterviewRoom({ id }: { id: string }) {
   const { data: interview, error: loadError, load } = useLoad<Interview>(`/interviews/${encodeURIComponent(id)}`, account !== null, onAuthError)
   const back = `/candidate/interviews/${encodeURIComponent(id)}`
   // The page of the interview has everything else: consent, payment, thanks.
-  const open = interview && !interview.consentText && (interview.status === 'PENDING' || interview.status === 'IN_PROGRESS') && (!interview.open || interview.open.paid)
+  const open = interview && !interview.consentText && (interview.status === 'PENDING' || interview.status === 'IN_PROGRESS') && interview.payment?.paid !== false
   const leave = useCallback(() => router.replace(back), [router, back])
   useEffect(() => { if (interview && !open) leave() }, [interview, open, leave])
   if (!account || !interview || !open) return <PageLoading error={error ?? loadError} retry={account ? load : retry} />

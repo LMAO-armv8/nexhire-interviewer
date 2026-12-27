@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import type { Assessment, Applicant } from '@app/contracts'
+import { type Assessment, type Applicant, CURRENT_CONSENT } from '@app/contracts'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { GcsResumeStorage } from '../../src/applications/infrastructure/gcs-resume.storage.js'
 import { assessment, unfinished } from '../support/assessment.js'
 import { admin, Client, env, mailsTo, newCandidate, refuseMail } from '../support/helpers.js'
 import { addApplicants, applyWith, JOB, newOrganization, newRecruiter, otherApi, pdf, scoreInterview, setUpStaff, stored, through } from '../support/interviews.js'
+import { deliver, pay, refundAtRazorpay } from '../support/open-interviews.js'
 
 type Signed = Awaited<ReturnType<typeof newCandidate>>
 let asha: Signed, bela: Signed, recA: Signed, recA2: Signed, recB: Signed, boss: Signed
@@ -142,9 +143,9 @@ describe('Applying', () => {
     const job = await newJob()
     const r = await applyWith(asha.client, job, file, name)
     expect(r.status).toBe(201)
-    expect(await own(asha, r.body.id)).toMatchObject({ jobId: job, jobTitle: JOB.title, status: 'NEW', withdrawn: false, interview: { id: r.body.interviewId, status: 'PENDING' } })
+    expect(await own(asha, r.body.id)).toMatchObject({ jobId: job, jobTitle: JOB.title, status: 'NEW', withdrawn: false, interview: { id: r.body.interviewId, status: 'PENDING', payment: { paid: false, refunded: false } } })
     const details = (await recA.client.get(`/applications/${r.body.id}`)).body
-    expect(details).toMatchObject({ job: { id: job }, resumeName: saved, status: 'NEW', statusChange: null, progress: 'NOT_STARTED', interviewId: r.body.interviewId, result: null, candidate: { fullName: 'Asha Rao', email: asha.email, phone: null } })
+    expect(details).toMatchObject({ job: { id: job }, resumeName: saved, status: 'NEW', statusChange: null, progress: 'NOT_PAID', interviewId: r.body.interviewId, result: null, candidate: { fullName: 'Asha Rao', email: asha.email, phone: null } })
     const { url } = (await recA.client.post(`/applications/${r.body.id}/resume/open`)).body
     const got = await fetch(url)
     expect(got.headers.get('content-type')).toBe(type)
@@ -212,16 +213,18 @@ describe('Applicants', () => {
     await admin.query(`alter table public.audit_logs add constraint block_test check (action <> 'application.resume_opened') not valid`)
     try { expect((await recA.client.post(`/applications/${id}/resume/open`)).status).toBe(500) } finally { await admin.query('alter table public.audit_logs drop constraint block_test') }
   })
-  it('can start the interview at once, without any step of a recruiter', async () => {
+  it('can agree and pay at once, without any step of a recruiter', async () => {
     const who = await newCandidate()
     const before = (await mailsTo(who.email, '')).length
     const job = await newJob()
     const { id, interviewId } = await applyFor(job, who)
     const interview = (await who.client.get(`/interviews/${interviewId}`)).body
-    expect(interview).toMatchObject({ status: 'PENDING', consentText: { version: expect.any(String) } })
+    expect(interview).toMatchObject({ status: 'PENDING', payment: { paid: false }, consentText: { version: expect.any(String) } })
     expect((await who.client.post(`/interviews/${interviewId}/consent`, { version: interview.consentText.version })).body).toMatchObject({ status: 'PENDING', consentText: null })
     expect(await mailsTo(who.email, '')).toHaveLength(before)
     // Recruiters see the applicant without doing anything, and there is nothing left to approve.
+    expect((await recA.client.get(`/jobs/${job}/applicants`)).body.applicants).toMatchObject([{ id, status: 'NEW', progress: 'NOT_PAID', rank: null }])
+    await pay(who.client, interviewId)
     expect((await recA.client.get(`/jobs/${job}/applicants`)).body.applicants).toMatchObject([{ id, status: 'NEW', progress: 'NOT_STARTED', rank: null }])
     expect((await recA.client.post(`/applications/${id}/approval`)).status).toBe(404)
     expect((await recA.client.post(`/applications/${id}/status-email`, { status: 'INTERVIEW' })).status).toBe(400)
@@ -230,6 +233,36 @@ describe('Applicants', () => {
     expect((await recA.client.get(`/jobs/${job}`)).body).toMatchObject({ toReview: 1 })
     await recA.client.patch(`/applications/${id}/status`, { status: 'SHORTLISTED' })
     expect((await recA.client.get(`/jobs/${job}`)).body).toMatchObject({ toReview: 0 })
+  })
+  it('start nothing without paying, and pay only before a rejection', async () => {
+    const who = await newCandidate()
+    const { id, interviewId } = await applyFor(await newJob(), who)
+    const post = async (path: string, body?: unknown) => code(await who.client.post(path, body))
+    const checkout = `/open-interviews/${interviewId}/checkout`
+    expect(await post(checkout)).toEqual([409, 'CONSENT_REQUIRED'])
+    await who.client.post(`/interviews/${interviewId}/consent`, { version: CURRENT_CONSENT.version })
+    expect(await post(`/interviews/${interviewId}/recording/segments`, { contentType: 'video/webm' })).toEqual([409, 'PAYMENT_REQUIRED'])
+    expect(await post(`/interviews/${interviewId}/prepare`)).toEqual([409, 'PAYMENT_REQUIRED'])
+    expect(code(await bela.client.post(checkout))).toEqual([404, 'INTERVIEW_NOT_FOUND'])
+    const status = (to: string) => recA.client.patch(`/applications/${id}/status`, { status: to })
+    await status('REJECTED')
+    expect(await post(checkout)).toEqual([409, 'INTERVIEW_CLOSED'])
+    await status('NEW')
+    expect((await who.client.post(checkout)).body).toMatchObject({ paid: false, amount: 29900, prefill: { email: who.email } })
+    await pay(who.client, interviewId)
+    // Who has paid keeps the interview.
+    await status('REJECTED')
+    expect((await who.client.post(checkout)).body).toEqual({ paid: true })
+    expect((await who.client.post(`/interviews/${interviewId}/recording/segments`, { contentType: 'video/webm' })).status).toBe(201)
+    expect((await own(who, id)).interview).toEqual({ id: interviewId, status: 'IN_PROGRESS', payment: { paid: true, refunded: false } })
+  })
+  it('keep the application after a refund', async () => {
+    const who = await newCandidate()
+    const { id, interviewId } = await applyFor(await newJob(), who)
+    await who.client.post(`/interviews/${interviewId}/consent`, { version: CURRENT_CONSENT.version })
+    expect(await deliver(await refundAtRazorpay(await pay(who.client, interviewId)))).toBe(200)
+    expect(await own(who, id)).toMatchObject({ withdrawn: false, interview: { status: 'WITHDRAWN', payment: { paid: true, refunded: true } } })
+    expect((await recA.client.post(`/applications/${id}/resume/open`)).status).toBe(200)
   })
   it('keep their interview to themselves', async () => {
     const { interviewId } = await applyFor(await newJob())

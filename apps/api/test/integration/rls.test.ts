@@ -343,6 +343,12 @@ describe('RLS: interviews without a job', () => {
     await expect(admin.query('update public.interviews set application_id = null where id = $1', [interviews.bobB])).rejects.toThrow('interviews_one_owner')
     await expect(admin.query('update public.interviews set open_interview_id = null where id = $1', [made[0]])).rejects.toThrow('interviews_one_owner')
   })
+  it('a payment for a job is seen by its candidate and the recruiters of its organization only', async () => {
+    await admin.query('update public.interviews set payment_required = true where id = $1', [interviews.bobB])
+    await admin.query(`select app_private.save_payment_order($1, 'order_job', 29900, 'INR')`, [interviews.bobB])
+    const seen = async (name: string) => (await as(name, `select 1 from public.interview_payments where interview_id = '${interviews.bobB}'`)).rowCount
+    expect([await seen('bob'), await seen('recB'), await seen('recA'), await seen('alice'), await seen('root')]).toEqual([1, 1, 0, 0, 0])
+  })
   it('the engine cannot store an interview that is not paid', async () => {
     const id = await open('alice')
     await expect(admin.query('insert into engine.sessions (id) values ($1)', [id])).rejects.toThrow('INTERVIEW_CLOSED')

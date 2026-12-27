@@ -1,5 +1,5 @@
 'use client'
-import type { OwnApplication, PublicJob } from '@app/contracts'
+import { inRupees, INTERVIEW_PRICE, type OwnApplication, type PublicJob } from '@app/contracts'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useState } from 'react'
@@ -93,8 +93,8 @@ function ApplyForm({ job, onAlreadyApplied }: { job: PublicJob; onAlreadyApplied
   }
   return (
     <ResumeForm submit="Send application" onFile={apply}>
-      <p>After you send your application, you can start the AI interview at once or later.</p>
-      <p>Recruiters of <strong className="break-words">{job.organizationName}</strong> will read your resume, name, email, phone, headline and location. They see the result of the interview and make the decision, not the AI.</p>
+      <p>Applying is free. Afterwards you can take an AI interview at once for {inRupees(INTERVIEW_PRICE.amount)}, or wait for a manual interview without paying.</p>
+      <p>Recruiters of <strong className="break-words">{job.organizationName}</strong> will read your resume, name, email, phone, headline and location. They see the result of an AI interview and make the decision, not the AI.</p>
       <p>Google Cloud stores the file. Supabase stores your application. We keep both until the hiring team deletes the job or you withdraw your application. You can withdraw at any time on your dashboard.</p>
     </ResumeForm>
   )

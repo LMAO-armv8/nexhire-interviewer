@@ -33,7 +33,7 @@ describe('Starting an interview without a job', () => {
     expect(status).toBe(201)
     expect((await who.client.get(`/interviews/${id}`)).body).toMatchObject({
       status: 'PENDING', organizationName: null, consentText: CURRENT_OPEN_CONSENT,
-      open: { resumeName: 'Asha Rao.pdf', paid: false, refunded: false, skills: [], scoring: 'WAITING' },
+      payment: { paid: false, refunded: false }, open: { resumeName: 'Asha Rao.pdf', skills: [], scoring: 'WAITING' },
     })
     expect(await stored(`resumes/open/${id}/`)).toHaveLength(1)
     expect(code(await who.client.post(`/interviews/${id}/consent`, { version: CURRENT_CONSENT.version }))).toEqual([409, 'CONSENT_OUTDATED'])
@@ -78,14 +78,14 @@ describe('Starting an interview without a job', () => {
     expect(code(await who.client.post(`/open-interviews/${id}/resume`, await uploaded(who.client)))).toEqual([409, 'RESUME_IN_USE'])
     expect(await stored(`resumes/open/${id}/`)).toEqual(after)
   })
-  it('and paying for an interview with a job are two things', async () => {
+  it('and an earlier interview with a job, which is free, are two things', async () => {
     const who = await newCandidate()
     const job = await newInterview(who.id, orgA)
     for (const path of ['checkout', 'payment', 'score', 'resume']) {
       const body = path === 'payment' ? { paymentId: 'p', signature: 'a'.repeat(64) } : path === 'resume' ? await uploaded(who.client) : {}
       expect((await who.client.post(`/open-interviews/${job}/${path}`, body)).status).toBeGreaterThanOrEqual(404)
     }
-    expect((await who.client.get(`/interviews/${job}`)).body).toMatchObject({ open: null, consentText: CURRENT_CONSENT })
+    expect((await who.client.get(`/interviews/${job}`)).body).toMatchObject({ open: null, payment: null, consentText: CURRENT_CONSENT })
     expect(code(await who.client.post(`/interviews/${job}/consent`, { version: CURRENT_OPEN_CONSENT.version }))).toEqual([409, 'CONSENT_OUTDATED'])
   })
 })
@@ -128,7 +128,7 @@ describe('Paying', () => {
     expect((await confirm({ paymentId, signature })).status).toBe(204)
     expect((await confirm({ paymentId, signature })).status).toBe(204)
     expect(await paymentOf(mine.id)).toEqual({ order_id: mine.orderId, payment_id: paymentId, paid: true, refunded: false })
-    expect((await who.client.get(`/interviews/${mine.id}`)).body.open.paid).toBe(true)
+    expect((await who.client.get(`/interviews/${mine.id}`)).body.payment.paid).toBe(true)
     expect((await checkout(who, mine.id)).body).toEqual({ paid: true })
   })
   it('works through the webhook when the browser is gone', async () => {

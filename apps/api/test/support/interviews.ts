@@ -42,10 +42,11 @@ export async function newInterview(candidateUserId: string, organizationId: stri
 export const applicationOf = async (interviewId: string): Promise<string> =>
   (await admin.query('select application_id from public.interviews where id = $1', [interviewId])).rows[0].application_id
 
-/** An application with a real resume in storage, through the API, and its interview. */
+/** An application with a real resume in storage, through the API, and its interview, which costs nothing like those from before the price. */
 export async function appliedInterview(recruiter: Signed, candidate: Signed, organizationId: string, resume = pdf()): Promise<{ id: string; application: string; folder: string }> {
   const job = (await recruiter.client.post('/jobs', { organizationId, ...JOB })).body.id
   const { id: application, interviewId: id } = (await applyWith(candidate.client, job, resume)).body
+  await admin.query('update public.interviews set payment_required = false where id = $1', [id])
   return { id, application, folder: `resumes/${job}/` }
 }
 

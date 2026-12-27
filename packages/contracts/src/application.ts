@@ -1,5 +1,5 @@
 import type { Level } from './assessment.js'
-import type { InterviewStatus } from './interview.js'
+import type { InterviewStatus, PaymentState } from './interview.js'
 import type { StatusEmail } from './status-email.js'
 
 export const RESUME = {
@@ -16,8 +16,11 @@ export type ResumeKind = keyof typeof RESUME.types
 export const APPLICATION_STATUSES = ['NEW', 'SHORTLISTED', 'REJECTED', 'HIRED'] as const
 export type ApplicationStatus = (typeof APPLICATION_STATUSES)[number]
 
-/** Only SCORED applicants have a rank. NOT_FINISHED: it ended early and has a partial score. */
-export type Progress = 'NOT_STARTED' | 'IN_PROGRESS' | 'NOT_FINISHED' | 'WAITING_FOR_SCORE' | 'NO_ANSWERS' | 'CONSENT_WITHDRAWN' | 'SCORED'
+/**
+ * Only SCORED applicants have a rank. NOT_PAID: waits for a manual interview, and can still pay.
+ * NOT_FINISHED: it ended early and has a partial score.
+ */
+export type Progress = 'NOT_PAID' | 'NOT_STARTED' | 'IN_PROGRESS' | 'NOT_FINISHED' | 'WAITING_FOR_SCORE' | 'NO_ANSWERS' | 'CONSENT_WITHDRAWN' | 'SCORED'
 
 export interface Applicant {
   id: string
@@ -74,5 +77,5 @@ export interface OwnApplication {
   withdrawn: boolean
   /** Withdrawn, but storage has not confirmed the deletion yet. */
   deletionPending: boolean
-  interview: { id: string; status: InterviewStatus } | null
+  interview: { id: string; status: InterviewStatus; payment: PaymentState | null } | null
 }

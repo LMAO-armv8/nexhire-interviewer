@@ -234,7 +234,8 @@ describe('Without a job', () => {
     expect((await prepare(id, who.client)).body).toEqual({ status: 'RESUME_REFUSED' })
     expect((await who.client.post(`/open-interviews/${id}/resume`, await uploaded(who.client, pdf('Asha Rao, engineer. Skills: SQL, Python')))).status).toBe(200)
     expect((await prepare(id, who.client)).body).toEqual({ status: 'READY' })
-    expect((await view()).open).toMatchObject({ paid: true, skills: ['SQL', 'Python'] })
+    expect(await view()).toMatchObject({ payment: { paid: true } })
+    expect((await view()).open).toMatchObject({ skills: ['SQL', 'Python'] })
     expect(result(await who.client.post(`/open-interviews/${id}/resume`, await uploaded(who.client)))).toEqual([409, 'RESUME_IN_USE'])
   })
   it('a failure of ours is not blamed on the resume', async () => {

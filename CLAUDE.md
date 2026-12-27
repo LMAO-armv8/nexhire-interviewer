@@ -18,7 +18,7 @@ Most candidates speak imperfect English with some Telugu.
 ## Status
 
 Done in our app, tested against a real local Supabase Auth and PostgreSQL:
-101 unit, 220 database, API and call, 32 browser tests. Not yet run on a hosted Supabase project.
+106 unit, 299 database, API and call, 45 browser tests. Not yet run on a hosted Supabase project.
 
 Consent and recording are done in our app (`apps/api/src/interviews`, `apps/web/src/lib/recording`),
 tested in real Chrome against a local storage server. Rules and reasons:
@@ -27,8 +27,9 @@ browser keeps a copy until the server has checked the whole file (`openspec/chan
 hand in Safari, and a lawyer's review of the consent text and of the copy on the candidate's computer (2 days at most).
 
 Jobs, applications and ranking are done in our app (`apps/api/src/jobs`, `apps/api/src/applications`).
-A recruiter creates a job and sends its link, the candidate applies with a resume and can
-start the interview at once, without an approval (`openspec/changes/interview-without-approval`). Rules and reasons: `openspec/changes/jobs-applications-ranking`. Not yet done:
+A recruiter creates a job and sends its link, the candidate applies with a resume and then chooses: pay 299 rupees and take the AI
+interview at once, or wait for free until the hiring team interviews them (`openspec/changes/paid-job-interviews`, built 2026-12-27, not yet live).
+Not paid means waiting; there is no stored choice. Earlier applicants stay free. Nobody approves an interview (`openspec/changes/interview-without-approval`). Rules and reasons: `openspec/changes/jobs-applications-ranking`. Not yet done:
 a virus scan of resumes, a lawyer's review of the resume notice.
 
 Both staff roles have a workspace with a sidebar (`apps/web/src/components/workspace`, `recruiter`, `platform`): recruiters get
@@ -68,13 +69,14 @@ The call has a page of its own, `/candidate/interviews/:id/call` (`apps/web/src/
 interviewer and candidate side by side, the last words of the interviewer in large letters below. Before the start the candidate
 has to pass a check of camera, microphone and sound (`device-check.tsx`). Chrome ends a microphone that sends no data after 15 seconds,
 which happened with a Bluetooth device on 2026-12-26, so the check refuses it. Both introduce
-themselves first, which is not scored. The candidate can ask back, the interviewer never helps. The greeting and the goodbye
+themselves first, which is not scored. An answer ends after 3 seconds of silence, or 8 when the sentence sounds unfinished; who
+goes on before the next question was asked in full gets the open question back (after half answers in real calls of 2026-12-27). The candidate can ask back, the interviewer never helps. The greeting and the goodbye
 are fixed texts, not written by the model. Rules and reasons: `openspec/changes/interview-room`. Live since 2026-12-26, not yet tried
 with the real Groq model. In the first full real interview on 2026-12-25 the interviewer left after 7 of 10 answers. The likely cause
 is Groq's limit of 8,000 tokens a minute. The free plan also allows only 100 requests a day each for the live model and the voice,
 about 3 interviews. The owner has to move Groq to the paid plan before real candidates.
 
-Done in `engine/` (328 agent tests pass, no real Groq or Soniox account used yet):
+Done in `engine/` (350 agent tests pass, no real Groq or Soniox account used yet):
 - Groq voice (Orpheus) in `apps/agent/src/deepinterview_agent/groq_tts.py`. Groq rejects more than
   200 characters per request, so long text is split.
 - Soniox speech to text with language hints. `livekit-plugins-soniox` and `-groq` are held below
@@ -99,7 +101,7 @@ Done in `engine/` (328 agent tests pass, no real Groq or Soniox account used yet
 | Live call and agent | LiveKit Cloud, free plan first |
 | Web and APIs | Google Cloud Run, asia-south1, must scale to zero |
 | Database and login | Supabase |
-| Applications | Link per job, no public list. The interview starts without an approval. A recruiter sets the status by hand (New, Shortlisted, Rejected, Hired) |
+| Applications | Link per job, no public list. Applying is free. The AI interview costs 299 rupees and needs no approval, or the candidate waits for a manual one. A recruiter sets the status by hand (New, Shortlisted, Rejected, Hired) |
 | Interviews without a job | 299 rupees, Razorpay, one payment is one interview, refunds by hand |
 | Resumes | PDF or DOCX, 5 MB, kept until the job is deleted or the candidate withdraws |
 | Recordings | Voice and camera, required, deleted after 90 days. Candidate's browser records, uploads to Google Cloud Storage |

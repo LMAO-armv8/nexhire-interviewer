@@ -18,10 +18,10 @@ async function loadRazorpay(): Promise<NonNullable<Window['Razorpay']>> {
 }
 
 /** Opens the payment window. Null when the candidate closes it. The API must check the answer. */
-export async function payWith({ keyId, orderId, amount, currency, prefill }: Extract<Checkout, { paid: false }>): Promise<{ paymentId: string; signature: string } | null> {
+export async function payWith({ keyId, orderId, amount, currency, prefill }: Extract<Checkout, { paid: false }>, description: string): Promise<{ paymentId: string; signature: string } | null> {
   const Razorpay = await loadRazorpay()
   return new Promise((done) => new Razorpay({
-    key: keyId, order_id: orderId, amount, currency, name: BRAND, description: 'Test interview', prefill,
+    key: keyId, order_id: orderId, amount, currency, name: BRAND, description, prefill,
     handler: (a) => done({ paymentId: a.razorpay_payment_id, signature: a.razorpay_signature }),
     modal: { ondismiss: () => done(null) },
   }).open())

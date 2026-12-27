@@ -10,8 +10,9 @@ import type { OpenedRecording, Recording } from '../domain/recording.js'
 interface InterviewRow {
   id: string; status: InterviewStatus; organization_name: string | null; text_version: string | null; given_at: Date | null
   withdrawn_at: Date | null; files_deleted_at: Date | null; uploads_until: Date | null; completed_at: Date | null
+  payment_required: boolean; paid_at: Date | null; refunded_at: Date | null
   /** Empty for an interview with a job. */
-  resume_name: string | null; paid_at: Date | null; refunded_at: Date | null
+  resume_name: string | null
   skills: string[] | null; scored: boolean | null; no_answers: boolean | null; can_score: boolean | null
 }
 interface OrderRow {
@@ -33,7 +34,7 @@ const toRecording = (r: RecordingRow): Recording => ({
 })
 
 const openState = (r: InterviewRow): InterviewRecord['open'] => r.resume_name === null ? null : {
-  resumeName: r.resume_name, paid: r.paid_at !== null, refunded: r.refunded_at !== null, skills: r.skills ?? [],
+  resumeName: r.resume_name, skills: r.skills ?? [],
   scoring: r.scored ? 'SCORED' : r.no_answers ? 'NO_ANSWERS' : r.can_score ? 'FAILED' : 'WAITING',
 }
 
@@ -43,17 +44,17 @@ export class PostgresInterviewRepository implements InterviewRepository {
   async find(actor: Actor, interviewId: string): Promise<InterviewRecord | null> {
     const [row] = await this.db.asUser(actor, (query) => query<InterviewRow>(
       `select i.id, i.status, o.name as organization_name, c.text_version, c.given_at, i.withdrawn_at, i.files_deleted_at, i.uploads_until, i.completed_at,
-         w.resume_name, p.paid_at, p.refunded_at, e.skills, e.scored, e.no_answers, e.can_score
+         w.resume_name, i.payment_required, p.paid_at, p.refunded_at, e.skills, e.scored, e.no_answers, e.can_score
        from public.interviews i
        left join public.organizations o on o.id = i.organization_id
        left join public.open_interviews w on w.id = i.open_interview_id
-       left join public.interview_payments p on p.interview_id = w.id
+       left join public.interview_payments p on p.interview_id = i.id
        left join lateral authz.own_open_interview(w.id) e on true
        left join public.interview_consents c on c.interview_id = i.id
        where i.id = $1`, [interviewId]))
     if (!row) return null
     return {
-      id: row.id, status: row.status, organizationName: row.organization_name, open: openState(row),
+      id: row.id, status: row.status, payment: row.payment_required ? { paid: row.paid_at !== null, refunded: row.refunded_at !== null } : null, organizationName: row.organization_name, open: openState(row),
       consent: row.text_version !== null && row.given_at !== null ? { version: row.text_version, givenAt: row.given_at } : null,
       completedAt: row.completed_at, withdrawnAt: row.withdrawn_at, filesDeletedAt: row.files_deleted_at, uploadsUntil: row.uploads_until,
     }

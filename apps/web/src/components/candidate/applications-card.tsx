@@ -10,12 +10,14 @@ import { api } from '@/lib/api'
 import { useLoad } from '@/lib/use-load'
 import { formatDate } from '@/lib/utils'
 
-/** The interview that the candidate can take now. */
+const unpaid = (interview: OwnApplication['interview']) => interview?.payment?.paid === false
+
+/** The interview that the candidate can take or pay now. Who has paid keeps it, whatever the recruiter decides. */
 export const openInterviewOf = ({ withdrawn, status, interview }: OwnApplication) =>
-  !withdrawn && status !== 'REJECTED' && (interview?.status === 'PENDING' || interview?.status === 'IN_PROGRESS') ? interview : null
+  !withdrawn && (status !== 'REJECTED' || interview?.payment?.paid) && (interview?.status === 'PENDING' || interview?.status === 'IN_PROGRESS') ? interview : null
 
 export function InterviewButton({ interview }: { interview: NonNullable<OwnApplication['interview']> }) {
-  return <Button asChild size="sm"><Link href={`/candidate/interviews/${interview.id}`}>{interview.status === 'PENDING' ? 'Go to the interview' : 'Continue the interview'}</Link></Button>
+  return <Button asChild size="sm"><Link href={`/candidate/interviews/${interview.id}`}>{unpaid(interview) ? 'Take the AI interview now' : interview.status === 'PENDING' ? 'Go to the interview' : 'Continue the interview'}</Link></Button>
 }
 
 function stateOf(application: OwnApplication): string {
@@ -31,10 +33,12 @@ function stateOf(application: OwnApplication): string {
 function interviewStateOf(interview: OwnApplication['interview']): string {
   switch (interview?.status) {
     case undefined: return 'The hiring team is reading your application.'
-    case 'PENDING': return 'Your interview is ready. You can start it now.'
+    case 'PENDING': return unpaid(interview)
+      ? 'The hiring team will contact you if they invite you to a manual interview. If you do not want to wait, take the AI interview now.'
+      : 'Your interview is ready. You can start it now.'
     case 'IN_PROGRESS': return 'Your interview is not finished.'
     case 'COMPLETED': return 'Your interview is finished. The hiring team will contact you.'
-    case 'WITHDRAWN': return 'You withdrew your consent, so the interview is closed.'
+    case 'WITHDRAWN': return interview.payment?.refunded ? 'You got your money back, so the AI interview is closed. Your application stays.' : 'You withdrew your consent, so the interview is closed.'
   }
 }
 
@@ -60,7 +64,7 @@ export function ApplicationsCard({ onAuthError }: { onAuthError: (e: unknown) =>
                     {!a.withdrawn && (
                       <ConfirmButton
                         label="Withdraw" ariaLabel={`Withdraw application for ${a.jobTitle}`} title="Withdraw your application?" confirm="Withdraw and delete"
-                        description="We delete your resume and any interview recording, and the hiring team can no longer open your application. You cannot undo this or apply for this job again."
+                        description={`We delete your resume and any interview recording, and the hiring team can no longer open your application. You cannot undo this or apply for this job again.${a.interview?.payment?.paid ? ' You do not get your money back.' : ''}`}
                         onConfirm={async () => setData(await api<OwnApplication[]>('POST', `/applications/${a.id}/withdrawal`))}
                       />
                     )}

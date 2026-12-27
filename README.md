@@ -1,8 +1,8 @@
 # AI interview platform
 
 One repository for the hiring app and the interview engine. Login, roles, jobs,
-applications, ranking, consent, recording, the live interview and its scores are built, and paid
-interviews without a job, which are switched off until `OPEN_INTERVIEWS=on`.
+applications, ranking, consent, recording, the live interview and its scores are built, and paying for
+interviews with and without a job, which is switched off until `OPEN_INTERVIEWS=on`.
 
     apps/api            NestJS API. The only part that holds Supabase keys.
     apps/web            Next.js, Tailwind and shadcn-style components.
@@ -157,9 +157,12 @@ in a call makes the candidate wait or stops the interviewer. The paid plan has n
 Before the first real candidate, take one interview by hand with the real accounts, listen to the
 recording and compare the scores with your own judgment. The tests replace Groq and Soniox.
 
-## Set up paid interviews without a job
+## Set up paid interviews
 
-Rules and reasons: `openspec/changes/paid-open-interviews`. Without these settings everything else runs.
+For interviews without a job, and for applicants who want the AI interview at once instead of waiting for
+a manual one. Rules and reasons: `openspec/changes/paid-open-interviews` and
+`openspec/changes/paid-job-interviews`. Without these settings everything else runs, and applicants
+can only wait.
 
 1. Open a Razorpay account. Start in test mode, where no real money moves.
 2. For the API, set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`.

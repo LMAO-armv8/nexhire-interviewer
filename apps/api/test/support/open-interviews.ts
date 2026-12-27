@@ -34,6 +34,13 @@ export async function ordered(client: Client, file?: Buffer): Promise<{ id: stri
   const { body } = await client.post(`/open-interviews/${id}/checkout`)
   return { id, orderId: body.orderId }
 }
+/** Pays for an interview that was agreed to, with or without a job. */
+export async function pay(client: Client, id: string): Promise<string> {
+  const { paymentId, signature } = await payAtRazorpay((await client.post(`/open-interviews/${id}/checkout`)).body.orderId)
+  const { status } = await client.post(`/open-interviews/${id}/payment`, { paymentId, signature })
+  if (status !== 204) throw new Error(`payment: ${status}`)
+  return paymentId
+}
 export async function paidOpen(client: Client, file?: Buffer): Promise<{ id: string; paymentId: string }> {
   const { id, orderId } = await ordered(client, file)
   const { paymentId, signature } = await payAtRazorpay(orderId)

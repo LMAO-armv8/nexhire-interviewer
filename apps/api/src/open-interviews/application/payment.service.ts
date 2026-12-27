@@ -1,4 +1,4 @@
-import { type Checkout, OPEN_INTERVIEW_PRICE } from '@app/contracts'
+import { type Checkout, INTERVIEW_PRICE } from '@app/contracts'
 import type { Actor, Report } from '../../common/actor.js'
 import type { InterviewService } from '../../interviews/application/interview.service.js'
 import { OpenInterviewError } from '../domain/errors.js'
@@ -17,7 +17,7 @@ export class PaymentService {
     const { paid, order, payer } = await this.open.payment(actor, id)
     if (paid || (order && (await this.findPayment(order.id)))) return { paid: true }
     if (!this.available) throw new OpenInterviewError('NOT_AVAILABLE')
-    const { amount, currency } = order ?? OPEN_INTERVIEW_PRICE
+    const { amount, currency } = order ?? INTERVIEW_PRICE
     return {
       paid: false, keyId: this.gateway.keyId, orderId: order?.id ?? (await this.newOrder(id)), amount, currency,
       prefill: { name: payer.name, email: payer.email, contact: payer.phone ?? '' },
@@ -52,8 +52,8 @@ export class PaymentService {
 
   private async newOrder(interviewId: string): Promise<string> {
     try {
-      const id = await this.gateway.createOrder({ interviewId, ...OPEN_INTERVIEW_PRICE })
-      return await this.open.saveOrder(interviewId, { id, ...OPEN_INTERVIEW_PRICE })
+      const id = await this.gateway.createOrder({ interviewId, ...INTERVIEW_PRICE })
+      return await this.open.saveOrder(interviewId, { id, ...INTERVIEW_PRICE })
     } catch (error) {
       this.report(`Could not create the order for interview ${interviewId}`, error)
       throw new OpenInterviewError('PAYMENT_UNAVAILABLE')

@@ -34,7 +34,7 @@ export class InterviewService {
     const i = await this.load(actor, id)
     const open = i.status === 'PENDING' || i.status === 'IN_PROGRESS'
     return {
-      id: i.id, status: i.status, organizationName: i.organizationName, open: i.open,
+      id: i.id, status: i.status, payment: i.payment, organizationName: i.organizationName, open: i.open,
       consent: i.consent && { version: i.consent.version, givenAt: i.consent.givenAt.toISOString() },
       consentText: open && !i.consent ? consentFor(i) : null,
       withdrawnAt: i.withdrawnAt?.toISOString() ?? null,

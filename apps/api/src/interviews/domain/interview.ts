@@ -1,4 +1,4 @@
-import type { InterviewStatus, OpenInterviewState } from '@app/contracts'
+import type { InterviewStatus, OpenInterviewState, PaymentState } from '@app/contracts'
 
 /** What the engine needs to prepare the questions. */
 export interface InterviewOrder {
@@ -14,6 +14,7 @@ export interface InterviewOrder {
 export interface InterviewRecord {
   id: string
   status: InterviewStatus
+  payment: PaymentState | null
   /** Null for an interview without a job. */
   organizationName: string | null
   open: OpenInterviewState | null

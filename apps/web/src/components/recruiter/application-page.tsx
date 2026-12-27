@@ -35,10 +35,11 @@ export function RecruiterApplication({ id }: { id: string }) {
         <div className="grid min-w-0 gap-6 xl:col-span-2">
           {data.result && <Result result={data.result} />}
           {data.canScore && <ScoreNow id={data.id} onChange={setData} />}
+          {data.progress === 'NOT_PAID' && <Alert>The candidate has not paid for the AI interview and waits for a manual one. Read the resume and contact them by email{data.candidate.phone ? ' or phone' : ''}. If they pay later, the score and the recording appear here.</Alert>}
           {data.progress === 'NOT_STARTED' && <Alert>The candidate has not started the interview yet. The score and the recording appear here afterwards.</Alert>}
           {data.progress === 'NO_ANSWERS' && <Alert>The candidate has not answered any question, so there is no score.</Alert>}
           {data.progress === 'CONSENT_WITHDRAWN' ? <Alert>The candidate withdrew consent, so the recording was deleted and cannot be opened.</Alert>
-            : data.interviewId && data.progress !== 'NOT_STARTED' && <RecordingPlayer interviewId={data.interviewId} onAuthError={onAuthError} />}
+            : data.interviewId && data.progress !== 'NOT_STARTED' && data.progress !== 'NOT_PAID' && <RecordingPlayer interviewId={data.interviewId} onAuthError={onAuthError} />}
         </div>
       </div>
     </>

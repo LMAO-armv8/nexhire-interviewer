@@ -4,7 +4,7 @@ import { admin, mailsTo, newCandidate } from '../../api/test/support/helpers.js'
 import { answerCount, startEngine } from '../../api/test/support/engine.js'
 import { newOrganization, newRecruiter, pdf, scoreInterview, setUpStaff } from '../../api/test/support/interviews.js'
 import { deliver, ordered, paidOpen, payAtRazorpay } from '../../api/test/support/open-interviews.js'
-import { accessible, introduce, pageFor, shot, speak, startCall, steadyCamera } from './support.js'
+import { accessible, checkoutWith, introduce, pageFor, shot, speak, startCall, steadyCamera, type Window3 } from './support.js'
 
 type Signed = Awaited<ReturnType<typeof newRecruiter>>
 let recA: Signed, recB: Signed
@@ -20,20 +20,6 @@ test.afterAll(() => engine.stop())
 const resume = (text: string) => ({ name: 'Asha Rao.pdf', mimeType: 'application/pdf', buffer: pdf(text) })
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
 const idOf = (page: Page) => page.url().split('/')[5]!
-
-type Window3 = Window & { payNow: (order: string) => Promise<object>; opened: object[] }
-/** Replaces the script of Razorpay. `payment` says what the person does in its window; null closes it. */
-async function checkoutWith(page: Page, payment: (orderId: string) => Promise<{ paymentId: string; signature: string } | null>) {
-  await page.exposeFunction('payNow', async (orderId: string) => {
-    const paid = await payment(orderId)
-    return paid && { razorpay_payment_id: paid.paymentId, razorpay_order_id: orderId, razorpay_signature: paid.signature }
-  })
-  await page.route('https://checkout.razorpay.com/v1/checkout.js', (route) => route.fulfill({
-    contentType: 'text/javascript',
-    body: `window.opened = []; window.Razorpay = class { constructor(o) { this.o = o; const { handler, modal, ...rest } = o; window.opened.push(rest) }
-      open() { window.payNow(this.o.order_id).then((a) => a ? this.o.handler(a) : this.o.modal.ondismiss()) } }`,
-  }))
-}
 
 test('the whole path: resume, consent, payment, interview, score, Talent', async ({ browser }) => {
   test.setTimeout(330_000)

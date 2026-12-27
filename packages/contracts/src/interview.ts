@@ -3,9 +3,14 @@ import type { ConsentText } from './consent.js'
 export const INTERVIEW_STATUSES = ['PENDING', 'IN_PROGRESS', 'COMPLETED', 'WITHDRAWN'] as const
 export type InterviewStatus = (typeof INTERVIEW_STATUSES)[number]
 
+/** Null instead of this for an interview that costs nothing. */
+export interface PaymentState { paid: boolean; refunded: boolean }
+
 export interface Interview {
   id: string
   status: InterviewStatus
+  /** Applicants from before the price pay nothing. */
+  payment: PaymentState | null
   /** Null for an interview without a job. */
   organizationName: string | null
   /** Only for an interview without a job. */
@@ -20,8 +25,6 @@ export interface Interview {
 
 export interface OpenInterviewState {
   resumeName: string
-  paid: boolean
-  refunded: boolean
   /** What the questions test, once they are prepared. */
   skills: string[]
   /** Recruiters see the interview when it is SCORED. FAILED: the candidate can have it scored again. */

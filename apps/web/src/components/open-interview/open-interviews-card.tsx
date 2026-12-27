@@ -1,5 +1,5 @@
 'use client'
-import { inRupees, OPEN_INTERVIEW_PRICE, type OwnOpenInterview, type OwnOpenInterviews } from '@app/contracts'
+import { inRupees, INTERVIEW_PRICE, type OwnOpenInterview, type OwnOpenInterviews } from '@app/contracts'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ResumeForm } from '@/components/resume-form'
@@ -50,7 +50,7 @@ export function OpenInterviewsCard({ onAuthError }: { onAuthError: (e: unknown) 
         {data?.available && !data.interviews.some(isOpen) && (
           <ResumeForm submit="Start with this resume" onFile={start}>
             <p>Take an AI interview about the skills in your resume. When it is finished and scored, recruiters of all organizations here can see it and contact you. Nobody promises you a job.</p>
-            <p>It costs {inRupees(OPEN_INTERVIEW_PRICE.amount)}. You read the conditions and agree before you pay. Until then only you can open your resume here.</p>
+            <p>It costs {inRupees(INTERVIEW_PRICE.amount)}. You read the conditions and agree before you pay. Until then only you can open your resume here.</p>
           </ResumeForm>
         )}
       </CardContent>

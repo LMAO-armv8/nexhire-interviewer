@@ -4,7 +4,8 @@ import { assessment, unfinished } from '../../api/test/support/assessment.js'
 import { admin, mailsTo, newCandidate, PASSWORD, refuseMail, uniqueEmail } from '../../api/test/support/helpers.js'
 import { answerCount, startEngine } from '../../api/test/support/engine.js'
 import { addApplicants, applyWith, JOB, newOrganization, newRecruiter, pdf, setUpStaff } from '../../api/test/support/interviews.js'
-import { accessible, introduce, mailLink, pageFor, passCheck, register, shot, signIn, speak, startCall, steadyCamera, WEB } from './support.js'
+import { payAtRazorpay } from '../../api/test/support/open-interviews.js'
+import { accessible, checkoutWith, introduce, mailLink, pageFor, passCheck, register, shot, signIn, speak, startCall, steadyCamera, WEB } from './support.js'
 
 let recruiter: Awaited<ReturnType<typeof newRecruiter>>
 let organization: string
@@ -85,14 +86,18 @@ test('the whole path: job, application, interview, score, ranking', async ({ bro
   await send.click()
   // The interview opens by itself. Whoever leaves finds it again on the job page and the dashboard.
   await expect(mail).toHaveURL(/\/candidate\/interviews\/[\w-]+$/)
-  await expect(mail.getByRole('button', { name: 'I agree, continue' })).toBeVisible()
+  await expect(mail.getByRole('link', { name: 'Wait for a manual interview' })).toBeVisible()
+  await expect(mail.getByText('299 rupees')).toBeVisible()
+  await expect(mail.getByRole('button', { name: 'I agree, continue' })).toHaveCount(0)
+  await accessible(mail)
+  await shot(mail, 'job-choice')
   await mail.goto(link)
   await expect(mail.getByText('You applied for this job.')).toBeVisible()
-  await expect(mail.getByRole('link', { name: 'Go to the interview' })).toBeVisible()
+  await expect(mail.getByRole('link', { name: 'Take the AI interview now' })).toBeVisible()
   await accessible(mail)
   await shot(mail, 'job-applied')
   await mail.getByRole('link', { name: 'Follow it on your dashboard' }).click()
-  await expect(mail.getByText('Your interview is ready. You can start it now.')).toBeVisible()
+  await expect(mail.getByText(/The hiring team will contact you if they invite you to a manual interview/)).toBeVisible()
   await accessible(mail)
 
   // The recruiter sees the applicant and the resume, and has nothing to approve.
@@ -107,14 +112,24 @@ test('the whole path: job, application, interview, score, ranking', async ({ bro
   await expect(staff.getByRole('button', { name: 'Open recording' })).toHaveCount(0)
   await accessible(staff)
   await shot(staff, 'application-new')
-  await expect(staff.getByText('Interview: not started. Evaluation: pending.')).toBeVisible()
+  await expect(staff.getByText('Interview: waits for manual interview. Evaluation: none.')).toBeVisible()
   await expect(staff.getByRole('button', { name: 'Approve interview' })).toHaveCount(0)
   expect(await mailsTo(email, 'Your interview')).toEqual([])
 
   // The candidate takes the interview.
-  await mail.getByRole('link', { name: 'Go to the interview' }).click()
+  await mail.getByRole('link', { name: 'Take the AI interview now' }).click()
+  await mail.getByRole('button', { name: 'Take the AI interview' }).click()
   await mail.getByRole('checkbox').check()
   await mail.getByRole('button', { name: 'I agree, continue' }).click()
+  await expect(mail.getByRole('heading', { name: 'Pay for your AI interview' })).toBeVisible()
+  await expect(mail.getByText('You do not have to pay.')).toBeVisible()
+  await accessible(mail)
+  await shot(mail, 'job-payment')
+  await checkoutWith(mail, (orderId) => payAtRazorpay(orderId))
+  await mail.getByRole('button', { name: 'Pay 299 rupees' }).click()
+  await expect(mail).toHaveURL(/\/candidate\/interviews\/[\w-]+$/)
+  await staff.reload()
+  await expect(staff.getByText('Interview: not started. Evaluation: pending.')).toBeVisible()
   await startCall(mail)
   await expect(mail.getByText('Your interviewer is here.')).toBeVisible({ timeout: 90_000 })
   const { rows: [{ id }] } = await admin.query('select i.id from public.interviews i join public.candidates c on c.id = i.candidate_id join public.users u on u.id = c.user_id where u.email = $1', [email])
@@ -261,14 +276,15 @@ test('the candidate sees each status as soon as it is set, without an email', as
   const id = (await applyWith(candidate.client, await newJob('Status job'), pdf())).body.id
   const staff = await pageFor(browser, recruiter.client, `/admin/applications/${id}`)
   const page = await pageFor(browser, candidate.client, '/candidate/dashboard')
-  const interview = page.getByRole('link', { name: 'Go to the interview' })
-  await expect(page.getByText('Your interview is ready. You can start it now.', { exact: true })).toBeVisible()
+  const interview = page.getByRole('link', { name: 'Take the AI interview now' })
+  const waiting = 'The hiring team will contact you if they invite you to a manual interview. If you do not want to wait, take the AI interview now.'
+  await expect(page.getByText(waiting, { exact: true })).toBeVisible()
   await expect(staff.getByText('The candidate sees a change at once.')).toBeVisible()
   for (const [status, text, open] of [
     ['Rejected', 'The hiring team has decided not to go on with your application.', false],
-    ['Shortlisted', 'You are shortlisted. Your interview is ready. You can start it now.', true],
+    ['Shortlisted', `You are shortlisted. ${waiting}`, true],
     ['Hired', 'Good news. The hiring team would like to hire you and will contact you.', true],
-    ['New', 'Your interview is ready. You can start it now.', true],
+    ['New', waiting, true],
   ] as const) {
     await staff.getByRole('button', { name: status, exact: true }).click()
     await expect(staff.getByRole('dialog').getByText('even if you send no email')).toBeVisible()

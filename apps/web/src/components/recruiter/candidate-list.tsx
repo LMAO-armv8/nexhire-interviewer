@@ -86,7 +86,7 @@ export const Person = ({ name, email, href }: { name: string; email: string; hre
 function valueOf(field: Field, c: CandidateEntry): ReactNode {
   switch (field) {
     case 'job': return <TextLink href={`/admin/jobs/${c.job.id}`}>{c.job.title}</TextLink>
-    case 'interview': return <Badge tone={c.progress === 'NOT_FINISHED' ? 'warning' : c.progress === 'NOT_STARTED' ? 'plain' : c.progress === 'IN_PROGRESS' ? 'info' : c.progress === 'CONSENT_WITHDRAWN' ? 'bad' : 'good'}>{PROGRESS[c.progress].interview}</Badge>
+    case 'interview': return <Badge tone={c.progress === 'NOT_FINISHED' ? 'warning' : c.progress === 'NOT_STARTED' || c.progress === 'NOT_PAID' ? 'plain' : c.progress === 'IN_PROGRESS' ? 'info' : c.progress === 'CONSENT_WITHDRAWN' ? 'bad' : 'good'}>{PROGRESS[c.progress].interview}</Badge>
     case 'evaluation': return PROGRESS[c.progress].evaluation
     case 'score': return c.score === null ? <None>No score</None> : <Score value={c.score} partial={c.progress === 'NOT_FINISHED'} />
     case 'level': return c.levelReached ? LEVEL[c.levelReached] : <None />

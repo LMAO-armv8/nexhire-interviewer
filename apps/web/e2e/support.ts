@@ -114,3 +114,17 @@ export async function pageFor(browser: Browser, client: Client, path: string, se
   await page.goto(path)
   return page
 }
+
+export type Window3 = Window & { payNow: (order: string) => Promise<object>; opened: object[] }
+/** Replaces the script of Razorpay. `payment` says what the person does in its window; null closes it. */
+export async function checkoutWith(page: Page, payment: (orderId: string) => Promise<{ paymentId: string; signature: string } | null>) {
+  await page.exposeFunction('payNow', async (orderId: string) => {
+    const paid = await payment(orderId)
+    return paid && { razorpay_payment_id: paid.paymentId, razorpay_order_id: orderId, razorpay_signature: paid.signature }
+  })
+  await page.route('https://checkout.razorpay.com/v1/checkout.js', (route) => route.fulfill({
+    contentType: 'text/javascript',
+    body: `window.opened = []; window.Razorpay = class { constructor(o) { this.o = o; const { handler, modal, ...rest } = o; window.opened.push(rest) }
+      open() { window.payNow(this.o.order_id).then((a) => a ? this.o.handler(a) : this.o.modal.ondismiss()) } }`,
+  }))
+}

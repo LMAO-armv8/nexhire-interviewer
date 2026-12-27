@@ -8,7 +8,7 @@ const PAGE_SIZE = 25
 
 interface EntryRow {
   id: string; full_name: string; email: string; job_id: string; title: string; resume_name: string; stage: Stage; status: ApplicationStatus
-  interview_status: InterviewStatus | null; no_answers: boolean | null; score: number | null; level_reached: Level | null; finished: boolean | null
+  interview_status: InterviewStatus | null; unpaid: boolean | null; no_answers: boolean | null; score: number | null; level_reached: Level | null; finished: boolean | null
   created_at: Date; completed_at: Date | null
 }
 
@@ -20,7 +20,8 @@ const FROM = `from public.applications a
   join public.candidates c on c.id = a.candidate_id
   join public.users u on u.id = c.user_id
   left join public.interviews i on i.application_id = a.id
-  left join public.interview_results r on r.interview_id = i.id`
+  left join public.interview_results r on r.interview_id = i.id
+  left join public.interview_payments m on m.interview_id = i.id`
 /** Fixed text, never from a request. */
 const ORDER: Record<CandidateSort, string> = {
   newest: 'created_at desc, id', oldest: 'created_at, id', name: 'lower(full_name), created_at, id',
@@ -33,7 +34,7 @@ export class PostgresCandidateRepository implements CandidateRepository {
 
   async search(actor: Actor, { search, jobId, stage, interview, scored, sort, page }: CandidateFilter): Promise<CandidatePage> {
     const found = `with found as (
-      select a.id, u.full_name, u.email, a.job_id, j.title, a.resume_name, ${STAGE} as stage, a.status, i.id as interview_id, i.status as interview_status,
+      select a.id, u.full_name, u.email, a.job_id, j.title, a.resume_name, ${STAGE} as stage, a.status, i.id as interview_id, i.status as interview_status, i.payment_required and m.paid_at is null as unpaid,
         r.score, r.level_reached, r.finished, a.created_at, i.completed_at
       ${FROM}
       where ($1 = '' or position(lower($1) in lower(u.full_name)) > 0 or position(lower($1) in u.email) > 0)
@@ -62,7 +63,7 @@ export class PostgresCandidateRepository implements CandidateRepository {
         stages, interviews, total, page, pageSize: PAGE_SIZE,
         entries: rows.map((r) => ({
           id: r.id, fullName: r.full_name, email: r.email, job: { id: r.job_id, title: r.title }, resumeName: r.resume_name, stage: r.stage, status: r.status,
-          progress: progressOf(r.interview_status, r.finished === null ? null : { finished: r.finished }, r.no_answers ?? false),
+          progress: progressOf(r.interview_status, r.finished === null ? null : { finished: r.finished }, r.no_answers ?? false, r.unpaid ?? false),
           score: r.score, levelReached: r.level_reached, appliedAt: r.created_at.toISOString(), completedAt: r.completed_at?.toISOString() ?? null,
         })),
       }

@@ -1,4 +1,4 @@
-import type { ApplicantPage, ApplicationDetails, ApplicationStatus, CandidatePage, CandidateSort, EmailText, InterviewStatus, RecruiterOverview, ResumeKind, Stage, StatusEmailNames, UploadLink } from '@app/contracts'
+import type { ApplicantPage, ApplicationDetails, ApplicationStatus, CandidatePage, CandidateSort, EmailText, InterviewStatus, OwnApplication, RecruiterOverview, ResumeKind, Stage, StatusEmailNames, UploadLink } from '@app/contracts'
 import type { Actor } from '../../common/actor.js'
 import type { UploadedFile } from '../domain/resume.js'
 
@@ -11,7 +11,7 @@ export interface OwnApplicationRecord {
   status: ApplicationStatus
   withdrawnAt: Date | null
   filesDeletedAt: Date | null
-  interview: { id: string; status: InterviewStatus } | null
+  interview: OwnApplication['interview']
 }
 
 export interface ApplicationRepository {

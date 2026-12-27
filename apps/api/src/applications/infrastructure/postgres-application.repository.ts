@@ -11,9 +11,10 @@ const PAGE_SIZE = 50
 interface OwnRow {
   id: string; job_id: string; job_title: string; organization_name: string; created_at: Date; status: ApplicationStatus
   withdrawn_at: Date | null; files_deleted_at: Date | null; interview_id: string | null; interview_status: InterviewStatus | null
+  payment_required: boolean | null; paid_at: Date | null; refunded_at: Date | null
 }
 /** The result columns are all empty when there is no result. */
-interface ResultRow { interview_status: InterviewStatus | null; no_answers: boolean | null; score: number | null; level_reached: Level | null; finished: boolean | null }
+interface ResultRow { interview_status: InterviewStatus | null; unpaid: boolean | null; no_answers: boolean | null; score: number | null; level_reached: Level | null; finished: boolean | null }
 interface ApplicantRow extends ResultRow { id: string; rank: string | null; full_name: string; created_at: Date; status: ApplicationStatus }
 interface DetailsRow extends ResultRow {
   id: string; job_id: string; title: string; organization_name: string; full_name: string; email: string; phone: string | null
@@ -23,7 +24,7 @@ interface DetailsRow extends ResultRow {
   points: number | null; max_points: number | null; questions: unknown; can_score: boolean | null; notes: string[] | null
 }
 
-const progress = (r: ResultRow) => progressOf(r.interview_status, r.finished === null ? null : { finished: r.finished }, r.no_answers ?? false)
+const progress = (r: ResultRow) => progressOf(r.interview_status, r.finished === null ? null : { finished: r.finished }, r.no_answers ?? false, r.unpaid ?? false)
 
 export class PostgresApplicationRepository implements ApplicationRepository {
   constructor(private readonly db: DatabaseService) {}
@@ -36,7 +37,9 @@ export class PostgresApplicationRepository implements ApplicationRepository {
     return (await this.call<OwnRow>('select * from app_private.list_own_applications($1)', [actor.id])).map((r) => ({
       id: r.id, jobId: r.job_id, jobTitle: r.job_title, organizationName: r.organization_name, createdAt: r.created_at, status: r.status,
       withdrawnAt: r.withdrawn_at, filesDeletedAt: r.files_deleted_at,
-      interview: r.interview_id !== null && r.interview_status !== null ? { id: r.interview_id, status: r.interview_status } : null,
+      interview: r.interview_id !== null && r.interview_status !== null ? {
+        id: r.interview_id, status: r.interview_status, payment: r.payment_required ? { paid: r.paid_at !== null, refunded: r.refunded_at !== null } : null,
+      } : null,
     }))
   }
 
@@ -54,13 +57,14 @@ export class PostgresApplicationRepository implements ApplicationRepository {
       const { total } = only(await query<{ total: number }>('select count(*)::integer as total from public.applications where job_id = $1', [jobId]))
       // Only finished and scored interviews have a rank. The others come last, by time.
       const rows = await query<ApplicantRow>(
-        `select a.id, u.full_name, a.created_at, a.status, i.status as interview_status, p.no_answers, r.score, r.level_reached, r.finished,
+        `select a.id, u.full_name, a.created_at, a.status, i.status as interview_status, i.payment_required and m.paid_at is null as unpaid, p.no_answers, r.score, r.level_reached, r.finished,
            case when r.finished then rank() over (partition by coalesce(r.finished, false) order by r.score desc) end as rank
          from public.applications a
          join public.candidates c on c.id = a.candidate_id
          join public.users u on u.id = c.user_id
          left join public.interviews i on i.application_id = a.id
          left join public.interview_results r on r.interview_id = i.id
+         left join public.interview_payments m on m.interview_id = i.id
          left join lateral authz.interview_processing(i.id) p on true
          where a.job_id = $1
          order by rank nulls last, a.created_at, a.id
@@ -78,7 +82,7 @@ export class PostgresApplicationRepository implements ApplicationRepository {
   async find(actor: Actor, applicationId: string): Promise<ApplicationDetails | null> {
     const [r] = await this.db.asUser(actor, (query) => query<DetailsRow>(
       `select a.id, a.job_id, j.title, o.name as organization_name, u.full_name, u.email, c.phone, c.profile_data, a.created_at, a.resume_name, a.status,
-         s.full_name as changed_by, a.status_changed_at, i.id as interview_id, i.status as interview_status,
+         s.full_name as changed_by, a.status_changed_at, i.id as interview_id, i.status as interview_status, i.payment_required and m.paid_at is null as unpaid,
          r.score, r.points, r.max_points, r.level_reached, r.finished, r.questions, p.no_answers, p.can_score, p.notes,
          (select coalesce(json_agg(json_build_object('status', e.status, 'sentAt', extract(epoch from e.sent_at) * 1000)), '[]') from public.status_emails e
             where e.application_id = a.id and e.status <> 'INTERVIEW' and e.requested_at >= a.status_changed_at) as emails
@@ -90,6 +94,7 @@ export class PostgresApplicationRepository implements ApplicationRepository {
        left join public.users s on s.id = a.status_changed_by
        left join public.interviews i on i.application_id = a.id
        left join public.interview_results r on r.interview_id = i.id
+       left join public.interview_payments m on m.interview_id = i.id
        left join lateral authz.interview_processing(i.id) p on true
        where a.id = $1`, [applicationId]))
     if (!r) return null
