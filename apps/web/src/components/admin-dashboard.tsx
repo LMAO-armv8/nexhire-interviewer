@@ -32,31 +32,40 @@ export function AdminDashboard() {
       <div>
         <h1 className="text-2xl font-semibold break-words sm:text-3xl">{account.role === 'PLATFORM_ADMIN' ? 'People and organizations' : `Welcome, ${account.fullName}`}</h1>
         <p className="mt-1 text-muted-foreground">Signed in as <span className="break-all">{account.email}</span></p>
+        {account.organizations.map((o) => <p key={o.id} className="mt-1 break-words text-muted-foreground">{o.organizationRole === 'ORG_ADMIN' ? 'Organization admin' : 'Recruiter'} at <span className="font-medium text-foreground">{o.name}</span></p>)}
       </div>
       {account.role === 'PLATFORM_ADMIN' ? <Platform selfId={account.id} onAuthError={onAuthError} /> : <RecruiterHome organizations={account.organizations} onAuthError={onAuthError} />}
     </AppShell>
   )
 }
 
+const STEPS = [
+  { title: 'Create a job', text: 'Describe the work and list the skills to test.' },
+  { title: 'Send its link', text: 'Candidates open the link, apply with a resume and talk to the AI interviewer.' },
+  { title: 'Review the results', text: 'See scores, answers and recordings. You decide who is hired.' },
+]
+
 function RecruiterHome({ organizations, onAuthError }: { organizations: AdminProfile['organizations']; onAuthError: (e: unknown) => boolean }) {
+  if (organizations.length === 0) return <Alert>Your organization is not active. Contact your platform administrator.</Alert>
   return (
     <>
-      {organizations.length > 0 && <JobList organizations={organizations} onAuthError={onAuthError} />}
-      {organizations.length > 0 && (
-        <Card>
-          <CardHeader><CardTitle>Talent</CardTitle></CardHeader>
-          <CardContent><p>Some people take a test interview without a job. <TextLink href="/admin/talent">See their results and contact them</TextLink>.</p></CardContent>
-        </Card>
-      )}
+      <JobList organizations={organizations} onAuthError={onAuthError} />
       <Card>
-        <CardHeader><CardTitle>Your organization</CardTitle></CardHeader>
+        <CardHeader><CardTitle>How it works</CardTitle></CardHeader>
         <CardContent>
-          {organizations.length === 0 ? <p className="text-muted-foreground">Your organization is not active. Contact your platform administrator.</p> : (
-            <ul className="grid gap-3">
-              {organizations.map((o) => <li key={o.id} className="flex justify-between gap-4"><span className="font-medium">{o.name}</span><span className="text-muted-foreground">{o.organizationRole === 'ORG_ADMIN' ? 'Organization admin' : 'Recruiter'}</span></li>)}
-            </ul>
-          )}
+          <ol className="grid gap-5 sm:grid-cols-3 sm:gap-6">
+            {STEPS.map((step, i) => (
+              <li key={step.title} className="flex gap-3">
+                <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-accent font-semibold text-accent-foreground">{i + 1}</span>
+                <div><p className="mt-1 font-semibold">{step.title}</p><p className="mt-1 text-muted-foreground">{step.text}</p></div>
+              </li>
+            ))}
+          </ol>
         </CardContent>
+      </Card>
+      <Card>
+        <CardHeader><CardTitle>Talent</CardTitle></CardHeader>
+        <CardContent><p>These people took a test interview on their own, without applying to a job. <TextLink href="/admin/talent">See their results and contact them</TextLink>.</p></CardContent>
       </Card>
     </>
   )
