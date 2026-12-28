@@ -1,4 +1,4 @@
-import { Activity, BarChart3, Bot, Briefcase, Building2, ClipboardCheck, CreditCard, LayoutDashboard, type LucideIcon, ScrollText, Settings, Sparkles, Star, UserCog, Users } from 'lucide-react'
+import { Activity, BarChart3, Bot, Briefcase, Building2, ClipboardCheck, CreditCard, LayoutDashboard, type LucideIcon, ScrollText, Settings, Star, UserCog, Users } from 'lucide-react'
 import type { Role } from '@app/contracts'
 
 export interface NavItem { label: string; href: string; icon: LucideIcon; /** Other addresses that belong to it. */ also?: string }
@@ -16,7 +16,6 @@ export const NAVIGATION: Record<StaffRole, NavGroup[]> = {
       { label: 'AI interviews', href: '/admin/ai-interviews', icon: Bot },
       { label: 'Interview results', href: '/admin/results', icon: ClipboardCheck },
       { label: 'Shortlisted', href: '/admin/shortlisted', icon: Star },
-      { label: 'Talent', href: '/admin/talent', icon: Sparkles },
     ] },
     { title: 'Account', items: [{ label: 'Settings', href: '/admin/settings', icon: Settings }] },
   ],

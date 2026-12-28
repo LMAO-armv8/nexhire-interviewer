@@ -14,10 +14,6 @@ const RESPONSES: Record<OpenInterviewErrorCode, [number, string]> = {
   WEBHOOK_REFUSED: [401, 'The signature is missing or wrong.'],
   CANNOT_SCORE: [409, 'This interview cannot be scored now.'],
   SCORING_FAILED: [503, 'Scoring did not work. Your answers are saved. Please try again later.'],
-  TALENT_NOT_FOUND: [404, 'Candidate not found.'],
-  STATUS_CHANGED: [409, 'The status was changed meanwhile. Please load the page again.'],
-  EMAIL_LIMIT: [429, 'You sent 60 emails in the last hour. Please try again later.'],
-  EMAIL_NOT_SENT: [503, 'The email was not sent. Please try again later.'],
 }
 
 @Catch(OpenInterviewError)

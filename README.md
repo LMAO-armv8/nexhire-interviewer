@@ -215,8 +215,8 @@ New features go in `apps/api/src/<feature>/` with four folders. Lint enforces th
 - **Consent** is stored once per interview and cannot be changed. Without it nothing is recorded.
 - **Applicants:** recruiters see a candidate's profile and resume only while that candidate has an
   application to their organization. Withdrawing ends it at once. Every opened resume is in the audit log.
-- **Interviews without a job** are the exception: recruiters of all organizations see them once they are completed and
-  scored, because the candidate agreed to a consent text that says so. Each organization sees only its own status.
+- **Interviews without a job** are only for platform admins. Recruiters get nothing of them, not even when the same person
+  applied to their organization.
 - **Platform admins** see a read-only list of all interviews with name, email, status and score, but no phone, resume,
   answers or reasons. It comes from database functions that check the role again. The table rules give them nothing.
   Every look at the list and every opened result is in the audit log.
@@ -259,16 +259,15 @@ All paths start with `/api/v1`.
 | GET, POST /candidate/open-interviews | Candidate |
 | POST /open-interviews/:id/resume, .../checkout, .../payment, .../score | Its candidate |
 | POST /payments/webhook | Razorpay, by signature |
-| GET /talent?skill=&page=, GET /talent/:id, PATCH /talent/:id/status, POST /talent/:id/status-email, .../resume/open | Recruiters of any active organization |
 | GET /interviews/:id | Its candidate, recruiters of its organization |
 | POST /interviews/:id/consent, .../withdrawal, .../prepare, .../call | Its candidate |
 | POST /interviews/:id/recording/segments, .../segments/:segment/parts/:part, .../segments/:segment/end, .../finish | Its candidate |
-| GET /interviews/:id/recording (its status) | Recruiters of its organization, or all recruiters without a job |
-| POST /interviews/:id/recording/open | Recruiters of its organization, or all recruiters without a job |
+| GET /interviews/:id/recording (its status) | Recruiters of its organization |
+| POST /interviews/:id/recording/open | Recruiters of its organization |
 
 Pages: `/jobs/:id` is the link that recruiters send to candidates. Staff start at `/admin/dashboard`; the sidebar
-of each role is in `apps/web/src/components/workspace/navigation.ts`. Details of a job, an application and a talent are at
-`/admin/jobs/:id`, `/admin/applications/:id` and `/admin/talent/:id`. Candidates use `/candidate/dashboard` and
+of each role is in `apps/web/src/components/workspace/navigation.ts`. Details of a job and an application are at
+`/admin/jobs/:id` and `/admin/applications/:id`. Candidates use `/candidate/dashboard` and
 `/candidate/interviews/:id` with the call at `/candidate/interviews/:id/call`. Interviews without a job add
 `/candidate/interviews/:id/payment`. An interview with a job is created together with the application. Results are
 stored by the database trigger `sessions_result`.

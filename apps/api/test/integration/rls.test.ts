@@ -299,31 +299,24 @@ describe('RLS: interviews without a job', () => {
     if (state.withdrawn) await admin.query('select app_private.withdraw_interview_consent($1, $2)', [people[who]!.id, id])
     return id
   }
-  const tables = [['interviews', 'id'], ['open_interviews', 'id'], ['interview_results', 'interview_id'], ['interview_recordings', 'interview_id'], ['interview_payments', 'interview_id'], ['open_interview_statuses', 'interview_id'], ['status_emails', 'interview_id']] as const
+  const tables = [['interviews', 'id'], ['open_interviews', 'id'], ['interview_results', 'interview_id'], ['interview_recordings', 'interview_id'], ['interview_payments', 'interview_id'], ['status_emails', 'interview_id']] as const
   const sees = async (name: string, id: string) => (await Promise.all(tables.map(async ([t, c]) => (await as(name, `select 1 from public.${t} where ${c} = $1`, [id])).rowCount ? [t] : []))).flat()
   const made: string[] = []
 
-  it('recruiters of all organizations see it once it is scored, each with their own status', async () => {
+  it('only its candidate sees it, also when it is paid, scored or withdrawn', async () => {
     const id = await open('bob', { paid: true, scored: true })
     made.push(id)
     await admin.query(`insert into public.interview_recordings (interview_id, segment, content_type) values ($1, 1, 'video/webm')`, [id])
-    await admin.query(`select app_private.set_open_interview_status($1, $2, $3, 'SHORTLISTED', null)`, [people.recA!.id, id, orgs.A])
-    await admin.query(`select * from app_private.take_open_status_email($1, $2, $3, 'SHORTLISTED')`, [people.recA!.id, id, orgs.A])
-    expect(await sees('recA', id)).toEqual(['interviews', 'open_interviews', 'interview_results', 'interview_recordings', 'open_interview_statuses', 'status_emails'])
-    expect(await sees('recB', id)).toEqual(['interviews', 'open_interviews', 'interview_results', 'interview_recordings'])
+    // A decision from the time when recruiters saw these interviews.
+    await admin.query(`insert into public.open_interview_statuses (interview_id, organization_id, status, changed_by) values ($1, $2, 'SHORTLISTED', $3)`, [id, orgs.A, people.recA!.id])
+    await admin.query(`insert into public.status_emails (interview_id, organization_id, status) values ($1, $2, 'SHORTLISTED')`, [id, orgs.A])
     expect(await sees('bob', id)).toEqual(['interviews', 'open_interviews', 'interview_payments'])
-    for (const name of ['alice', 'root', 'gone', 'recOff', 'recS', 'unknown']) expect(await sees(name, id)).toEqual([])
-    // The person is visible, their interview with a job is not.
-    expect((await as('recA', 'select 1 from public.users where id = $1', [people.bob!.id])).rowCount).toBe(1)
-    expect(await sees('recA', interviews.bobB!)).toEqual([])
-    expect((await as('recA', 'select 1 from public.applications where id = $1', [applications.bobB])).rowCount).toBe(0)
-  })
-  it('recruiters see nothing before that, or after a withdrawal', async () => {
-    const states = [{}, { paid: true }, { paid: true, scored: true, withdrawn: true }]
-    for (const state of states) {
-      const id = await open('alice', state)
-      for (const name of ['recA', 'recB', 'recOff', 'recS']) expect(await sees(name, id)).toEqual([])
-      if (!('withdrawn' in state)) await admin.query('select app_private.withdraw_interview_consent($1, $2)', [people.alice!.id, id])
+    for (const name of ['recA', 'recB', 'alice', 'root', 'gone', 'recOff', 'recS', 'unknown']) expect(await sees(name, id), name).toEqual([])
+    expect((await as('recA', 'select 1 from public.users where id = $1', [people.bob!.id])).rowCount).toBe(0)
+    for (const state of [{}, { paid: true }, { paid: true, scored: true, withdrawn: true }]) {
+      const other = await open('alice', state)
+      for (const name of ['recA', 'recB']) expect(await sees(name, other)).toEqual([])
+      if (!('withdrawn' in state)) await admin.query('select app_private.withdraw_interview_consent($1, $2)', [people.alice!.id, other])
     }
   })
   it('nobody can write to the new tables, or read the ids of a payment', async () => {
@@ -334,6 +327,7 @@ describe('RLS: interviews without a job', () => {
       await expect(as(name, 'update public.interview_payments set paid_at = now()')).rejects.toThrow('permission denied')
       await expect(as(name, 'select payment_id from public.interview_payments')).rejects.toThrow('permission denied')
       await expect(as(name, 'select * from app_private.payment_events')).rejects.toThrow('permission denied')
+      await expect(as(name, 'select * from public.open_interview_statuses')).rejects.toThrow('permission denied')
       await expect(as(name, `select app_private.mark_order_paid('order_${made[0]}', 'x', 29900, 'INR')`)).rejects.toThrow('permission denied')
     }
   })

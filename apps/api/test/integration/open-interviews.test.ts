@@ -4,23 +4,22 @@ import { resolve } from 'node:path'
 import { CURRENT_CONSENT, CURRENT_OPEN_CONSENT } from '@app/contracts'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { assessment, unfinished } from '../support/assessment.js'
-import { admin, Client, env, mailsTo, newCandidate, refuseMail } from '../support/helpers.js'
+import { admin, Client, env, newCandidate } from '../support/helpers.js'
 import { appliedInterview, newInterview, newOrganization, newRecruiter, otherApi, scoreInterview, setUpStaff, stored, through } from '../support/interviews.js'
 import { agreeOpen, deliver, ordered, ordersAtRazorpay, paidOpen, payAtRazorpay, paymentOf, razorpayDown, refundAtRazorpay, startOpen, uploaded } from '../support/open-interviews.js'
 
 type Signed = Awaited<ReturnType<typeof newCandidate>>
-let boss: Signed, recA: Signed, recA2: Signed, recB: Signed, orgA: string, orgB: string
+let boss: Signed, recA: Signed, recB: Signed, orgA: string, orgB: string
 const code = (r: { status: number; body: { error: { code: string } } }) => [r.status, r.body.error.code]
 const checkout = (who: Signed, id: string) => who.client.post(`/open-interviews/${id}/checkout`)
 const statusOf = async (id: string) => (await admin.query('select status from public.interviews where id = $1', [id])).rows[0].status
 const log = () => readFileSync(resolve(import.meta.dirname, '../../../../.stack/api.log'), 'utf8')
-const audit = async (action: string, id: string) => (await admin.query(`select actor_user_id, metadata from public.audit_logs where action = $1 and metadata ->> 'interviewId' = $2 order by created_at`, [action, id])).rows
 
 beforeAll(async () => {
   boss = await setUpStaff()
   orgA = await newOrganization(boss, 'Acme')
   orgB = await newOrganization(boss, 'Globex')
-  ;[recA, recA2, recB] = await Promise.all([newRecruiter(boss, orgA), newRecruiter(boss, orgA), newRecruiter(boss, orgB)])
+  ;[recA, recB] = await Promise.all([newRecruiter(boss, orgA), newRecruiter(boss, orgB)])
 })
 afterAll(() => admin.end())
 
@@ -258,126 +257,39 @@ describe('Paying', () => {
   })
 })
 
-describe('Talent', () => {
-  const list = async (by: Signed, query = '') => (await by.client.get(`/talent${query}`)).body
-  const ids = async (by: Signed, query = '') => (await list(by, query)).entries.map((e: { id: string }) => e.id)
-  const done = async (result = assessment) => {
+describe('Who sees it', () => {
+  const done = async () => {
     const who = await newCandidate()
     const { id } = await paidOpen(who.client)
-    await scoreInterview(id, result)
+    await scoreInterview(id, assessment)
     return { who, id }
   }
-  const set = (by: Signed, id: string, organizationId: string, status: string, email = false) => by.client.patch(`/talent/${id}/status`, { organizationId, status, email })
+  const inOverview = async (id: string) => (await boss.client.get(`/platform/interviews?type=OPEN&search=${id}`)).body.entries
 
-  it('shows a scored interview to recruiters of every organization, and to nobody else', async () => {
+  it('platform admins see the result, and recruiters of every organization get nothing', async () => {
     const { who, id } = await done()
-    for (const by of [recA, recB]) expect(await ids(by)).toContain(id)
-    const skills = [...new Set(assessment.questions.map((q) => q.skill))]
-    const entry = (await list(recB)).entries.find((e: { id: string }) => e.id === id)
-    expect(entry).toMatchObject({ fullName: 'Asha Rao', skills, score: assessment.score, levelReached: assessment.level_reached, finished: true, statuses: [{ organizationId: orgB, status: 'NEW' }] })
-    const details = (await recB.client.get(`/talent/${id}`)).body
-    expect(details).toMatchObject({
-      candidate: { fullName: 'Asha Rao', email: who.email }, resumeName: 'Asha Rao.pdf', result: { score: assessment.score },
-      decisions: [{ organizationId: orgB, status: 'NEW', statusChange: null, emails: [] }],
-    })
-    expect(details).not.toHaveProperty('resumeId')
-    expect((await who.client.get('/talent')).status).toBe(403)
-    expect((await boss.client.get('/talent')).status).toBe(403)
-    expect(code(await recA.client.get('/talent/none'))).toEqual([404, 'TALENT_NOT_FOUND'])
-  })
-  it('leaves out unpaid, unfinished and unscored interviews', async () => {
-    const [unpaid, paid, unscored] = await Promise.all([newCandidate(), newCandidate(), newCandidate()])
-    const { id: a } = await ordered(unpaid.client)
-    const { id: b } = await paidOpen(paid.client)
-    const { id: c } = await paidOpen(unscored.client)
-    await admin.query(`update public.interviews set status = 'COMPLETED', completed_at = now() where id = $1`, [c])
-    const seen = await ids(recA)
-    for (const id of [a, b, c]) {
-      expect(seen).not.toContain(id)
-      expect((await recA.client.get(`/talent/${id}`)).status).toBe(404)
-      expect((await recA.client.post(`/talent/${id}/resume/open`)).status).toBe(404)
-      expect((await set(recA, id, orgA, 'SHORTLISTED')).status).toBe(404)
-    }
-  })
-  it('keeps applications private to their organization', async () => {
-    const { who, id } = await done()
+    // Also not when the same person applied to their organization.
     const job = await appliedInterview(recA, who, orgA)
     await scoreInterview(job.id, unfinished)
-    const seen = await ids(recB)
-    expect(seen).toContain(id)
-    expect(seen).not.toContain(job.id)
-    expect((await recB.client.get(`/talent/${job.id}`)).status).toBe(404)
-    expect((await recB.client.get(`/applications/${job.application}`)).status).toBe(404)
-    expect((await recB.client.get(`/interviews/${job.id}/recording`)).status).toBe(404)
-    // Consent to an interview with a job gives nothing to other organizations.
-    const only = await newCandidate()
-    const { id: jobOnly } = await appliedInterview(recA, only, orgA)
-    await only.client.post(`/interviews/${jobOnly}/consent`, { version: CURRENT_CONSENT.version })
-    await scoreInterview(jobOnly, assessment)
-    expect((await recB.client.get(`/talent/${jobOnly}`)).status).toBe(404)
-  })
-  it('finds a skill, whatever its spelling, and gives pages', async () => {
-    const { id } = await done()
-    const skill = assessment.questions[0]!.skill
-    expect(await ids(recA, `?skill=${encodeURIComponent(skill.toUpperCase().slice(0, 3))}`)).toContain(id)
-    expect(await list(recA, '?skill=%25')).toMatchObject({ entries: [], total: 0 })
-    expect(await list(recA, `?skill=${encodeURIComponent(`' or true --`)}`)).toMatchObject({ entries: [], total: 0 })
-    const all = await list(recA)
-    expect(all.total).toBe(all.entries.length)
-    expect(await list(recA, '?page=2')).toMatchObject({ entries: [], total: all.total, page: 2 })
-    expect((await list(recA, '?page=x')).page).toBe(1)
-    const times = all.entries.map((e: { completedAt: string }) => e.completedAt)
-    expect(times).toEqual([...times].sort().reverse())
-  })
-  it('logs who opens the resume before giving the link', async () => {
-    const { id } = await done()
-    const { body } = await recB.client.post(`/talent/${id}/resume/open`)
-    expect(Buffer.from(await (await fetch(body.url)).arrayBuffer()).toString('latin1')).toContain('Skills: SQL')
-    expect(await audit('open_interview.resume_opened', id)).toEqual([{ actor_user_id: recB.id, metadata: { interviewId: id } }])
-  })
-  it('each organization decides for itself, and each decision can send an email', async () => {
-    const { who, id } = await done()
-    const a = await set(recA, id, orgA, 'SHORTLISTED', true)
-    expect(a.body.decisions).toEqual([{ organizationId: orgA, organizationName: expect.stringContaining('Acme'), status: 'SHORTLISTED', statusChange: { by: 'Ravi Recruiter', at: expect.any(String) }, emails: [{ status: 'SHORTLISTED', sentAt: expect.any(String) }] }])
-    const b = await set(recB, id, orgB, 'REJECTED', true)
-    expect(b.body.decisions).toMatchObject([{ organizationId: orgB, status: 'REJECTED', emails: [{ status: 'REJECTED', sentAt: expect.any(String) }] }])
-    expect(JSON.stringify(b.body)).not.toContain('SHORTLISTED')
-    expect(JSON.stringify(await list(recB))).not.toContain(orgA)
-    const about = (await mailsTo(who.email, '')).filter((m) => m.Subject.includes('test interview'))
-    // The newest is first.
-    expect(about).toMatchObject([{ Subject: expect.stringMatching(/ about your test interview$/), ReplyTo: recB.email }, { Subject: expect.stringMatching(/^Acme .* has shortlisted you/), ReplyTo: recA.email }])
-    // Not again, also not from a colleague.
-    expect((await recA2.client.post(`/talent/${id}/status-email`, { organizationId: orgA, status: 'SHORTLISTED' })).status).toBe(200)
-    expect((await mailsTo(who.email, 'Acme'))).toHaveLength(1)
-    expect(code(await recB.client.post(`/talent/${id}/status-email`, { organizationId: orgB, status: 'HIRED' }))).toEqual([409, 'STATUS_CHANGED'])
-    // Nobody decides for another organization.
-    expect(code(await set(recB, id, orgA, 'HIRED', true))).toEqual([404, 'TALENT_NOT_FOUND'])
-    expect((await audit('open_interview.status_changed', id)).map((r) => [r.actor_user_id, r.metadata.from, r.metadata.to])).toEqual([[recA.id, 'NEW', 'SHORTLISTED'], [recB.id, 'NEW', 'REJECTED']])
-    // The candidate gets no hint in the app.
-    expect(JSON.stringify([(await who.client.get('/candidate/open-interviews')).body, (await who.client.get(`/interviews/${id}`)).body])).not.toMatch(/SHORTLISTED|REJECTED|"score"/)
-  })
-  it('keeps the status when the email fails, and can send it later', async () => {
-    const { who, id } = await done()
-    await refuseMail(true)
-    try {
-      expect((await set(recA, id, orgA, 'HIRED', true)).body.decisions).toMatchObject([{ status: 'HIRED', emails: [{ status: 'HIRED', sentAt: null }] }])
-    } finally { await refuseMail(false) }
-    expect((await recA.client.post(`/talent/${id}/status-email`, { organizationId: orgA, status: 'HIRED' })).body.decisions[0].emails).toEqual([{ status: 'HIRED', sentAt: expect.any(String) }])
-    expect(await mailsTo(who.email, 'Good news')).toHaveLength(1)
-  })
-  it('a withdrawal hides and deletes everything but the payment', async () => {
-    const { who, id } = await done()
-    await set(recA, id, orgA, 'SHORTLISTED', true)
-    expect((await who.client.post(`/interviews/${id}/withdrawal`)).status).toBeLessThan(300)
+    expect(await inOverview(id)).toMatchObject([{ id, type: 'OPEN', score: assessment.score, candidate: { fullName: 'Asha Rao', email: who.email } }])
+    expect((await boss.client.post(`/platform/interviews/${id}/result/open`)).body.score).toBe(assessment.score)
     for (const by of [recA, recB]) {
-      expect(await ids(by)).not.toContain(id)
-      expect((await by.client.get(`/talent/${id}`)).status).toBe(404)
-      expect((await by.client.post(`/talent/${id}/resume/open`)).status).toBe(404)
+      for (const path of [`/interviews/${id}`, `/interviews/${id}/recording`, '/talent', `/talent/${id}`]) expect((await by.client.get(path)).status, path).toBe(404)
+      for (const path of [`/interviews/${id}/recording/open`, `/talent/${id}/resume/open`]) expect((await by.client.post(path)).status, path).toBe(404)
+      expect((await by.client.get('/platform/interviews')).status).toBe(403)
+      expect(JSON.stringify((await by.client.get('/recruiter/candidates')).body)).not.toContain(id)
     }
+    expect((await recA.client.get(`/applications/${job.application}`)).body.interviewId).toBe(job.id)
+    expect((await recB.client.get(`/applications/${job.application}`)).status).toBe(404)
+    // The candidate does not see the score.
+    expect(JSON.stringify([(await who.client.get('/candidate/open-interviews')).body, (await who.client.get(`/interviews/${id}`)).body])).not.toContain('"score"')
+  })
+  it('a withdrawal deletes everything but the payment', async () => {
+    const { who, id } = await done()
+    expect((await who.client.post(`/interviews/${id}/withdrawal`)).status).toBeLessThan(300)
     expect(await stored(`resumes/open/${id}/`)).toEqual([])
-    const { rows: [left] } = await admin.query(`select (select count(*) from public.interview_results where interview_id = $1)::int as results,
-      (select count(*) from public.open_interview_statuses where interview_id = $1)::int as statuses, (select count(*) from public.status_emails where interview_id = $1)::int as emails`, [id])
-    expect(left).toEqual({ results: 0, statuses: 0, emails: 0 })
+    expect((await admin.query('select 1 from public.interview_results where interview_id = $1', [id])).rowCount).toBe(0)
+    expect(await inOverview(id)).toMatchObject([{ status: 'WITHDRAWN', score: null }])
     expect((await paymentOf(id)).paid).toBe(true)
   })
   it('an unpaid interview can be deleted before consent', async () => {

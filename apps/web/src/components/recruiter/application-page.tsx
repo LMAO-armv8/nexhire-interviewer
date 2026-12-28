@@ -25,8 +25,8 @@ export function RecruiterApplication({ id }: { id: string }) {
       <div className="grid items-start gap-6 xl:grid-cols-3">
         <div className="grid min-w-0 gap-6">
           <Profile candidate={data.candidate} resumeName={data.resumeName} notes={data.notes} resumePath={`/applications/${data.id}/resume/open`} />
-          <Decision visible
-            title="Your decision" current={data} to={data.candidate.email} replyTo={account.email} onAuthError={onAuthError}
+          <Decision
+            current={data} to={data.candidate.email} replyTo={account.email} onAuthError={onAuthError}
             textOf={(s) => statusEmailText(s, { candidateName: data.candidate.fullName, jobTitle: data.job.title, organizationName: data.organizationName })}
             onStatus={async (status, email) => { setData(await api('PATCH', `/applications/${data.id}/status`, { status, email })); notify('Decision saved.') }}
             onEmail={async (status) => setData(await api('POST', `/applications/${data.id}/status-email`, { status }))}

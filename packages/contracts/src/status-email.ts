@@ -6,29 +6,6 @@ export interface StatusEmail { status: ApplicationStatus; sentAt: string | null 
 export interface StatusEmailNames { candidateName: string; jobTitle: string; organizationName: string }
 export interface EmailText { subject: string; paragraphs: string[] }
 
-/** For an interview without a job. The candidate did not apply, so it does not speak of an application. */
-export function openStatusEmailText(status: ApplicationStatus, { candidateName, organizationName }: Omit<StatusEmailNames, 'jobTitle'>): EmailText {
-  const hello = `Hello ${candidateName},`
-  switch (status) {
-    case 'NEW': return {
-      subject: `${organizationName} is looking at your test interview again`,
-      paragraphs: [hello, `The hiring team of ${organizationName} is looking at your test interview again. There is no decision at the moment.`, 'If you have a question, reply to this email.'],
-    }
-    case 'REJECTED': return {
-      subject: `${organizationName} about your test interview`,
-      paragraphs: [hello, `Thank you for your test interview. The hiring team of ${organizationName} has seen it and has decided not to go on with you.`, 'This is the decision of one organization. Others can still contact you.', 'We wish you success in your search.'],
-    }
-    case 'SHORTLISTED': return {
-      subject: `${organizationName} has shortlisted you after your test interview`,
-      paragraphs: [hello, `Good news. The hiring team of ${organizationName} has seen your test interview and shortlisted you.`, 'They will contact you about the next steps. If you have a question, reply to this email.'],
-    }
-    case 'HIRED': return {
-      subject: `Good news from ${organizationName} about your test interview`,
-      paragraphs: [hello, `The hiring team of ${organizationName} has seen your test interview and would like to hire you. Congratulations!`, 'They will contact you about the next steps. This email is not a contract. If you have a question, reply to this email.'],
-    }
-  }
-}
-
 /** The recruiter confirms this text, and the candidate gets the same. It never has a score or a remark of the AI. */
 export function statusEmailText(status: ApplicationStatus, { candidateName, jobTitle, organizationName }: StatusEmailNames): EmailText {
   const hello = `Hello ${candidateName},`

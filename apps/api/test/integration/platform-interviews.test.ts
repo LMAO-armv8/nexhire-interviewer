@@ -183,7 +183,7 @@ describe('everyone else', () => {
     const { id } = await find('B Partial')
     const { rows: [b] } = await admin.query('select application_id, (select job_id from public.applications a where a.id = i.application_id) as job from public.interviews i where i.id = $1', [id])
     for (const { client } of [recruiterA, chiefA]) {
-      for (const path of [`/interviews/${id}`, `/applications/${b.application_id}`, `/jobs/${b.job}`, `/jobs/${b.job}/applicants`, `/talent/${open}`]) expect((await client.get(path)).status, path).toBe(404)
+      for (const path of [`/interviews/${id}`, `/applications/${b.application_id}`, `/jobs/${b.job}`, `/jobs/${b.job}/applicants`, `/interviews/${open}`]) expect((await client.get(path)).status, path).toBe(404)
       const jobs = (await client.get('/jobs')).body as { id: string; organizationId: string }[]
       expect(jobs.map((j) => j.organizationId)).toEqual([orgs.A])
       expect((await client.get(`/jobs/${jobs[0]!.id}/applicants`)).body.total).toBe(4)
@@ -191,7 +191,7 @@ describe('everyone else', () => {
   })
   it('platform admins get nothing through the addresses of recruiters', async () => {
     const { id } = await find('A Scored')
-    for (const path of [`/interviews/${id}`, '/jobs', '/talent']) expect((await boss.client.get(path)).status).toBe(403)
+    for (const path of [`/interviews/${id}`, '/jobs']) expect((await boss.client.get(path)).status).toBe(403)
     expect((await boss.client.post(`/interviews/${id}/recording/open`)).status).toBe(403)
   })
   it('a disabled platform admin loses access at once', async () => {

@@ -72,7 +72,7 @@ export function Stat({ label, value, note, icon: Icon, href }: { label: string; 
 }
 
 /** Searches by itself shortly after the last key. */
-export function SearchBox({ label, value, maxLength = 254, onChange }: { label: string; value: string; maxLength?: number; onChange: (value: string) => void }) {
+export function SearchBox({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
   const id = useId()
   const [typed, setTyped] = useState(value)
   // The address can change without typing, for example with "Clear".
@@ -87,7 +87,7 @@ export function SearchBox({ label, value, maxLength = 254, onChange }: { label: 
     <div className="relative min-w-0 flex-1 basis-64">
       <label htmlFor={id} className="sr-only">{label}</label>
       <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-      <input id={id} type="search" maxLength={maxLength} placeholder={label} value={typed} onChange={(e) => setTyped(e.target.value)} className="h-10 w-full rounded-md border border-input/60 bg-card pr-3 pl-9 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40" />
+      <input id={id} type="search" maxLength={254} placeholder={label} value={typed} onChange={(e) => setTyped(e.target.value)} className="h-10 w-full rounded-md border border-input/60 bg-card pr-3 pl-9 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40" />
     </div>
   )
 }

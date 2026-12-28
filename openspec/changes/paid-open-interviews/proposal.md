@@ -1,5 +1,7 @@
 # Proposal
 
+Since 2026-12-28 recruiters do not see these interviews any more. `test-interviews-for-admins` replaces everything below about "Talent".
+
 ## Why
 
 A person can only take the interview when a recruiter has a matching job. People without a job link should be able to show what they can do, and recruiters should be able to find them.

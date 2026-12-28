@@ -9,7 +9,7 @@ let recruiter: Awaited<ReturnType<typeof newRecruiter>>
 let beginner: typeof recruiter
 let acmeName: string
 
-const RECRUITER_PAGES = { dashboard: 'Welcome, Ravi Recruiter', jobs: 'Jobs', candidates: 'Candidates', 'ai-interviews': 'AI interviews', results: 'Interview results', shortlisted: 'Shortlisted', talent: 'Talent', settings: 'Settings' }
+const RECRUITER_PAGES = { dashboard: 'Welcome, Ravi Recruiter', jobs: 'Jobs', candidates: 'Candidates', 'ai-interviews': 'AI interviews', results: 'Interview results', shortlisted: 'Shortlisted', settings: 'Settings' }
 const PLATFORM_PAGES = { dashboard: 'Platform overview', organizations: 'Organizations', recruiters: 'Recruiters', people: 'Candidates', 'all-jobs': 'Jobs', interviews: 'Interviews of all organizations', analytics: 'Interview analytics', plans: 'Plans', audit: 'Audit log', settings: 'Settings' }
 
 test.beforeAll(async () => {
@@ -101,7 +101,7 @@ test('recruiter: an organization without jobs sees the first steps, not zeros', 
   await expect(page.getByText('Create a job')).toBeVisible()
   await expect(page.getByText('Recruitment pipeline')).toHaveCount(0)
   await shot(page, 'recruiter-empty')
-  for (const path of ['jobs', 'candidates', 'results', 'talent']) {
+  for (const path of ['jobs', 'candidates', 'results']) {
     await page.goto(`/admin/${path}`)
     await expect(page.getByText(/No jobs yet|Nobody/).first()).toBeVisible()
     await expect(page.getByText('Asha Scored')).toHaveCount(0)
@@ -144,7 +144,7 @@ test('platform admin: analytics of one organization, jobs, people and the audit 
 
 test('a page of the other role leads to the sign-in, for both roles', async ({ browser }) => {
   const [staff, chief] = [await pageFor(browser, recruiter.client, '/admin/settings'), await pageFor(browser, boss.client, '/admin/settings')]
-  for (const [page, paths] of [[staff, ['organizations', 'recruiters', 'people', 'all-jobs', 'analytics', 'plans', 'audit']], [chief, ['jobs', 'candidates', 'ai-interviews', 'results', 'shortlisted', 'talent']]] as const) {
+  for (const [page, paths] of [[staff, ['organizations', 'recruiters', 'people', 'all-jobs', 'analytics', 'plans', 'audit']], [chief, ['jobs', 'candidates', 'ai-interviews', 'results', 'shortlisted']]] as const) {
     for (const path of paths) {
       await page.goto(`/admin/${path}`)
       await expect(page, path).toHaveURL(/\/admin\/login\?reason=portal$/)

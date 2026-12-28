@@ -244,7 +244,7 @@ describe('Without a job', () => {
     try { expect((await prepare(id, who.client)).body).toEqual({ status: 'FAILED' }) } finally { await engine.breakModel(false) }
     expect((await prepare(id, who.client)).body).toEqual({ status: 'READY' })
   })
-  it('lets the candidate repeat a scoring that failed, and shows the result to recruiters only then', async () => {
+  it('lets the candidate repeat a scoring that failed, and never shows the result to recruiters', async () => {
     const { who, id, view } = await session('Asha Rao, engineer. Skills: SQL, Python')
     await prepare(id, who.client)
     await who.client.post(`/interviews/${id}/recording/segments`, { contentType: 'video/webm' })
@@ -254,13 +254,12 @@ describe('Without a job', () => {
     await finish(id, who.client)
     await change(id, { status: 'error' })
     expect((await view()).open.scoring).toBe('FAILED')
-    expect((await recB.client.get(`/talent/${id}`)).status).toBe(404)
     await engine.breakModel(true)
     try { expect(result(await scoring())).toEqual([503, 'SCORING_FAILED']) } finally { await engine.breakModel(false) }
     const { status, body } = await scoring()
     expect([status, body.open.scoring]).toEqual([200, 'SCORED'])
     expect(JSON.stringify(body)).not.toContain('"score"')
-    expect((await recB.client.get(`/talent/${id}`)).body.result.questions.filter((q: { answered: boolean }) => q.answered)).toHaveLength(1)
-    expect((await recB.client.post(`/interviews/${id}/recording/open`)).status).toBe(200)
+    expect((await admin.query('select 1 from public.interview_results where interview_id = $1', [id])).rowCount).toBe(1)
+    expect((await recB.client.post(`/interviews/${id}/recording/open`)).status).toBe(404)
   })
 })

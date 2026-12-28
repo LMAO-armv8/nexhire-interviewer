@@ -82,7 +82,7 @@ export function CandidateInterview({ id }: { id: string }) {
           <ConfirmButton
             label={consent ? 'Withdraw consent' : 'Delete this interview'} title={consent ? 'Withdraw consent?' : 'Delete this interview?'} confirm="Delete and close"
             description={!open ? `We delete your recording, your answers and your scores, and close this interview. You cannot undo this. To interview again, contact the hiring team.${payment?.paid ? ' You do not get your money back.' : ''}`
-              : `We delete your resume, your recording, your answers and your scores, and close this interview. Recruiters no longer see it. You cannot undo this.${payment?.paid ? ' You do not get your money back.' : ''}`}
+              : `We delete your resume, your recording, your answers and your scores, and close this interview. You cannot undo this.${payment?.paid ? ' You do not get your money back.' : ''}`}
             onConfirm={async () => { await post('withdrawal'); await forgetInterview(id) }}
           />
         </div>

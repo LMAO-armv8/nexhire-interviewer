@@ -48,7 +48,7 @@ export function PaymentPage({ id }: { id: string }) {
               <>
                 <li>You get one AI interview with about {OPEN_INTERVIEW_QUESTIONS.skills * OPEN_INTERVIEW_QUESTIONS.questionsPerSkill} questions about the skills in your resume. If the connection breaks, you go on without paying again.</li>
                 <li>This is a test interview. Paying for it does not give you a job, and nobody promises you one.</li>
-                <li>When it is finished and scored, recruiters of all organizations on this platform can see it and contact you.</li>
+                <li>Only the administrators of this platform can see the result. Recruiters do not see it.</li>
               </>
             ) : (
               <>

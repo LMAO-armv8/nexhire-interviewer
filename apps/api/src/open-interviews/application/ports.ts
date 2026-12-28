@@ -1,4 +1,4 @@
-import type { ApplicationStatus, OwnOpenInterview, TalentDetails, TalentPage } from '@app/contracts'
+import type { OwnOpenInterview } from '@app/contracts'
 import type { Actor } from '../../common/actor.js'
 import type { PaymentEvent } from '../domain/webhook.js'
 
@@ -34,18 +34,6 @@ export interface OpenInterviewRepository {
   takeEvent(eventId: string, event: PaymentEvent): Promise<{ outcome: PaymentOutcome; closedInterviewId: string | null }>
   /** Fails unless the answers are saved and nobody is scoring them. */
   checkScoring(actor: Actor, interviewId: string): Promise<void>
-}
-
-export interface TalentRepository {
-  list(actor: Actor, skill: string, page: number): Promise<TalentPage>
-  /** Null for anyone but recruiters, and until there is a score. */
-  find(actor: Actor, interviewId: string): Promise<(TalentDetails & { resumeId: string }) | null>
-  setStatus(actor: Actor, interviewId: string, organizationId: string, status: ApplicationStatus, ip: string | null): Promise<void>
-  /** The email about this status, to be sent now. Null when it was sent or is being sent. */
-  takeStatusEmail(actor: Actor, interviewId: string, organizationId: string, status: ApplicationStatus): Promise<{ id: string; to: string; replyTo: string | null; candidateName: string; organizationName: string } | null>
-  finishStatusEmail(emailId: string, sent: boolean): Promise<void>
-  /** Fails if the entry cannot be stored. */
-  logResumeOpened(actor: Actor, interviewId: string, ip: string | null): Promise<void>
 }
 
 export interface PaymentGateway {
